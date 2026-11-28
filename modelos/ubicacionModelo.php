@@ -30,11 +30,12 @@
 		}
 		
 		protected function delete_ubicacion_modelo($ubicacion_id){
-			$delete = "DELETE FROM ubicacion WHERE ubicacion_id = '$ubicacion_id'";
+			$delete = "DELETE FROM ubicacion WHERE ubicacion_id = '$ubicacion_id' AND NOT (ubicacion_id = 1 AND fecha_registro = '2025-06-30 15:19:56')";
 			
-			$sql = mainModel::connection()->query($delete) or die(mainModel::connection()->error);
+			$conexion = mainModel::connection();
+			$sql = $conexion->query($delete);
 			
-			return $sql;			
+			return $sql && $conexion->affected_rows > 0;			
 		}
 		
 		protected function valid_ubicacion_almacen_modelo($ubicacion_id){

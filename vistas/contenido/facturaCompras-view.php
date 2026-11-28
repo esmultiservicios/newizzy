@@ -7,9 +7,10 @@
         <li class="breadcrumb-item active">Compras</li>
     </ol>-->
     <div class="card mb-4 purchase-main-card">
-        <div class="card-header purchase-main-header">
+        <div class="card-header purchase-main-header izzy-plan-quota-heading"><span>
             <i class="fas fa-file-invoice-dollar fa-lg mr-1"></i>
-            Compras
+            Compras</span>
+                <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
         </div>
         <div class="card-body purchase-main-body">
             <div class="table-responsive purchase-form-shell">

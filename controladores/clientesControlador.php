@@ -598,7 +598,7 @@ class clientesControlador extends clientesModelo {
 
                 'IZZY | Nuevo cliente registrado',
 
-                "<p><strong>En preparación</strong> · {$origin}</p><p>Empresa: <strong>{$safeCompany}</strong><br>Titular: {$safeName}<br>Correo: {$safeEmail}<br>Plan: {$safePlan}<br>Código: {$customerCode}<br>Cuenta: {$accountId}</p><p>La empresa se activará al terminar la importación.</p>", $cn);
+                "<p><strong>En preparación</strong> · {$origin}</p><p><strong>Empresa:</strong> <strong>{$safeCompany}</strong><br><strong>Titular:</strong> {$safeName}<br><strong>Correo:</strong> {$safeEmail}<br><strong>Plan:</strong> {$safePlan}<br><strong>Código:</strong> {$customerCode}<br><strong>Cuenta:</strong> {$accountId}</p><p>La empresa se activará al terminar la importación.</p>", $cn);
 
             $faseRegistro = 'cola_importacion';
 
@@ -687,12 +687,6 @@ class clientesControlador extends clientesModelo {
 
 
         $clientes_id = isset($_POST['clientes_id']) ? (int)mainModel::cleanString($_POST['clientes_id']) : 0;
-        if ($clientes_id === 1) {
-            header('Content-Type: application/json');
-            echo json_encode(['status' => 'error', 'title' => 'Cliente protegido',
-                'message' => 'Consumidor Final conserva sus datos predeterminados.']);
-            exit();
-        }
 
         $nombre = isset($_POST['nombre_clientes']) ? mainModel::cleanStringConverterCase($_POST['nombre_clientes']) : "";
 

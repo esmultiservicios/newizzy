@@ -15,6 +15,7 @@
                 <i class="fas fa-building breadcrumb-icon"></i>
                 <span>Empresa</span>
             </li>
+            <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
 

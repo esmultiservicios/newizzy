@@ -33,11 +33,12 @@
 		}
 		
 		protected function delete_categoria_productos_modelo($categoria_id){
-			$delete = "DELETE FROM categoria WHERE categoria_id = '$categoria_id'";
+			$delete = "DELETE FROM categoria WHERE categoria_id = '$categoria_id' AND NOT (categoria_id = 1 AND fecha_registro = '2025-06-30 18:57:17')";
 			
-			$sql = mainModel::connection()->query($delete) or die(mainModel::connection()->error);
+			$conexion = mainModel::connection();
+			$sql = $conexion->query($delete);
 			
-			return $sql;			
+			return $sql && $conexion->affected_rows > 0;			
 		}
 		
 		protected function valid_categoria_id_productos_modelo($categoria_id){

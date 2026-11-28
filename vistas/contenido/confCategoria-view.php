@@ -14,6 +14,7 @@
                 <i class="fas fa-layer-group breadcrumb-icon"></i>
                 <span>Categoría Productos</span>
             </li>
+            <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
 

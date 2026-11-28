@@ -15,7 +15,8 @@
 				<i class="fas fa-users-cog breadcrumb-icon"></i>
 				<span>Colaboradores</span>
 			</li>
-		</ol>
+		    <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
+        </ol>
 	</div>
 
 	<!-- FILTROS -->

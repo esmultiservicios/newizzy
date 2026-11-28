@@ -34,11 +34,12 @@
 		}
 		
 		protected function delete_almacen_modelo($almacen_id){
-			$delete = "DELETE FROM almacen WHERE almacen_id = '$almacen_id'";
+			$delete = "DELETE FROM almacen WHERE almacen_id = '$almacen_id' AND NOT (almacen_id = 1 AND fecha_registro = '2025-06-30 15:26:06')";
 			
-			$sql = mainModel::connection()->query($delete) or die(mainModel::connection()->error);
+			$conexion = mainModel::connection();
+			$sql = $conexion->query($delete);
 			
-			return $sql;			
+			return $sql && $conexion->affected_rows > 0;			
 		}
 		
 		protected function valid_almacen_productos_modelo($almacen_id){

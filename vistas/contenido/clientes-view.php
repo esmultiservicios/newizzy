@@ -14,6 +14,7 @@
                 <i class="fas fa-user-friends breadcrumb-icon"></i>
                 <span>Clientes</span>
             </li>
+            <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
 

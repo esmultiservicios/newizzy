@@ -3,9 +3,10 @@
 <body id="view_quote">
     <div class="container-fluid">
         <div class="card mb-4 izzy-quote-main-card">
-            <div class="card-header izzy-quote-main-header">
+            <div class="card-header izzy-quote-main-header izzy-plan-quota-heading"><span>
                 <i class="fas fa-file-invoice-dollar fa-lg mr-1"></i>
-                Cotización
+                Cotización</span>
+                <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
             </div>
             <div class="card-body izzy-quote-main-body">
                 <form class="FormularioAjax" id="quoteForm" action="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8');?>ajax/addCotizacionAjax.php"

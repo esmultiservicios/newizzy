@@ -432,9 +432,9 @@ class JobProcessor {
         $this->enqueueEmail('access_email','access_user_'.$id,[$to=>$name], 'IZZY | Acceso habilitado', $html);
         if ($internal) {
             $internalHtml = '<p><strong>Acceso habilitado</strong>. Se importó la base y se activó la cuenta.</p>'
-                .'<p>Empresa: <strong>'.$escape($company).'</strong><br>Titular: '.$escape($name)
-                .'<br>Correo: '.$escape($to).'<br>Plan: '.$escape($plan).'<br>Código: '.$escape($code)
-                .'<br>Cuenta: '.$id.'</p>';
+                .'<p><strong>Empresa:</strong> <strong>'.$escape($company).'</strong><br><strong>Titular:</strong> '.$escape($name)
+                .'<br><strong>Correo:</strong> '.$escape($to).'<br><strong>Plan:</strong> '.$escape($plan).'<br><strong>Código:</strong> '.$escape($code)
+                .'<br><strong>Cuenta:</strong> '.$id.'</p>';
             $this->enqueueEmail('access_email','access_admin_'.$id,$internal,'IZZY | Nuevo acceso habilitado',$internalHtml);
         }
     }

@@ -15,7 +15,8 @@
 				<i class="fas fa-sign-in-alt breadcrumb-icon"></i>
 				<span>Ingresos</span>
 			</li>
-		</ol>
+		    <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
+        </ol>
 	</div>
 
 	<!-- Filtros -->

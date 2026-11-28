@@ -3013,9 +3013,6 @@ INSERT INTO `privilegio` (`privilegio_id`, `nombre`, `estado`, `fecha_registro`)
 (4, 'Clientes', 1, '2025-06-30 18:18:51'),
 (5, 'Contabilidad', 1, '2025-08-24 07:47:29');
 
-INSERT INTO `proveedores` (`proveedores_id`, `nombre`, `rtn`, `fecha`, `departamentos_id`, `municipios_id`, `localidad`, `telefono`, `correo`, `estado`, `colaboradores_id`, `fecha_registro`) VALUES
-(1, 'IZZY', '', '2025-06-30', 18, 295, '', '26340107', '', 1, 1, '2025-06-30 12:15:42');
-
 INSERT INTO `puestos` (`puestos_id`, `nombre`, `estado`, `fecha_registro`) VALUES
 (1, 'Administrador', 1, '2025-06-30 14:51:14'),
 (2, 'Contabilidad', 1, '2025-06-30 14:51:14'),

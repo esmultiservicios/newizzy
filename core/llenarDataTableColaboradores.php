@@ -39,7 +39,7 @@ $referer = isset($_SERVER['HTTP_REFERER']) ? (string)$_SERVER['HTTP_REFERER'] : 
 $solo_vendedores_cotizacion = preg_match('~/cotizacion(?:/|$|\?)~i', $referer) === 1;
 
 while ($row = $result->fetch_assoc()) {
-	if ($row['puesto'] === 'Clientes') {
+	if (($GLOBALS['db'] ?? '') === DB_MAIN && $row['puesto'] === 'Clientes') {
 		continue;
 	}
 

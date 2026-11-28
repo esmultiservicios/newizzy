@@ -3451,7 +3451,7 @@ class mainModel
 			LEFT JOIN server_customers AS s ON c.clientes_id = s.clientes_id
 			LEFT JOIN sistema AS si ON si.sistema_id=s.sistema_id
 			LEFT JOIN plan p ON c.clientes_id = p.plan_id
-			INNER JOIN users AS usr ON c.colaboradores_id = usr.colaboradores_id
+			LEFT JOIN users AS usr ON c.colaboradores_id = usr.colaboradores_id
 		".$where."
 		GROUP BY 
 			c.clientes_id, c.nombre, c.rtn, c.localidad, c.telefono, c.correo, d.nombre, 
@@ -3567,7 +3567,11 @@ class mainModel
 				$where .= " AND c.estado = '$estado'";
 			}
 		} else {
-			$where = "WHERE c.colaboradores_id NOT IN(1) AND p.nombre NOT IN('Reseller', 'Clientes') AND e.empresa_id = '" . $datos['empresa_id'] . "'";
+			$where = "WHERE c.colaboradores_id NOT IN(1) AND (p.nombre NOT IN('Reseller', 'Clientes') OR EXISTS (
+    SELECT 1 FROM users titular JOIN server_customers cuenta USING (server_customers_id)
+    WHERE titular.colaboradores_id = c.colaboradores_id AND titular.empresa_id = c.empresa_id
+      AND titular.privilegio_id = 2 AND cuenta.db = DATABASE() AND cuenta.db_imported = 1
+)) AND e.empresa_id = '" . $datos['empresa_id'] . "'";
 			if ($estado !== '') {
 				$where .= " AND c.estado = '$estado'";
 			}
@@ -5720,7 +5724,7 @@ class mainModel
 			e.fecha                 AS fecha,
 			c.codigo                AS codigo,
 			c.nombre                AS nombre,
-			p.nombre                AS proveedor,
+			COALESCE(p.nombre, CASE WHEN e.proveedores_id = 0 THEN 'Egreso interno' ELSE '' END) AS proveedor,
 			e.factura               AS factura,
 			e.subtotal              AS subtotal,
 			e.impuesto              AS impuesto,
@@ -5737,7 +5741,7 @@ class mainModel
 			e.empresa_id            AS empresa_id
 			FROM egresos AS e
 			INNER JOIN cuentas AS c         ON e.cuentas_id      = c.cuentas_id
-			INNER JOIN proveedores AS p     ON e.proveedores_id  = p.proveedores_id
+			LEFT JOIN proveedores AS p     ON e.proveedores_id  = p.proveedores_id
 			LEFT JOIN categoria_gastos AS cg ON e.categoria_gastos_id = cg.categoria_gastos_id
 			WHERE CAST(e.fecha_registro AS DATE) BETWEEN '$fechai' AND '$fechaf'
 			AND e.estado = '$estado'
@@ -5751,11 +5755,11 @@ class mainModel
 
 	public function getEgresosContablesReporte($egresos_id)
 	{
-		$query = "SELECT e.egresos_id AS 'egresos_id', e.fecha AS 'fecha', c.codigo as 'codigo', c.nombre AS 'nombre', p.nombre AS 'proveedor', p.rtn AS 'rtn_proveedor', p.localidad AS 'localidad', p.telefono AS 'telefono', e.factura AS 'factura', e.fecha_registro As 'fecha_registro', emp.nombre AS 'empresa', emp.ubicacion AS 'direccion_empresa', emp.telefono AS 'empresa_telefono', emp.celular AS 'empresa_celular', emp.correo AS 'empresa_correo', emp.otra_informacion As 'otra_informacion', emp.eslogan AS 'eslogan', DATE_FORMAT(e.fecha, '%d/%m/%Y') AS 'fecha', time(e.fecha_registro) AS 'hora', e.observacion AS 'observacion', co.nombre AS 'colaborador_nombre', e.estado AS 'estado', emp.rtn AS 'rtn_empresa', e.subtotal AS 'subtotal', e.descuento AS 'descuento', e.nc AS 'nc', e.impuesto AS 'impuesto', e.total AS 'total', DATE_FORMAT(e.fecha_registro, '%d/%m/%Y') AS 'fecha_registro_consulta', emp.logotipo AS 'logotipo', emp.firma_documento AS 'firma_documento', cg.nombre AS 'categoria'
+		$query = "SELECT e.egresos_id AS 'egresos_id', e.fecha AS 'fecha', c.codigo as 'codigo', c.nombre AS 'nombre', COALESCE(p.nombre, CASE WHEN e.proveedores_id = 0 THEN 'Egreso interno' ELSE '' END) AS proveedor, p.rtn AS 'rtn_proveedor', p.localidad AS 'localidad', p.telefono AS 'telefono', e.factura AS 'factura', e.fecha_registro As 'fecha_registro', emp.nombre AS 'empresa', emp.ubicacion AS 'direccion_empresa', emp.telefono AS 'empresa_telefono', emp.celular AS 'empresa_celular', emp.correo AS 'empresa_correo', emp.otra_informacion As 'otra_informacion', emp.eslogan AS 'eslogan', DATE_FORMAT(e.fecha, '%d/%m/%Y') AS 'fecha', time(e.fecha_registro) AS 'hora', e.observacion AS 'observacion', co.nombre AS 'colaborador_nombre', e.estado AS 'estado', emp.rtn AS 'rtn_empresa', e.subtotal AS 'subtotal', e.descuento AS 'descuento', e.nc AS 'nc', e.impuesto AS 'impuesto', e.total AS 'total', DATE_FORMAT(e.fecha_registro, '%d/%m/%Y') AS 'fecha_registro_consulta', emp.logotipo AS 'logotipo', emp.firma_documento AS 'firma_documento', cg.nombre AS 'categoria'
 				FROM egresos AS e
 				INNER JOIN cuentas AS c
 				ON e.cuentas_id = c.cuentas_id
-				INNER JOIN proveedores AS p
+				LEFT JOIN proveedores AS p
 				ON e.proveedores_id = p.proveedores_id
 				INNER JOIN empresa AS emp
 				ON e.empresa_id = emp.empresa_id
@@ -8113,7 +8117,7 @@ class mainModel
 
 				FROM clientes
 
-				WHERE clientes_id = 1 AND nombre = 'Consumidor Final' LIMIT 1";
+				WHERE clientes_id = 1 LIMIT 1";
 
 		$result = self::connection()->query($query);
 

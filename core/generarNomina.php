@@ -170,7 +170,8 @@ try {
     $observacion = "Pago de Nómina " . $nomina_id;
     $estado = 1;
     $categoria_gastos_id = 0;
-    $proveedores_id = 1;
+    // La nómina es un egreso interno. Las instalaciones nuevas no incluyen un proveedor ficticio.
+    $proveedores_id = 0;
 
     $locked = false;
 

@@ -143,7 +143,13 @@ class colaboradorModelo extends mainModel{
 		$conexion = mainModel::connection();
 	
 		try {
-			$sql = "DELETE FROM colaboradores WHERE colaboradores_id = ? AND colaboradores_id NOT IN(1)";
+			$sql = "DELETE FROM colaboradores WHERE colaboradores_id = ? AND colaboradores_id <> 1
+                AND NOT EXISTS (
+                    SELECT 1 FROM users u JOIN server_customers sc USING (server_customers_id)
+                    WHERE u.colaboradores_id = colaboradores.colaboradores_id
+                      AND u.empresa_id = colaboradores.empresa_id AND u.privilegio_id = 2
+                      AND sc.db = DATABASE() AND sc.db_imported = 1
+                )";
 			$stmt = $conexion->prepare($sql);
 			if (!$stmt) throw new Exception($conexion->error);
 	
@@ -151,7 +157,7 @@ class colaboradorModelo extends mainModel{
 			$resultado = $stmt->execute();
 			$stmt->close();
 	
-			return $resultado;
+			return $resultado && $conexion->affected_rows > 0;
 		} catch (Exception $e) {
 			return false;
 		}

@@ -17,6 +17,7 @@
                 <i class="fas fa-wallet breadcrumb-icon"></i>
                 <span>Cuentas</span>
             </li>
+            <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
     

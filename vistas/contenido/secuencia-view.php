@@ -16,6 +16,7 @@
                 <i class="fas fa-file-invoice breadcrumb-icon"></i>
                 <span>Secuencia Facturación</span>
             </li>
+            <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
 

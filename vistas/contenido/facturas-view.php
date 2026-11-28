@@ -3,9 +3,10 @@
 <body id="view_bill">
     <div class="container-fluid">
         <div class="card mb-4">
-            <div class="card-header">
+            <div class="card-header izzy-plan-quota-heading"><span>
                 <i class="fas fa-file-invoice fa-lg mr-1"></i>
-                Facturas
+                Facturas</span>
+                <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
             </div>
             <div class="card-body">
                 <form class="FormularioAjax" id="invoice-form" method="POST" action="" data-form="" autocomplete="off" enctype="multipart/form-data">

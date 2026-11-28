@@ -545,29 +545,7 @@ class clientesControlador extends clientesModelo {
 
             $systemName = $this->getNombreSistema($sistema, $cn);
 
-            $dbNames = $this->generateDatabaseName($empresa, $systemName);
-
-            $database = $this->normalizarNombreBaseDatos($dbNames['prefixed']);
-
-            $stmt = $cn->prepare('SELECT 1 FROM server_customers WHERE db=? LIMIT 1');
-
-            $stmt->bind_param('s', $database);
-
-            $stmt->execute();
-
-            $databaseInUse = $stmt->get_result()->num_rows > 0;
-
-            $stmt->close();
-
-            if ($publicRegistration || $databaseInUse) {
-
-                $suffix = '_' . bin2hex(random_bytes(3)) . '_' . $systemName;
-
-                $companyPart = substr($dbNames['prefixed'], 0, -strlen('_' . $systemName));
-
-                $database = substr($companyPart, 0, 40 - strlen($suffix)) . $suffix;
-
-            }
+            $database = $this->reservarNombreBaseDatos($cn, $empresa, $systemName);
 
             $accountId = $this->generarServerCustomersIdUnico($cn);
             $faseRegistro = 'registro_usuario';
@@ -1272,6 +1250,24 @@ class clientesControlador extends clientesModelo {
     }
 
 
+
+    private function reservarNombreBaseDatos(mysqli $connection, string $empresa, string $sistema): string {
+        $base = $this->generateDatabaseName($empresa, $sistema)['prefixed'];
+        $stem = substr($base, 0, -strlen('_'.$sistema));
+        $stmt = $connection->prepare('SELECT 1 FROM server_customers WHERE db=? LIMIT 1');
+        try {
+            for ($attempt = 0; $attempt < 10; $attempt++) {
+                $suffix = '_'.bin2hex(random_bytes(3)).'_'.$sistema;
+                $candidate = $this->normalizarNombreBaseDatos(substr($stem, 0, 40 - strlen($suffix)).$suffix);
+                $stmt->bind_param('s', $candidate);
+                $stmt->execute();
+                if ($stmt->get_result()->num_rows === 0) return $candidate;
+            }
+        } finally {
+            $stmt->close();
+        }
+        throw new RuntimeException('No se pudo reservar un nombre para la base de datos.');
+    }
 
     private function normalizarNombreBaseDatos($nombre_db) {
 

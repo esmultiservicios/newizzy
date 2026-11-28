@@ -3129,110 +3129,36 @@ $('#form-cambiarcontra #contranaterior').on('blur', function() {
     }
 });
 
+// Mantener los requisitos visibles y validar las tres entradas conjuntamente.
+const reglasNuevaClave = [
+    ['mayus', /[A-Z]/],
+    ['special', /[!@#$%&*¡?¿|°/\+\-.:,;()~<>]/],
+    ['numbers', /[0-9]/],
+    ['lower', /[a-z]/],
+    ['len', /^.{8,}$/]
+];
+
 function mostrarRequisitos() {
-    // Mostrar requisitos de contraseña
-    $('#form-cambiarcontra #mayus').show();
-    $('#form-cambiarcontra #special').show();
-    $('#form-cambiarcontra #numbers').show();
-    $('#form-cambiarcontra #lower').show();
-    $('#form-cambiarcontra #len').show();
+    const form = $('#form-cambiarcontra');
+    const password = form.find('#nuevacontra').val() || '';
+    const confirmation = form.find('#repcontra').val() || '';
+    const checked = reglasNuevaClave.map(([id, rule]) => {
+        const valid = rule.test(password);
+        form.find('#' + id).toggleClass('izzy-rule-complete', valid)
+            .find('i').toggleClass('fa-check-circle', valid).toggleClass('fa-circle', !valid);
+        return valid;
+    });
+    const match = password !== '' && password === confirmation;
+    form.find('#repcontra').toggleClass('is-invalid', confirmation !== '' && !match);
+    form.find('#mensaje_cambiar_contra').text(password ? checked.filter(Boolean).length + ' de 5 requisitos cumplidos' : '');
+    $('#Modalcambiarcontra_Edit').prop('disabled', !form.find('#contranaterior').val() || !match || !checked.every(Boolean));
 }
 
-// Validación de seguridad de contraseña nueva
-var nuevacontraIsEmpty = true; // Variable para controlar si nuevacontra está vacío
-
-$('#form-cambiarcontra #nuevacontra').on('keyup', function() {
-    nuevacontraIsEmpty = $(this).val().trim() === ''; // Actualiza el estado de nuevacontraIsEmpty
-    verificarSeguridad();
+$('#form-cambiarcontra').on('input', 'input[type="password"], input[type="text"]', mostrarRequisitos);
+$('#ModalContraseña').on('hidden.bs.modal', function () {
+    $('#contranaterior, #nuevacontra, #repcontra').val('').attr('type', 'password');
+    mostrarRequisitos();
 });
-
-// Validación de coincidencia de contraseñas
-$('#form-cambiarcontra #repcontra').on('keyup', function() {
-    validarCoincidencia();
-});
-
-function verificarSeguridad() {
-    var pass = $('#form-cambiarcontra #nuevacontra').val();
-    var check = 0;
-
-    var regExpr = [
-        /^(?=.*[A-Z])/,
-        /^(?=.*[!@#$%&*¡?¿|°/\+-.:,;()~<>])/,
-        /^(?=.*[0-9])/,
-        /^(?=.*[a-z])/,
-        /^(?=.{8,})/
-    ];
-
-    var elementos = [
-        $('#form-cambiarcontra #mayus'),
-        $('#form-cambiarcontra #special'),
-        $('#form-cambiarcontra #numbers'),
-        $('#form-cambiarcontra #lower'),
-        $('#form-cambiarcontra #len')
-    ];
-
-    if (!nuevacontraIsEmpty) { // Solo valida si nuevacontra no está vacío
-        for (var i = 0; i < regExpr.length; i++) {
-            if (regExpr[i].test(pass)) {
-                elementos[i].hide();
-                check++;
-            } else {
-                elementos[i].show();
-            }
-        }
-
-        if (check >= 0 && check <= 2) {
-            $('#form-cambiarcontra #mensaje_cambiar_contra').html("<strong>Contraseña Insegura</strong>").css("color",
-                "red");
-            $('#form-cambiarcontra #Modalcambiarcontra_Edit').prop('disabled', true);
-        } else if (check >= 3 && check <= 4) {
-            $('#form-cambiarcontra #mensaje_cambiar_contra').html("<strong>Contraseña poco segura</strong>").css(
-                "color", "orange");
-            $('#form-cambiarcontra #Modalcambiarcontra_Edit').prop('disabled', true);
-        } else if (check === 5) {
-            $('#form-cambiarcontra #mensaje_cambiar_contra').html("<strong>Contraseña muy segura</strong>").css("color",
-                "green");
-            $('#form-cambiarcontra #Modalcambiarcontra_Edit').prop('disabled', false);
-        } else {
-            $('#form-cambiarcontra #mensaje_cambiar_contra').html("").css("color", "none");
-            $('#form-cambiarcontra #Modalcambiarcontra_Edit').prop('disabled', true);
-        }
-    }
-}
-
-function validarCoincidencia() {
-    var nuevacontra = $('#form-cambiarcontra #nuevacontra').val();
-    var repcontra = $('#form-cambiarcontra #repcontra').val();
-
-    if (nuevacontra !== repcontra) {
-        $("#form-cambiarcontra #repcontra").css("border-color", "red");
-        $("#form-cambiarcontra #Modalcambiarcontra_Edit").prop('disabled', true);
-    } else if (nuevacontra === '' || repcontra === '') {
-        $("#form-cambiarcontra #repcontra").css("border-color", "none");
-        $("#form-cambiarcontra #Modalcambiarcontra_Edit").prop('disabled', true);
-    } else {
-        $("#form-cambiarcontra #repcontra").css("border-color", "green");
-        $("#form-cambiarcontra #Modalcambiarcontra_Edit").prop('disabled', false);
-    }
-}
-
-function limpiarForm() {
-    $('#form-cambiarcontra #contranaterior').val("");
-    $('#form-cambiarcontra #nuevacontra').val("");
-    $('#form-cambiarcontra #repcontra').val("");
-    $('#form-cambiarcontra #mensaje').html("");
-    $('#form-cambiarcontra #mayus').show();
-    $('#form-cambiarcontra #special').show();
-    $('#form-cambiarcontra #numbers').show();
-    $('#form-cambiarcontra #lower').show();
-    $('#form-cambiarcontra #len').show();
-    $('#form-cambiarcontra #contranaterior').focus();
-    $("#form-cambiarcontra #Modalcambiarcontra_Edit").attr('disabled', true);
-    $('#form-cambiarcontra #mensaje_cambiar_contra').html("");
-    $("#form-cambiarcontra #contranaterior").css("border-color", "none");
-    $("#form-cambiarcontra #repcontra").css("border-color", "none");
-    $("#form-cambiarcontra #nuevacontra").css("border-color", "none");
-}
 
 //MOSTRAR CONTRASEÑA
 $(document).ready(function() {
@@ -3899,7 +3825,7 @@ $('#cambiar_contraseña_usuarios_sistema').on('click', function(e) {
     $('#form-cambiarcontra').attr({
         'action': '<?php echo SERVERURL;?>ajax/modificarContrasenaAjax.php'
     });
-    $('#form-cambiarcontra')[0].reset();
+    mostrarRequisitos();
 
     // Restaurar estilos y mensajes de error
     $('#form-cambiarcontra #mensaje_cambiar_contra').html("");
@@ -17184,7 +17110,7 @@ function esc(v) {
         mode = enabled ? 'disable' : 'start';
         $('#izzyTwoFactorStatus').text(enabled ? 'Activa para tu acceso web' : 'Desactivada');
         $('#izzyTwoFactorCodeGroup').prop('hidden', !enabled);
-        $action.text(enabled ? 'Desactivar verificación' : 'Configurar autenticador');
+        $action.find('span').text(enabled ? 'Desactivar verificación' : 'Configurar autenticador');
         $('#izzyTwoFactorSetup').prop('hidden', true);
     }
 
@@ -17206,7 +17132,7 @@ function esc(v) {
                 $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup').prop('hidden', false);
                 $('#izzyTwoFactorQr').attr('src', response.qr);
                 $('#izzyTwoFactorKey').text(response.key);
-                $action.text('Activar verificación');
+                $action.find('span').text('Activar verificación');
                 $('#izzyTwoFactorCode').trigger('focus');
             } else {
                 render(response.enabled === true, response.mobile);
@@ -17214,6 +17140,7 @@ function esc(v) {
                 $('#izzyTwoFactorKey').empty();
             }
             allow = true;
+            if (action !== 'status') $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
             $message.text(response.message || '');
         } catch (error) {
             if (requestGeneration !== generation) return;
@@ -17226,7 +17153,6 @@ function esc(v) {
         } finally {
             if (requestGeneration === generation) {
                 busy = false;
-                $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
                 $action.add($reset).add($scope).prop('disabled', !allow);
             }
         }
@@ -17251,6 +17177,49 @@ function esc(v) {
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
     $reset.on('click', () => {
         if (mode !== 'confirm' && window.confirm('¿Restablecer la verificación en dos pasos de este usuario?')) request('reset');
+    });
+})();
+</script>
+
+<script>
+(() => {
+    const managed = '.izzy-standard-modal';
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const modalPlugin = $.fn.modal && $.fn.modal.Constructor;
+    if (modalPlugin && modalPlugin.Default) modalPlugin.Default.backdrop = 'static';
+
+    $(document).on('show.bs.modal.izzyStandard', '.modal', function () {
+        const instance = $(this).data('bs.modal');
+        if (!instance) return;
+        instance._config.backdrop = 'static';
+        if (this.matches(managed)) instance._config.keyboard = true;
+    }).on('shown.bs.modal.izzyStandard', managed, function () {
+        if (touch) return;
+        $(this).find('input, textarea, select')
+            .filter(':visible:enabled').not('[readonly], [type=hidden], [type=radio], [type=checkbox]')
+            .first().trigger('focus');
+    });
+
+    $(document).on('input.izzyStandard change.izzyStandard', managed + ' input, ' + managed + ' select, ' + managed + ' textarea', function (event) {
+        if (event.originalEvent) $(this).closest(managed).data('izzyDirty', true);
+    });
+    function confirmClose(event, modal) {
+        if ($(modal).data('izzyDirty') && !window.confirm('¿Descartar los cambios de este formulario?')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }
+    document.addEventListener('click', event => {
+        const button = event.target instanceof Element && event.target.closest('[data-dismiss="modal"]');
+        const modal = button && button.closest(managed);
+        if (modal) confirmClose(event, modal);
+    }, true);
+    document.addEventListener('keydown', event => {
+        const modal = event.target instanceof Element && event.target.closest(managed);
+        if (event.key === 'Escape' && modal) confirmClose(event, modal);
+    }, true);
+    $(document).on('hidden.bs.modal.izzyStandard', managed, function () {
+        $(this).removeData('izzyDirty');
     });
 })();
 </script>

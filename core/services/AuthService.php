@@ -154,7 +154,7 @@ final class IzzyApiAuthService {
         } finally { $conn->close(); }
     }
 
-    public function login(string $correo, string $clave): array {
+    public function login(string $correo, string $clave, string $otp = ""): array {
         $correo = trim($correo);
         if ($correo === '' || $clave === '' || strlen($correo) > 254 || strlen($clave) > 4096) {
             throw new InvalidArgumentException('Ingrese su correo y contraseña.');
@@ -172,6 +172,17 @@ final class IzzyApiAuthService {
         $cifrado=$this->modelo->encryption($clave);
         $u = $this->modelo->autenticar($correo, $cifrado, $db, $esCorreo);
         if (!$u) throw new DomainException('Credenciales inválidas.');
+        require_once dirname(__DIR__).'/IzzyTwoFactor.php';
+        $factorDb = $this->modelo->connectionDBLocal(DB_MAIN);
+        try {
+            $factor = IzzyTwoFactor::state($factorDb, $db, (int)$u['users_id']);
+            if (!empty($factor['mobile_required']) &&
+                ($otp === '' || !IzzyTwoFactor::verify($factorDb, $db, (int)$u['users_id'], $otp))) {
+                return ['two_factor_required'=>true];
+            }
+        } finally {
+            $factorDb->close();
+        }
         $soloLectura = false;
         if ($db !== DB_MAIN && (int)($cliente['validar'] ?? 1) !== 2) {
             $soloLectura = $this->modelo->pagosVencidos($db);

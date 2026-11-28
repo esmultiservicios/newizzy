@@ -1517,6 +1517,17 @@ CREATE TABLE `ubicacion` (
   `fecha_registro` datetime NOT NULL
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
+CREATE TABLE `user_two_factor` (
+    account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    user_id INT NOT NULL,
+    secret VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    last_step BIGINT NOT NULL,
+    mobile_required TINYINT(1) NOT NULL DEFAULT 0,
+    failures INT UNSIGNED NOT NULL DEFAULT 0,
+    blocked_until BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_db, user_id)
+) ENGINE=InnoDB;
+
 CREATE TABLE `users` (
   `users_id` int NOT NULL,
   `colaboradores_id` int NOT NULL,

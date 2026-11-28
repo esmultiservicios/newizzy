@@ -65,8 +65,13 @@ try {
 
     $result = $service->login(
         (string) ($input['correo'] ?? $input['usuario'] ?? ''),
-        (string) ($input['password'] ?? '')
+        (string) ($input['password'] ?? ''),
+        is_string($input['otp'] ?? null) ? $input['otp'] : ''
     );
+    if (!empty($result['two_factor_required'])) {
+        responderApi(401, ['ok'=>false, 'code'=>'two_factor_required',
+            'mensaje'=>'Ingrese un código vigente de su aplicación de autenticación.']);
+    }
 
     responderApi(200, ['ok' => true, 'mensaje' => 'Inicio de sesión correcto.', 'data' => $result]);
 } catch (OverflowException $e) {

@@ -163,7 +163,17 @@ $(document).ready(function() {
                 $("#loginform #acceso").show();
             },
             success: function(resp) {
-                var datos = eval(resp);
+                let datos;
+                try { datos = typeof resp === 'string' ? JSON.parse(resp) : resp; } catch (_) { datos = ['', 'Error']; }
+                if (datos[1] === 'TwoFactorRequired' || datos[1] === 'TwoFactorInvalid') {
+                    $('#izzy-login-otp').prop('hidden', false).find('input').prop('disabled', false).val('').trigger('focus');
+                    if (datos[1] === 'TwoFactorInvalid') showNotify('error', 'Código incorrecto', 'Usa un código nuevo. Tras varios intentos, espera cinco minutos.');
+                    return;
+                }
+                if (datos[1] === 'TwoFactorUnavailable') {
+                    showNotify('error', 'Verificación no disponible', 'Intente más tarde o contacte a soporte.');
+                    return;
+                }
                 if (datos[0] !== "") {
                     syncRememberedEmail();
                     setTimeout(window.location = datos[0], 1200);

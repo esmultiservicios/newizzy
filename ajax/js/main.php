@@ -4329,6 +4329,8 @@ async function getCodigoCliente() {
 
 // MODIFICAR PERFIL USUARIO SISTEMA - Versión Final
 $('#modal_registrar_colaboradores').on('hidden.bs.modal', function() {
+    $(this).removeClass('izzy-profile-modal');
+    $('#izzy-profile-summary').addClass('d-none');
     $('#izzy-colaborador-modal-title').text('Gestión de colaboradores');
 });
 $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
@@ -4347,8 +4349,11 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
             type: 'POST'
         });
 
-        const valores = JSON.parse(registro);
-        
+        const valores = typeof registro === 'string' ? JSON.parse(registro) : registro;
+        $('#modal_registrar_colaboradores').addClass('izzy-profile-modal');
+        $('#izzy-profile-summary').removeClass('d-none');
+        $('#izzy-profile-name').text(valores[0] || 'Mi perfil');
+
         // Configurar formulario
         $('#formColaboradores').attr({
             'data-form': 'update',
@@ -8835,9 +8840,11 @@ function clientesSistemasRender() {
     if(!rows.length){$list.html('<div class="clientes-sistemas-empty"><i class="fas fa-layer-group"></i><span>No hay sistemas registrados para este cliente.</span></div>');$('#clientes_sistemas_info').text('0 registros');return;}
     var html='<div class="row">';
     rows.forEach(function(r){
-        var details = [['Base de datos', r.db], ['Sistema', r.sistema], ['Plan', r.plan], ['Validar facturación', r.validar]];
-        html += '<div class="col-12 col-lg-6 mb-2"><article class="card h-100"><div class="card-body p-3">' +
-            '<h6 class="font-weight-bold mb-2">' + clientesUIEscape(r.nombre || 'Cliente') + '</h6>' +
+        var details = [['Base de datos', r.db], ['Plan', r.plan], ['Validar facturación', r.validar]];
+        html += '<div class="col-12 col-lg-6 mb-2"><article class="izzy-client-account h-100"><div class="izzy-client-account-inner">' +
+            '<div class="izzy-security-heading"><i class="fas fa-building" aria-hidden="true"></i><div><strong>' +
+            clientesUIEscape(r.nombre || 'Cliente') + '</strong><small>' + clientesUIEscape(r.sistema || 'Cuenta') +
+            '</small></div></div>' +
             '<dl class="row mb-0">' + details.map(function(field) {
                 return '<dt class="col-sm-5 text-muted small">' + field[0] + '</dt>' +
                     '<dd class="col-sm-7 mb-1 text-break">' + clientesUIEscape(field[1] || 'No registrado') + '</dd>';
@@ -17157,4 +17164,93 @@ function esc(v) {
     else iniciar();
 })();
 
+</script>
+
+<script>
+(() => {
+    const $dialog = $('#izzyTwoFactorModal');
+    const $form = $('#izzyTwoFactorForm');
+    const $message = $('#izzyTwoFactorMessage');
+    const $action = $('#izzyTwoFactorAction');
+    const $reset = $('#izzyTwoFactorReset');
+    const $scope = $('#izzyTwoFactorScope');
+    let mode = 'start';
+    let busy = false;
+    let generation = 0;
+
+    function render(enabled, mobile) {
+        $('#izzyTwoFactorMobile').prop('hidden', !enabled);
+        $form.find('[name="mobile"]').prop('checked', mobile === true);
+        mode = enabled ? 'disable' : 'start';
+        $('#izzyTwoFactorStatus').text(enabled ? 'Activa para tu acceso web' : 'Desactivada');
+        $('#izzyTwoFactorCodeGroup').prop('hidden', !enabled);
+        $action.text(enabled ? 'Desactivar verificación' : 'Configurar autenticador');
+        $('#izzyTwoFactorSetup').prop('hidden', true);
+    }
+
+    async function request(action) {
+        if (busy) return;
+        busy = true;
+        const requestGeneration = generation;
+        $action.add($reset).add($scope).prop('disabled', true);
+        $message.empty();
+        let allow = action !== 'status';
+        try {
+            const data = action === 'status'
+                ? {csrf: $form.find('[name="csrf"]').val(), action}
+                : $form.serializeArray().concat({name:'action', value:action});
+            const response = await $.ajax({url: $form.data('endpoint'), method:'POST', dataType:'json', data});
+            if (requestGeneration !== generation) return;
+            if (action === 'start') {
+                mode = 'confirm';
+                $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup').prop('hidden', false);
+                $('#izzyTwoFactorQr').attr('src', response.qr);
+                $('#izzyTwoFactorKey').text(response.key);
+                $action.text('Activar verificación');
+                $('#izzyTwoFactorCode').trigger('focus');
+            } else {
+                render(response.enabled === true, response.mobile);
+                $('#izzyTwoFactorQr').removeAttr('src');
+                $('#izzyTwoFactorKey').empty();
+            }
+            allow = true;
+            $message.text(response.message || '');
+        } catch (error) {
+            if (requestGeneration !== generation) return;
+            if (action === 'confirm' && error.status === 409) {
+                render(false);
+                $('#izzyTwoFactorQr').removeAttr('src');
+                $('#izzyTwoFactorKey').empty();
+            }
+            $message.text(error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.');
+        } finally {
+            if (requestGeneration === generation) {
+                busy = false;
+                $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
+                $action.add($reset).add($scope).prop('disabled', !allow);
+            }
+        }
+    }
+    $('#izzy-profile-security').on('click', function () {
+        $('#modal_registrar_colaboradores').one('hidden.bs.modal', () => $dialog.modal('show')).modal('hide');
+    });
+    $dialog.on('show.bs.modal', () => {
+        $('#izzyTwoFactorStatus').text('Consultando estado…');
+        request('status');
+    }).on('hidden.bs.modal', () => {
+        generation++;
+        busy = false;
+        $form[0]?.reset();
+        $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup, #izzyTwoFactorMobile').prop('hidden', true);
+        $('#izzyTwoFactorQr').removeAttr('src');
+        $('#izzyTwoFactorKey').empty();
+        $message.empty();
+    });
+    $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
+    $action.on('click', () => request(mode));
+    $scope.on('click', () => { if (mode === 'disable') request('scope'); });
+    $reset.on('click', () => {
+        if (mode !== 'confirm' && window.confirm('¿Restablecer la verificación en dos pasos de este usuario?')) request('reset');
+    });
+})();
 </script>

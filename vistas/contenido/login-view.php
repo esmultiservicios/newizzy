@@ -192,6 +192,10 @@
                             <span>Iniciar sesión</span>
                         </button>
 
+                        <label class="auth-control" id="izzy-login-otp" hidden>
+                            <span class="auth-control-label">Código de tu autenticador</span>
+                            <span class="auth-input"><input type="text" name="izzy_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 dígitos" disabled></span>
+                        </label>
                         <?php if (!$isDemoLogin): ?>
                         <div class="auth-link-row">
                             <a href="#" id="forgot_pswd" tabindex="6" class="auth-forgot-link">

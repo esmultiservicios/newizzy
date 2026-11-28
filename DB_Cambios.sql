@@ -1709,3 +1709,27 @@ SET @izzy_ddl=IF(
 PREPARE izzy_stmt FROM @izzy_ddl;
 EXECUTE izzy_stmt;
 DEALLOCATE PREPARE izzy_stmt;
+
+-- IZZY | Verificación en dos pasos. Este bloque se aplica en DB_MAIN de cada entorno.
+CREATE TABLE IF NOT EXISTS user_two_factor (
+    account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    user_id INT NOT NULL,
+    secret VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    last_step BIGINT NOT NULL,
+    mobile_required TINYINT(1) NOT NULL DEFAULT 0,
+    failures INT UNSIGNED NOT NULL DEFAULT 0,
+    blocked_until BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_db, user_id)
+) ENGINE=InnoDB;
+
+-- Compatibilidad con la primera definición ya aplicada sin la preferencia móvil.
+SET @izzy_2fa_ddl = IF(
+    EXISTS (SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_two_factor'
+          AND COLUMN_NAME = 'mobile_required'),
+    'SELECT 1',
+    'ALTER TABLE user_two_factor ADD COLUMN mobile_required TINYINT(1) NOT NULL DEFAULT 0 AFTER last_step'
+);
+PREPARE izzy_2fa_stmt FROM @izzy_2fa_ddl;
+EXECUTE izzy_2fa_stmt;
+DEALLOCATE PREPARE izzy_2fa_stmt;

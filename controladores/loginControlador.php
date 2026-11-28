@@ -116,6 +116,25 @@ class loginControlador extends loginModel{
                 if ($result && $result->num_rows != 0) {
                     $row = $result->fetch_assoc();
 
+                    if (!$Consultacliente) {
+                        require_once __DIR__.'/../core/IzzyTwoFactor.php';
+                        try {
+                            $authMain = $this->connectionDBLocal(DB_MAIN);
+                            $authDb = (string)$GLOBALS['db'];
+                            $authId = (int)$row['users_id'];
+                            if (IzzyTwoFactor::state($authMain, $authDb, $authId)) {
+                                $otp = $_POST['izzy_otp'] ?? '';
+                                if (!is_string($otp) || $otp === '') return json_encode(['', 'TwoFactorRequired']);
+                                if (!IzzyTwoFactor::verify($authMain, $authDb, $authId, $otp)) {
+                                    return json_encode(['', 'TwoFactorInvalid']);
+                                }
+                            }
+                        } catch (Throwable $error) {
+                            error_log('IZZY 2FA: fallo al comprobar acceso ('.get_class($error).' '.$error->getCode().')');
+                            return json_encode(['', 'TwoFactorUnavailable']);
+                        }
+                    }
+
                     $fechaActual = date("Y-m-d");
                     $añoActual = date("Y");
                     $horaActual = date("H:i:s");

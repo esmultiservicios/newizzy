@@ -16547,3 +16547,32 @@ input[type="search"]::-ms-clear {
   .izzy-dialog--console .izzy-dialog__footer { gap:8px; }
   .izzy-dialog--console .izzy-dialog__feedback { flex-basis:100%; }
 }
+
+/* Cuenta IZZY: superficies compartidas entre perfil, contraseña y alta. */
+.izzy-security-surface,
+.izzy-profile-summary,
+.izzy-client-account {
+  border: 1px solid #d6e3ef;
+  border-radius: .875rem;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(17, 40, 62, .07);
+}
+.izzy-security-surface, .izzy-client-account-inner, .izzy-profile-summary {padding: clamp(.95rem, 2.5vw, 1.45rem);}
+.izzy-security-heading {display:flex;align-items:center;gap:.8rem;margin-bottom:1rem;color:#17324d;}
+.izzy-security-heading > i {display:grid;place-items:center;flex:0 0 2.7rem;height:2.7rem;border-radius:.75rem;background:#e9f4ff;color:#1766a7;}
+.izzy-security-heading strong, .izzy-security-heading small {display:block;}
+.izzy-security-heading small {color:#526780;}
+.izzy-profile-summary {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem;background:#f5f9fd;}
+.izzy-profile-summary .izzy-security-heading {margin-bottom:0;}
+.izzy-profile-modal .modal-dialog {max-width:min(820px, calc(100% - 1.5rem));}
+.izzy-profile-modal .card {border-color:#d6e3ef!important;border-radius:.875rem;overflow:hidden;}
+.izzy-profile-modal .card-header.bg-primary,
+.izzy-profile-modal .card-header.bg-secondary {background:#f5f9fd!important;color:#17324d!important;border-bottom:1px solid #d6e3ef;}
+.izzy-profile-modal .card-header h5 {font-size:1rem;color:#17324d!important;}
+.izzy-password-requirements {background:#f5f9fd;border-radius:.7rem;padding:.7rem .9rem;color:#17324d;}
+#ModalContraseña .izzy-password-requirements ul {display:flex;gap:.35rem 1.1rem;flex-wrap:wrap;margin:.45rem 0 0;padding:0;list-style:none;}
+#ModalContraseña .modal-dialog {max-width:min(680px, calc(100% - 1.5rem));}
+.izzy-client-account {border-top:3px solid #2793c9;}
+.izzy-client-account dl {font-size:.88rem;}
+#izzyTwoFactorQr {display:block;max-width:100%;height:auto;margin:.5rem auto;}
+#izzyTwoFactorKey {font-size:.82rem;overflow-wrap:anywhere;}

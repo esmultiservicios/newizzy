@@ -754,7 +754,7 @@
 }
 
 .sb-topnav .dropdown-item:hover i,
-.sb-topnav .dropdown-item:focus i {
+.sb-topnav .dropdown-item:focus i:not(.izzy-account-icon) {
   color: white;
 }
 
@@ -811,7 +811,7 @@
 }
 
 .navbar-nav-user .dropdown-item:hover i,
-.navbar-nav-user .dropdown-item:focus i {
+.navbar-nav-user .dropdown-item:focus i:not(.izzy-account-icon) {
   color: white !important;
 }
 
@@ -1314,11 +1314,10 @@
 
 /* Ajuste adicional para el título del modal */
 .modal-title {
-  width: calc(100% - 3rem); /* Asegura que no se solape con el botón cerrar */
-  padding-right: 1rem; /* Espacio para el botón */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  padding-right: 2rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Corrección para el body del modal */
@@ -2136,7 +2135,7 @@
 }
 
 /* Efecto hover para iconos del menú desplegable */
-.dropdown-menu .dropdown-item:hover i {
+.dropdown-menu .dropdown-item:hover i:not(.izzy-account-icon) {
   color: #fff;
   transform: scale(1.1);
 }
@@ -16564,41 +16563,41 @@ input[type="search"]::-ms-clear {
 .izzy-security-heading small {color:#526780;}
 .izzy-profile-summary {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem;background:#f5f9fd;}
 .izzy-profile-summary .izzy-security-heading {margin-bottom:0;}
-.izzy-profile-modal .modal-dialog {max-width:min(820px, calc(100% - 1.5rem));}
 .izzy-profile-modal .card {border-color:#d6e3ef!important;border-radius:.875rem;overflow:hidden;}
 .izzy-profile-modal .card-header.bg-primary,
 .izzy-profile-modal .card-header.bg-secondary {background:#f5f9fd!important;color:#17324d!important;border-bottom:1px solid #d6e3ef;}
 .izzy-profile-modal .card-header h5 {font-size:1rem;color:#17324d!important;}
 .izzy-password-requirements {background:#f5f9fd;border-radius:.7rem;padding:.7rem .9rem;color:#17324d;}
-#ModalContraseña .izzy-password-requirements ul {display:flex;gap:.35rem 1.1rem;flex-wrap:wrap;margin:.45rem 0 0;padding:0;list-style:none;}
-#ModalContraseña .modal-dialog {max-width:min(680px, calc(100% - 1.5rem));}
+#ModalContraseña .izzy-password-requirements ul {display:grid;gap:.5rem;margin:.65rem 0 0;padding:0;list-style:none;}
 .izzy-client-account {border-top:3px solid #2793c9;}
 .izzy-client-account dl {font-size:.88rem;}
 #izzyTwoFactorQr {display:block;max-width:100%;height:auto;margin:.5rem auto;}
 #izzyTwoFactorKey {font-size:.82rem;overflow-wrap:anywhere;}
 
 /* Superficie compartida de los modales de cuenta. */
-.izzy-standard-modal { --izzy-modal-width: 42rem; --izzy-modal-height: 38rem; }
-.izzy-standard-modal-md { --izzy-modal-width: 39rem; --izzy-modal-height: 39rem; }
-.izzy-standard-modal-lg { --izzy-modal-width: 54rem; --izzy-modal-height: 42rem; }
-.izzy-standard-modal-xl { --izzy-modal-width: 64rem; --izzy-modal-height: 44rem; }
+
+.izzy-standard-modal { --izzy-modal-width: 34rem; --izzy-modal-height: 32rem; }
+.izzy-standard-modal-md { --izzy-modal-width: 54rem; --izzy-modal-height: 32rem; }
+.izzy-standard-modal-lg { --izzy-modal-width: 68rem; --izzy-modal-height: 48rem; }
+.izzy-standard-modal-xl { --izzy-modal-width: 78rem; --izzy-modal-height: 49rem; }
 .izzy-standard-modal .modal-dialog.modal-dialog-scrollable {
-  width: calc(100% - 1.5rem);
-  max-width: var(--izzy-modal-width);
-  height: min(var(--izzy-modal-height), calc(100vh - 2rem));
+  width: min(var(--izzy-modal-width), calc(100% - 1rem));
+  height: min(var(--izzy-modal-height), calc(100vh - 1rem));
+  height: min(var(--izzy-modal-height), calc(100dvh - 1rem));
+  max-width: none;
   min-height: 0;
-  margin: max(1rem, calc((100vh - var(--izzy-modal-height)) / 2)) auto;
+  max-height: none;
+  margin: max(.5rem, calc((100vh - var(--izzy-modal-height)) / 2)) auto;
+  margin-block: max(.5rem, calc((100dvh - var(--izzy-modal-height)) / 2));
 }
-@supports (height: 100dvh) {
-  .izzy-standard-modal .modal-dialog.modal-dialog-scrollable {
-    height: min(var(--izzy-modal-height), calc(100dvh - 2rem));
-    margin-top: max(1rem, calc((100dvh - var(--izzy-modal-height)) / 2));
-  }
-}
-.izzy-standard-modal .modal-content {height:100%;max-height:100%;min-height:0;}
-.izzy-standard-modal .modal-body {flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;}
-.izzy-standard-modal .modal-header, .izzy-standard-modal .modal-footer {flex:0 0 auto;}
-.izzy-standard-heading {display:flex;align-items:center;gap:.75rem;}
+.izzy-standard-modal .modal-content {height:100%;max-height:100%;max-width:100%;margin:0;min-height:0;overflow:hidden;}
+.izzy-standard-modal .modal-body {flex:1 1 auto;min-height:0;max-height:none;overflow:auto;}
+.izzy-standard-modal .modal-header,.izzy-standard-modal .modal-footer {flex:none;}
+.izzy-standard-modal .modal-header {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem;padding:1rem;min-height:0;}
+.izzy-standard-modal .modal-header .close {position:static;margin:0;align-self:start;}
+.izzy-standard-modal .modal-header .modal-title {width:auto;max-width:none;padding:0;white-space:normal;overflow:visible;text-overflow:clip;}
+.izzy-standard-heading {display:flex;align-items:center;gap:.75rem;min-width:0;}
+.izzy-standard-heading > div {min-width:0;}
 .izzy-standard-heading-icon {display:grid;place-items:center;width:2.35rem;height:2.35rem;flex:0 0 2.35rem;border-radius:.6rem;background:#24435d;color:#d7efff;}
 .izzy-standard-subtitle {margin:.2rem 0 0;color:#c6dbec;font-size:.8rem;line-height:1.25;}
 .izzy-standard-modal .modal-footer {justify-content:flex-end;gap:.35rem;}
@@ -16606,7 +16605,6 @@ input[type="search"]::-ms-clear {
 .izzy-standard-modal .btn-primary:hover,.izzy-standard-modal .btn-primary:focus-visible {background:#114d80;border-color:#114d80;color:#fff;}
 .izzy-standard-modal .btn-secondary {background:#334d67;border-color:#334d67;color:#fff;}
 .izzy-standard-modal .btn-secondary:hover,.izzy-standard-modal .btn-secondary:focus-visible {background:#213952;border-color:#213952;color:#fff;}
-.izzy-account-action:hover .izzy-account-icon-profile,.izzy-account-action:focus-visible .izzy-account-icon-profile {color:#174e81;background:#d8eaff;}
 #izzyTwoFactorAdmin {padding:.8rem 1rem;background:#f1f7fd;border:1px solid #d6e3ef;border-radius:.7rem;}
 #izzyTwoFactorAdmin summary {color:#17324d;font-weight:650;cursor:pointer;}
 #izzyTwoFactorMessage, #mensaje_cambiar_contra {min-height:1.3em;}
@@ -16618,3 +16616,31 @@ input[type="search"]::-ms-clear {
 .izzy-profile-modal #formColaboradores .card {margin-bottom:.75rem!important;}
 .izzy-standard-modal .izzy-client-account-inner {padding:1rem;}
 .izzy-standard-modal .izzy-client-account dd {overflow-wrap:anywhere;}
+
+/* Shared form sections for account management */
+.izzy-password-layout, .account-security-grid, #formGenerarSistema, .izzy-profile-modal #formColaboradores {
+  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:1rem;
+}
+.izzy-password-layout {padding:.5rem;}
+.izzy-password-layout .input-group {align-items:stretch;}
+.izzy-password-layout .input-group .btn {margin:0;height:100%;}
+.izzy-password-layout .RespuestaAjax, .account-security-grid > details, .account-security-grid > [aria-live],
+#formGenerarSistema .account-directory, #formGenerarSistema .RespuestaAjax,
+.izzy-profile-modal #formColaboradores > :not(.account-section) {grid-column:1/-1;}
+.account-security-info,.izzy-password-requirements {padding:1rem;background:#f5f9fd;border-radius:.7rem;}
+.account-security-info h5,.account-section h5 {font-size:1rem;font-weight:700;color:#17324d;}
+#izzyTwoFactorStatus {display:inline-flex;border-radius:1rem;background:#e7f3ff;color:#174e81;padding:.2rem .75rem;}
+.account-security-controls {min-width:0;}
+.account-extra summary {color:#174e81;cursor:pointer;font-weight:600;margin-bottom:.5rem;}
+.account-section {min-width:0;}
+.izzy-standard-modal .account-section > .card-header {padding:.65rem 0;border-bottom:1px solid #d6e3ef;background:transparent!important;color:#17324d!important;}
+.izzy-standard-modal .account-section > .card-body {padding:1rem 0;}
+.account-section .form-row {row-gap:.3rem;}
+#formGenerarSistema .account-section .form-row > div {flex:1 1 10rem;max-width:100%;min-width:0;}
+#formGenerarSistema .select2-container,.izzy-profile-modal .select2-container {max-width:100%;}
+@media(max-width:767px){
+  .izzy-standard-modal {--izzy-modal-height:55rem;}
+  .izzy-password-layout,.account-security-grid,#formGenerarSistema,.izzy-profile-modal #formColaboradores {grid-template-columns:minmax(0,1fr);}
+  .izzy-standard-modal .modal-body {padding:.75rem;}
+  .izzy-standard-modal .modal-footer {padding:.5rem;}
+}

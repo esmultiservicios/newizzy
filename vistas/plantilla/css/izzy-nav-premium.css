@@ -120,9 +120,9 @@
     color: #687c92;
     font-size: 11px;
 }
-.sb-topnav .izzy-user-panel a.dropdown-item,
-.sb-topnav .izzy-user-panel a.dropdown-item:link,
-.sb-topnav .izzy-user-panel a.dropdown-item:visited {
+.sb-topnav .izzy-user-panel .dropdown-item,
+.sb-topnav .izzy-user-panel .dropdown-item:link,
+.sb-topnav .izzy-user-panel .dropdown-item:visited {
     display: flex !important;
     align-items: center !important;
     min-height: 41px;
@@ -135,9 +135,9 @@
     opacity: 1 !important;
     transition: background-color .15s ease, border-color .15s ease;
 }
-.sb-topnav .izzy-user-panel a.dropdown-item:hover,
-.sb-topnav .izzy-user-panel a.dropdown-item:focus,
-.sb-topnav .izzy-user-panel a.dropdown-item:active {
+.sb-topnav .izzy-user-panel .dropdown-item:hover,
+.sb-topnav .izzy-user-panel .dropdown-item:focus,
+.sb-topnav .izzy-user-panel .dropdown-item:active {
     color: #0b3a77 !important;
     background: #eaf3ff !important;
     border-color: #dae9fa !important;
@@ -145,18 +145,18 @@
     transform: none !important;
     opacity: 1 !important;
 }
-.sb-topnav .izzy-user-panel a.dropdown-item i {
+.sb-topnav .izzy-user-panel .dropdown-item i:not(.izzy-account-icon) {
     width: 17px;
     font-size: 13px;
     color: #61758d !important;
     -webkit-text-fill-color: currentColor !important;
 }
-.sb-topnav .izzy-user-panel a.dropdown-item:hover i,
-.sb-topnav .izzy-user-panel a.dropdown-item:focus i {
+.sb-topnav .izzy-user-panel .dropdown-item:hover i:not(.izzy-account-icon),
+.sb-topnav .izzy-user-panel .dropdown-item:focus i:not(.izzy-account-icon) {
     color: #0b3a77 !important;
 }
 .sb-topnav .izzy-user-panel a.btn-exit-system,
-.sb-topnav .izzy-user-panel a.btn-exit-system i {
+.sb-topnav .izzy-user-panel a.btn-exit-system i:not(.izzy-account-icon) {
     color: #d21d45 !important;
 }
 .sb-topnav .izzy-user-panel a.btn-exit-system:hover,
@@ -165,8 +165,8 @@
     border-color: #f9dde4 !important;
     color: #c41c40 !important;
 }
-.sb-topnav .izzy-user-panel a.btn-exit-system:hover i,
-.sb-topnav .izzy-user-panel a.btn-exit-system:focus i {
+.sb-topnav .izzy-user-panel a.btn-exit-system:hover i:not(.izzy-account-icon),
+.sb-topnav .izzy-user-panel a.btn-exit-system:focus i:not(.izzy-account-icon) {
     color: #c41c40 !important;
 }
 @media (max-width: 767.98px) {

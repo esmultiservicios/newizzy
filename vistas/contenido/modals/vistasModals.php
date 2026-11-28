@@ -765,11 +765,11 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL BUSQUEDA DE CLIENTES EN FACTURACION-->
 
 <!--INICIO MODAL CAMBIAR CONTRASEÑA -->
-<div class="modal fade izzy-standard-modal izzy-standard-modal-sm" id="ModalContraseña" tabindex="-1">
+<div class="modal fade izzy-standard-modal izzy-standard-modal-md" id="ModalContraseña" tabindex="-1" aria-labelledby="ModalContraseña-title">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-key" aria-hidden="true"></i></span><div><h4 class="modal-title">Modificar Contraseña</h4><p class="izzy-standard-subtitle">Confirma tu identidad y protege el acceso.</p></div></div>
+                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-key" aria-hidden="true"></i></span><div><h4 class="modal-title" id="ModalContraseña-title">Modificar Contraseña</h4><p class="izzy-standard-subtitle">Confirma tu identidad y protege el acceso.</p></div></div>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -777,36 +777,36 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 
             <div class="modal-body">
                 <form class="FormularioAjax" id="form-cambiarcontra" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
-                    <div class="izzy-security-surface">
-                        <div class="izzy-security-heading"><i class="fas fa-lock" aria-hidden="true"></i><div><strong>Actualiza tu contraseña</strong><small>Confirma tu identidad y elige una contraseña nueva.</small></div></div>
+                    <div class="izzy-password-layout">
+                        
                         <input type="hidden" name="id" id="id" value="<?php echo (int)$_SESSION['colaborador_id_sd']; ?>">
                     <input type="hidden" id="id-registro" name="id-registro">
                         <div class="form-row"><div class="col-12 mb-3">
                         <label for="contranaterior">Contraseña actual</label>
                         <div class="input-group">
                             <input type="password" class="form-control" name="contranaterior" id="contranaterior" autocomplete="current-password" required>
-                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password1" data-input="contranaterior" data-icon="icon1" aria-label="Mostrar u ocultar contraseña actual"><i id="icon1" class="fas fa-eye" aria-hidden="true"></i></button></div>
+                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password1" data-input="contranaterior" data-icon="icon1" aria-label="Mostrar u ocultar contraseña actual" title="Mostrar u ocultar contraseña actual"><i id="icon1" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div>
-                    </div><div class="col-12 col-md-6 mb-3">
+                    </div><div class="col-12 mb-3">
                         <label for="nuevacontra">Contraseña nueva</label>
                         <div class="input-group">
                             <input type="password" class="form-control" name="nuevacontra" id="nuevacontra" autocomplete="new-password" required>
-                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password2" data-input="nuevacontra" data-icon="icon2" aria-label="Mostrar u ocultar contraseña nueva"><i id="icon2" class="fas fa-eye" aria-hidden="true"></i></button></div>
+                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password2" data-input="nuevacontra" data-icon="icon2" aria-label="Mostrar u ocultar contraseña nueva" title="Mostrar u ocultar contraseña nueva"><i id="icon2" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div>
-                    </div><div class="col-12 col-md-6 mb-3">
+                    </div><div class="col-12 mb-3">
                         <label for="repcontra">Confirmar contraseña</label>
                         <div class="input-group">
                             <input type="password" class="form-control" name="repcontra" id="repcontra" autocomplete="new-password" required>
-                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password3" data-input="repcontra" data-icon="icon3" aria-label="Mostrar u ocultar confirmar contraseña"><i id="icon3" class="fas fa-eye" aria-hidden="true"></i></button></div>
+                            <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" id="show_password3" data-input="repcontra" data-icon="icon3" aria-label="Mostrar u ocultar confirmar contraseña" title="Mostrar u ocultar confirmar contraseña"><i id="icon3" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div>
                     </div></div>
                         <div class="izzy-password-requirements"><strong>Requisitos de seguridad</strong>
                             <div id="mensaje_cambiar_contra" aria-live="polite"></div><ul title="La contraseña debe cumplir con todas estas características" id="list">
-                                        <li id="mayus"><i class="fas fa-check-circle mr-1"></i> 1 Mayúscula</li>
-                                        <li id="special"><i class="fas fa-check-circle mr-1"></i> 1 Caracter Especial (Símbolo)</li>
+                                        <li id="mayus"><i class="fas fa-check-circle mr-1"></i> Una mayúscula</li>
+                                        <li id="special"><i class="fas fa-check-circle mr-1"></i> Un símbolo</li>
                                         <li id="numbers"><i class="fas fa-check-circle mr-1"></i> Números</li>
                                         <li id="lower"><i class="fas fa-check-circle mr-1"></i> Minúsculas</li>
-                                        <li id="len"><i class="fas fa-check-circle mr-1"></i> Mínimo 8 Caracteres</li>
+                                        <li id="len"><i class="fas fa-check-circle mr-1"></i> Al menos 8 caracteres</li>
                                     </ul>
                         </div>
                         <div class="RespuestaAjax"></div>
@@ -3042,11 +3042,11 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL BUSQUEDA DE COLABORADORES EN FACTURACION-->
 
 <!-- MODAL COLABORADORES -->
-<div class="modal fade izzy-standard-modal izzy-standard-modal-lg" id="modal_registrar_colaboradores" tabindex="-1">
+<div class="modal fade izzy-standard-modal izzy-standard-modal-lg" id="modal_registrar_colaboradores" tabindex="-1" aria-labelledby="modal_registrar_colaboradores-title">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-id-card" aria-hidden="true"></i></span><div><h4 class="modal-title"><span id="izzy-colaborador-modal-title">Gestión de colaboradores</span></h4><p class="izzy-standard-subtitle">Revisa la información y las preferencias de la cuenta.</p></div></div>
+                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-id-card" aria-hidden="true"></i></span><div><h4 class="modal-title" id="modal_registrar_colaboradores-title"><span id="izzy-colaborador-modal-title">Gestión de colaboradores</span></h4><p class="izzy-standard-subtitle">Revisa la información y las preferencias de la cuenta.</p></div></div>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -3090,9 +3090,9 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
 
                     <!-- Sección de Información Básica -->
-                    <div class="card mb-3">
+                    <div class="account-section">
                         <div class="card-header bg-secondary text-white">
-                            <h5 class="mb-0">Información Personal del Colaborador</h5>
+                            <h5 class="mb-0">Datos personales</h5>
                         </div>
                         <div class="card-body">
                             <div class="form-group">
@@ -3119,9 +3119,9 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
 
                     <!-- Sección de Datos Laborales -->
-                    <div class="card mb-3">
+                    <div class="account-section">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0">Información Laboral</h5>
+                            <h5 class="mb-0">Información laboral</h5>
                         </div>
                         <div class="card-body">
                             <div class="form-row">
@@ -4847,11 +4847,11 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL ASISTENCIA-->
 
 <!--INICIO MODAL GENERAR SISTEMA CLIENTE-->
-<div class="modal fade izzy-standard-modal izzy-standard-modal-xl" id="modal_generar_sistema" tabindex="-1">
+<div class="modal fade izzy-standard-modal izzy-standard-modal-xl" id="modal_generar_sistema" tabindex="-1" aria-labelledby="modal_generar_sistema-title">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-plus" aria-hidden="true"></i></span><div><h4 class="modal-title">Crear cuenta para el cliente</h4><p class="izzy-standard-subtitle">Configura el plan y consulta las cuentas asociadas.</p></div></div>
+                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-plus" aria-hidden="true"></i></span><div><h4 class="modal-title" id="modal_generar_sistema-title">Crear cuenta para el cliente</h4><p class="izzy-standard-subtitle">Configura el plan y consulta las cuentas asociadas.</p></div></div>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -4864,7 +4864,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <input type="hidden" id="clientes_ubicacion" name="clientes_ubicacion" class="form-control">
 
                     <!-- Sección Información Cliente -->
-                    <div class="card border-primary mb-4">
+                    <div class="account-section">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-user-tie mr-2"></i>Datos de la cuenta</h5>
                         </div>
@@ -4881,13 +4881,13 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     <small class="form-text text-muted">Número de identificación tributaria</small>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                    <label for="empresa"><i class="fas fa-building mr-1"></i>Empresa <span class="priority">*</span></label>
+                                    <label for="empresa"><i class="fas fa-building mr-1"></i>Empresa</label>
                                     <input type="text" class="form-control" id="empresa" name="empresa" placeholder="Usar nombre del cliente" maxlength="100">
                                     <small class="form-text text-muted">Si se deja vacío, se usa el nombre del cliente.</small>
                                 </div>
                             </div>
                             
-                            <div class="form-row">
+                            <details class="account-extra"><summary>Información adicional</summary><div class="form-row">
                                 <div class="col-md-4 mb-3">
                                     <label for="eslogan"><i class="fas fa-quote-left mr-1"></i>Eslogan</label>
                                     <input type="text" class="form-control" id="eslogan" name="eslogan" placeholder="Eslogan" maxlength="50">
@@ -4903,12 +4903,12 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     <input type="number" class="form-control" id="whatsApp" name="whatsApp" placeholder="WhatsApp" maxlength="8">
                                     <small class="form-text text-muted">Número de contacto WhatsApp</small>
                                 </div>
-                            </div>
+                            </div></details>
                         </div>
                     </div>
                     
                     <!-- Sección Configuración Sistema -->
-                    <div class="card border-primary mb-4">
+                    <div class="account-section">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-server mr-2"></i>Plan y facturación</h5>
                         </div>
@@ -4938,9 +4938,9 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
                     
                     <!-- Sección Tabla Sistemas -->
-                    <div class="card border-primary">
+                    <div class="account-section account-directory">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-table mr-2"></i>Cuentas del cliente</h5>
+                            <h5 class="mb-0"><i class="fas fa-address-book mr-2"></i>Cuentas del cliente</h5>
                         </div>
                         <div class="card-body">
                             <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
@@ -7978,16 +7978,16 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 </div>
 
 <?php $_SESSION['izzy_2fa_csrf'] ??= bin2hex(random_bytes(32)); ?>
-<div class="modal fade izzy-standard-modal izzy-standard-modal-md" id="izzyTwoFactorModal" tabindex="-1" aria-labelledby="izzyTwoFactorTitle" aria-hidden="true">
+<div class="modal fade izzy-standard-modal izzy-standard-modal-lg" id="izzyTwoFactorModal" tabindex="-1" aria-labelledby="izzyTwoFactorTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><h4 class="modal-title" id="izzyTwoFactorTitle">Verificación en dos pasos</h4><p class="izzy-standard-subtitle">Administra el autenticador de tu cuenta.</p></div></div><button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
         <div class="modal-body">
             <form id="izzyTwoFactorForm" autocomplete="off" data-endpoint="<?= htmlspecialchars(SERVERURL.'core/twoFactor.php', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_2fa_csrf'], ENT_QUOTES, 'UTF-8') ?>">
-                <div class="izzy-security-surface">
+                <div class="account-security-grid"><aside class="account-security-info"><h5><i class="fas fa-mobile-alt mr-2" aria-hidden="true"></i>Aplicación autenticadora</h5>
                     <p><strong id="izzyTwoFactorStatus">Consultando estado…</strong></p>
                     <p>Protege el acceso web con Google Authenticator, Microsoft Authenticator u otra app compatible.</p>
-                    <div class="form-group"><label for="izzyTwoFactorPassword">Contraseña actual</label><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"></div>
+                    </aside><section class="account-security-controls"><div class="form-group"><label for="izzyTwoFactorPassword">Contraseña actual</label><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"></div>
                     <div class="form-group" id="izzyTwoFactorSetup" hidden>
                         <p>Escanea el código QR en tu aplicación. También puedes ingresar la clave manualmente.</p>
                         <img id="izzyTwoFactorQr" width="180" height="180" alt="Código QR del autenticador">
@@ -8000,10 +8000,11 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         <p class="small text-muted">Actívalo solo si tu versión de la app admite códigos de autenticador.</p>
                         <button type="button" class="btn btn-primary btn-sm" id="izzyTwoFactorScope" disabled><i class="fas fa-save mr-1" aria-hidden="true"></i> Guardar preferencia</button>
                     </div>
+                    </section>
                     <?php $izzy2faMainAdmin = ($_SESSION['db_cliente'] ?? DB_MAIN) === DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 1 && (int)($_SESSION['empresa_id_sd'] ?? 0) === 1; ?>
                     <?php if ($izzy2faMainAdmin || (int)($_SESSION['privilegio_sd'] ?? 0) === 2): ?>
                     <details class="mt-3" id="izzyTwoFactorAdmin">
-                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer otro usuario</summary>
+                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary><p class="small mt-2">Confirma tu contraseña actual e identifica la cuenta que necesita recuperar el acceso.</p>
                         <?php if ($izzy2faMainAdmin): ?><label for="izzyTwoFactorCustomer" class="mt-2">Código del cliente</label><input id="izzyTwoFactorCustomer" class="form-control" name="customer" type="number" min="1"><?php endif; ?>
                         <label for="izzyTwoFactorTarget" class="mt-2">ID del usuario</label><input id="izzyTwoFactorTarget" class="form-control" name="target" type="number" min="1">
                         <button type="button" class="btn btn-danger mt-2" id="izzyTwoFactorReset" disabled><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button>

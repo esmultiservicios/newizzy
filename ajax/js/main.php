@@ -17158,7 +17158,9 @@ function esc(v) {
         }
     }
     $('#izzy-profile-security').on('click', function () {
-        $('#modal_registrar_colaboradores').one('hidden.bs.modal', () => $dialog.modal('show')).modal('hide');
+        const profile = $('#modal_registrar_colaboradores');
+        if (profile.data('izzyDirty') && !window.confirm('¿Descartar los cambios de tu perfil y abrir Seguridad?')) return;
+        profile.one('hidden.bs.modal', () => $dialog.modal('show')).modal('hide');
     });
     $dialog.on('show.bs.modal', () => {
         $('#izzyTwoFactorStatus').text('Consultando estado…');

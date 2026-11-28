@@ -1,13 +1,13 @@
 .izzy-account-api-overlay{position:fixed;inset:0;z-index:13000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(13,29,44,.62)}
-.izzy-user-panel .izzy-account-action>.izzy-account-icon{display:inline-grid;place-items:center;width:29px;height:29px;margin-right:10px;border-radius:8px;vertical-align:middle;font-size:12px;transition:background .15s}
-.izzy-account-icon-key{background:#fff0da;color:#b8730a!important}
-.izzy-account-icon-profile{background:#e7f3ff;color:#146ab9!important}
-.izzy-account-icon-api{background:#def8f4;color:#088c83!important}
-.izzy-account-icon-pin{background:#f0eafe;color:#7b49b4!important}
-.izzy-account-icon-billing{background:#fff0e5;color:#ba6320!important}
-.izzy-account-icon-help{background:#e8f2ff;color:#3769b8!important}
-.izzy-account-icon-exit{background:#ffe9ed;color:#ce3551!important}
-.izzy-user-panel .izzy-account-action:hover>.izzy-account-icon{filter:brightness(.94)}
+.izzy-user-panel .izzy-account-action>.izzy-account-icon{display:inline-grid;place-items:center;width:29px;height:29px;margin-right:10px;border-radius:8px;vertical-align:middle;font-size:12px;color:var(--account-icon-color)!important;-webkit-text-fill-color:currentColor}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-key{background:#fff0da;--account-icon-color:#b8730a}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-profile{background:#e7f3ff;--account-icon-color:#146ab9}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-api{background:#def8f4;--account-icon-color:#088c83}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-pin{background:#f0eafe;--account-icon-color:#7b49b4}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-billing{background:#fff0e5;--account-icon-color:#ba6320}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-help{background:#e8f2ff;--account-icon-color:#3769b8}
+.izzy-user-panel .izzy-account-action > .izzy-account-icon-exit{background:#ffe9ed;--account-icon-color:#ce3551}
+
 .izzy-account-api-overlay.is-open{display:flex}
 .izzy-account-api-dialog{display:flex;flex-direction:column;width:min(1040px,100%);height:min(760px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);border:0;border-radius:17px;background:#fff;overflow:hidden;box-shadow:0 24px 80px rgba(0,18,33,.32)}
 .izzy-account-api-dialog{width:min(960px,calc(100vw - 24px));height:min(720px,calc(100dvh - 24px));max-height:calc(100dvh - 24px)}
@@ -167,7 +167,7 @@
 .izzy-account-api-empty{background:#f3f8fc;color:#587287}
 .izzy-account-api-scopes{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px!important;padding:12px!important}
 .izzy-account-api-scopes legend{grid-column:1 / -1}
-.izzy-account-api-scopes>label{display:flex!important;align-items:center;gap:10px!important;margin:0!important;padding:12px!important;border:1px solid #dbe7ef;border-radius:11px;background:#fff;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.izzy-account-api-scopes>label{display:flex!important;align-items:center;gap:10px!important;margin:0!important;padding:12px!important;border:1px solid #dbe7ef;border-radius:11px;background:#fff;cursor:pointer;color:var(--account-icon-color)!important;-webkit-text-fill-color:currentColor,border-color .15s,box-shadow .15s}
 .izzy-account-api-scopes>label:has(input:checked){background:#edf8ff;border-color:#8acaf0;box-shadow:inset 3px 0 #168bd0}
 .izzy-account-api-scopes input[type=checkbox]{flex:0 0 17px;width:17px;height:17px;accent-color:#168bd0}
 .izzy-account-api-scope-icon{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:#eaf4fc;color:#168bd0}

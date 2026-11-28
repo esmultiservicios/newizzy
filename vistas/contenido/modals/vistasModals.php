@@ -779,7 +779,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                 <form class="FormularioAjax" id="form-cambiarcontra" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
                     
                     <!-- Sección de Credenciales Actuales -->
-                    <div class="card border-primary mb-4">
+                    <div class="card border-primary mb-2">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-lock mr-2"></i>Seguridad</h5>
                         </div>
@@ -811,14 +811,14 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
                     
                     <!-- Sección de Nueva Contraseña -->
-                    <div class="card border-primary mb-4">
+                    <div class="card border-primary mb-2">
                         <div class="card-header bg-primary text-white">
                             <h5 class="mb-0"><i class="fas fa-key mr-2"></i>Nueva Contraseña</h5>
                         </div>
 
                         <div class="card-body">
                             <div class="form-row">
-                                <div class="col-md-12 mb-3">
+                                <div class="col-md-6 mb-2">
                                     <label for="nuevacontra">
                                         <i class="fas fa-key mr-1"></i>Nueva Contraseña <span class="priority">*</span>
                                     </label>
@@ -835,10 +835,8 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 
                                     <small class="form-text text-muted">Cree una nueva contraseña segura</small>
                                 </div>
-                            </div>
 
-                            <div class="form-row">
-                                <div class="col-md-12 mb-3">
+                                <div class="col-md-6 mb-2">
                                     <label for="repcontra">
                                         <i class="fas fa-redo mr-1"></i>Confirmar Contraseña <span class="priority">*</span>
                                     </label>
@@ -3120,7 +3118,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h4 class="modal-title">Gestión de Colaboradores</h4>
+                <h4 class="modal-title"><i class="fas fa-id-card mr-2" aria-hidden="true"></i><span id="izzy-colaborador-modal-title">Gestión de colaboradores</span></h4>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -5013,19 +5011,15 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             <h5 class="mb-0"><i class="fas fa-table mr-2"></i>Cuentas del cliente</h5>
                         </div>
                         <div class="card-body">
-                            <div class="table-responsive">
-                                <table id="DatatableGenerarSistema" class="table table-striped table-hover" style="width:100%">
-                                    <thead class="bg-primary text-white">
-                                        <tr>
-                                            <th><i class="fas fa-user"></i> Cliente</th>
-                                            <th><i class="fas fa-database"></i> DB</th>
-                                            <th><i class="fas fa-cube"></i> Sistema</th>
-                                            <th><i class="fas fa-layer-group"></i> Plan</th>
-                                            <th><i class="fas fa-check-circle"></i> Validar Facturación</th>
-                                        </tr>
-                                    </thead>
-                                </table>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                                <label class="mb-1" for="buscar_sistemas_cliente">Buscar cuenta</label>
+                                <span id="clientes_sistemas_info" class="badge badge-info badge-pill" aria-live="polite"></span>
                             </div>
+                            <div class="input-group mb-3">
+                                <input id="buscar_sistemas_cliente" type="search" class="form-control" placeholder="Cliente, sistema o plan">
+                                <div class="input-group-append"><button id="limpiar_sistemas_cliente" type="button" class="btn btn-outline-secondary">Limpiar</button></div>
+                            </div>
+                            <div id="clientes_sistemas_listado" aria-live="polite"></div>
                         </div>
                     </div>
 

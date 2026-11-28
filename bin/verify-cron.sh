@@ -17,10 +17,19 @@ check() {
 check 'jobs registro e importación IZZY' "$IZZY_ROOT/scripts/process_jobs.php" '* * * * *'
 check 'facturas recurrentes IZZY' "$IZZY_ROOT/core/facturas/procesarFacturasRecurrentes.php" '*/5 * * * *'
 check 'mantenimiento logs IZZY' "$IZZY_ROOT/bin/rotate-logs.sh" '15 3 * * *'
+for task in scripts/process_jobs.php core/facturas/procesarFacturasRecurrentes.php; do
+  line="$(printf '%s
+' "$current" | grep -F "$IZZY_ROOT/$task" | grep -vE '^[[:space:]]*#' | head -1 || true)"
+  case "$task" in
+    scripts/*) expected_log="$IZZY_ROOT/storage/logs/process_jobs.log" ;;
+    *) expected_log="$IZZY_ROOT/storage/logs/facturas_recurrentes.log" ;;
+  esac
+  if [[ -n "$line" && "$line" != *"$expected_log"* ]]; then
+    echo "ATENCIÓN: $task debe escribir en $expected_log"; fail=1
+  fi
+done
 echo '--- Última ejecución (evidencia de archivos; no garantiza ejecución exitosa) ---'
-for file in /home/esmultiservicios/process_jobs.log "$IZZY_ROOT/storage/logs/process_jobs.log" "$IZZY_ROOT/storage/logs/facturas_recurrentes.log" "$IZZY_ROOT/storage/logs/facturas_recurrentes_demo.log"; do
- if [[ "$file" = /home/esmultiservicios/process_jobs.log && "$IZZY_SITE" != production ]]; then continue; fi
- if [[ "$file" = "$IZZY_ROOT/storage/logs/process_jobs.log" && "$IZZY_SITE" = production ]]; then continue; fi
+for file in "$IZZY_ROOT/storage/logs/process_jobs.log" "$IZZY_ROOT/storage/logs/facturas_recurrentes.log" "$IZZY_ROOT/storage/logs/php-error.log"; do
  if [[ -f "$file" ]]; then stat -c '%y %s bytes %n' "$file"; else echo "SIN ARCHIVO: $file"; fi
 done
 echo 'Para validar funcionamiento revise contenido/errores y evidencias de jobs/facturas en la aplicación.'

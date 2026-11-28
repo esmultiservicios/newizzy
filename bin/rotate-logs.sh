@@ -21,20 +21,8 @@ rotate() {
  chmod 600 "$file"
  gzip -n -- "$dest"
 }
-# Ficheros actualmente utilizados, con nombres separados por instancia.
-rotate "$LOG_DIR/facturas_recurrentes.log"
-rotate "$LOG_DIR/facturas_recurrentes_demo.log"
-if [[ "$IZZY_SITE" = demo ]]; then rotate "$LOG_DIR/process_jobs.log"; fi
-# Rotación externa del procesador de registros solo en producción.
-if [[ "$IZZY_SITE" = production ]]; then rotate '/home/esmultiservicios/process_jobs.log'; fi
-# Eliminar exclusivamente archivos de rotación creados por este mecanismo
-# con fecha en el nombre, mayores de 30 días; nunca archivos .log activos.
-for name in facturas_recurrentes.log facturas_recurrentes_demo.log; do
+# Cada instalación rota sus propios logs.
+for name in process_jobs.log facturas_recurrentes.log facturas_recurrentes_demo.log php-error.log; do
+ rotate "$LOG_DIR/$name"
  find "$LOG_DIR" -maxdepth 1 -type f -name "$name.????????-??????-*.gz" -mtime +30 -delete
 done
-if [[ "$IZZY_SITE" = demo ]]; then
- find "$LOG_DIR" -maxdepth 1 -type f -name 'process_jobs.log.????????-??????-*.gz' -mtime +30 -delete
-fi
-if [[ "$IZZY_SITE" = production ]]; then
- find /home/esmultiservicios -maxdepth 1 -type f -name 'process_jobs.log.????????-??????-*.gz' -mtime +30 -delete
-fi

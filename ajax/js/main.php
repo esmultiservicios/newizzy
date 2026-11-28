@@ -4328,7 +4328,11 @@ async function getCodigoCliente() {
 }
 
 // MODIFICAR PERFIL USUARIO SISTEMA - Versión Final
+$('#modal_registrar_colaboradores').on('hidden.bs.modal', function() {
+    $('#izzy-colaborador-modal-title').text('Gestión de colaboradores');
+});
 $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
+    $('#izzy-colaborador-modal-title').text('Mi perfil');
     e.preventDefault();
     $('#formColaboradores')[0].reset();
     $('#estado_colaboradores').hide();
@@ -8829,16 +8833,17 @@ function clientesSistemasRender() {
     if(clientesSistemasState.loading){$list.html('<div class="clientes-sistemas-loading"><i class="fas fa-spinner fa-spin"></i><span>Cargando sistemas...</span></div>');$('#clientes_sistemas_info').text('0 registros');return;}
     var rows=clientesSistemasState.filtered||[];
     if(!rows.length){$list.html('<div class="clientes-sistemas-empty"><i class="fas fa-layer-group"></i><span>No hay sistemas registrados para este cliente.</span></div>');$('#clientes_sistemas_info').text('0 registros');return;}
-    var html='<div class="clientes-sistema-header"><div>Cliente</div><div>Base de datos</div><div>Sistema</div><div>Plan</div><div>Validar facturación</div></div>';
+    var html='<div class="row">';
     rows.forEach(function(r){
-        html+='<article class="clientes-sistema-row">'+
-            '<div class="clientes-sistema-cell"><strong>'+clientesUIEscape(r.nombre||'No registrado')+'</strong></div>'+
-            '<div class="clientes-sistema-cell">'+clientesUIEscape(r.db||'No registrado')+'</div>'+
-            '<div class="clientes-sistema-cell">'+clientesUIEscape(r.sistema||'No registrado')+'</div>'+
-            '<div class="clientes-sistema-cell">'+clientesUIEscape(r.plan||'No registrado')+'</div>'+
-            '<div class="clientes-sistema-cell">'+clientesUIEscape(r.validar||'No registrado')+'</div>'+
-        '</article>';
+        var details = [['Base de datos', r.db], ['Sistema', r.sistema], ['Plan', r.plan], ['Validar facturación', r.validar]];
+        html += '<div class="col-12 col-lg-6 mb-2"><article class="card h-100"><div class="card-body p-3">' +
+            '<h6 class="font-weight-bold mb-2">' + clientesUIEscape(r.nombre || 'Cliente') + '</h6>' +
+            '<dl class="row mb-0">' + details.map(function(field) {
+                return '<dt class="col-sm-5 text-muted small">' + field[0] + '</dt>' +
+                    '<dd class="col-sm-7 mb-1 text-break">' + clientesUIEscape(field[1] || 'No registrado') + '</dd>';
+            }).join('') + '</dl></div></article></div>';
     });
+    html += '</div>';
     $list.html(html); $('#clientes_sistemas_info').text(rows.length+' registro'+(rows.length===1?'':'s'));
 }
 

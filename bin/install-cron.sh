@@ -31,11 +31,7 @@ check_or_add() {
 }
 # El worker también procesa importación de plantilla SQL y notificaciones SOLO de jobs
 # pendientes generados por el registro. No ejecutar importaciones durante el deploy.
-if [[ "$IZZY_SITE" = production ]]; then
-  WORKER_LOG=/home/esmultiservicios/process_jobs.log
-else
-  WORKER_LOG="$IZZY_ROOT/storage/logs/process_jobs.log"
-fi
+WORKER_LOG="$IZZY_ROOT/storage/logs/process_jobs.log"
 check_or_add 'jobs registro e importación IZZY' "$IZZY_ROOT/scripts/process_jobs.php" '* * * * *' "APP_URL=$IZZY_URL $IZZY_PHP -q $IZZY_ROOT/scripts/process_jobs.php >> $WORKER_LOG 2>&1"
 check_or_add 'facturas recurrentes IZZY' "$IZZY_ROOT/core/facturas/procesarFacturasRecurrentes.php" '*/5 * * * *' "APP_URL=$IZZY_URL $IZZY_PHP -q $IZZY_ROOT/core/facturas/procesarFacturasRecurrentes.php --execute >> $IZZY_ROOT/storage/logs/facturas_recurrentes.log 2>&1"
 # Mantenimiento solicitado explícitamente, nuevo cron propio e independiente.

@@ -138,13 +138,14 @@ class loginControlador extends loginModel{
 
                     $insertarBitacora = mainModel::guardar_bitacora($datosBitacora);
 
-                    if ($insertarBitacora) {
+                    if ($insertarBitacora && session_regenerate_id(true)) {
+                        $_SESSION['izzy_session_rotated_at'] = time();
                         $_SESSION['users_id_sd'] = $row['users_id'];
                         $_SESSION['user_sd'] = $row['users_id'];
                         $_SESSION['tipo_sd'] = $row['cuentaTipo'];
                         $_SESSION['privilegio_sd'] = $row['privilegio_id'];
                         $_SESSION['tipo_user_id_sd'] = $row['tipo_user_id'];
-                        $_SESSION['token_sd'] = uniqid(mt_rand(), true);
+                        $_SESSION['token_sd'] = bin2hex(random_bytes(32));
                         $_SESSION['server_token'] = $_SESSION['token_sd'];
                         $_SESSION['colaborador_id_sd'] = $row['colaboradores_id'];
                         $_SESSION['empresa_id_sd'] = $row['empresa_id'];

@@ -30,7 +30,27 @@
  * provocando que el login regrese nuevamente a la pantalla de acceso.
  */
 if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
-    session_start(['name' => 'SD']);
+    $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+    session_start([
+        'name' => 'SD',
+        'use_strict_mode' => 1,
+        'use_only_cookies' => 1,
+        'cookie_secure' => $https,
+        'cookie_httponly' => true,
+        'cookie_samesite' => 'Lax',
+    ]);
+}
+
+// Renovar el identificador de la sesión en la navegación web, una vez por intervalo.
+if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user_sd'])
+    && ($_SERVER['SCRIPT_FILENAME'] ?? '') !== ''
+    && realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__DIR__.'/../index.php')
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    $now = time();
+    $_SESSION['izzy_session_rotated_at'] ??= $now;
+    if ($now - $_SESSION['izzy_session_rotated_at'] >= 900 && session_regenerate_id(true)) {
+        $_SESSION['izzy_session_rotated_at'] = $now;
+    }
 }
 
 if (!isset($_SESSION['user_sd'])) {
@@ -41,6 +61,12 @@ if (!isset($_SESSION['user_sd'])) {
    CARGA DEL .ENV
    ========================================================= */
 require_once __DIR__ . '/izzyEnvironment.php';
+
+$izzyLogDirectory = dirname(__DIR__).'/storage/logs';
+if (is_dir($izzyLogDirectory) && is_writable($izzyLogDirectory)) {
+    ini_set('error_log', $izzyLogDirectory.'/php-error.log');
+}
+unset($izzyLogDirectory);
 
 $hostActual = (string)($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? '');
 $esDemo = str_starts_with(strtolower($hostActual), 'demo.');

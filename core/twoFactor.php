@@ -23,18 +23,32 @@ try {
     $model = new mainModel();
     $database = (string)($_SESSION['db_cliente'] ?: DB_MAIN);
     $id = (int)$_SESSION['user_sd'];
-    $privilege = (int)($_SESSION['privilegio_sd'] ?? 0);
     $action = (string)($_POST['action'] ?? 'status');
-    if (!in_array($action, ['status','start','confirm','disable','reset','scope','users'], true)) $send(['message'=>'Acción inválida.'], 400);
+    if (!in_array($action, ['status','start','confirm','disable','reset','scope','users','companies'], true)) $send(['message'=>'Acción inválida.'], 400);
 
-    if (IZZY_PUBLIC_DEMO || (IZZY_DEMO_SITE && $database === DB_MAIN && $id === 1)) {
+    if (IZZY_PUBLIC_DEMO || (IZZY_DEMO_SITE && $database === DB_MAIN && $id === 1 && !IZZY_DEMO_2FA_TEST)) {
         $send(['message'=>IZZY_PUBLIC_DEMO ? 'Esta operación no está disponible en Demo.'
             : 'Esta sesión usa la cuenta pública de Demo. Cierra sesión e ingresa con el correo y la contraseña de una cuenta privada registrada en Demo.'], 403);
     }
 
     $main = $model->connectionDBLocal(DB_MAIN);
     $state = IzzyTwoFactor::state($main, $database, $id);
-    if ($action === 'status') $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required'])]);
+    $displayName = "COALESCE(NULLIF(c.empresa,''), c.nombre)";
+    $registry = "FROM server_customers sc JOIN clientes c ON c.clientes_id=sc.clientes_id
+        WHERE sc.sistema_id=1 AND sc.estado=1 AND sc.db_imported=1
+        AND sc.db <> ? AND sc.db REGEXP '^[a-zA-Z0-9_]{1,64}$'";
+    $mainName = DB_MAIN;
+    if ($action === 'status') {
+        $context = null;
+        if ($database !== DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 2) {
+            $stmt = $main->prepare("SELECT sc.codigo_cliente code, $displayName name $registry AND sc.db=? ORDER BY sc.server_customers_id LIMIT 1");
+            $stmt->bind_param('ss', $mainName, $database);
+            $stmt->execute();
+            $context = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+        }
+        $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required']),'context'=>$context]);
+    }
 
     if ($action === 'confirm') {
         $pending = $_SESSION['izzy_2fa_pending'] ?? [];
@@ -56,7 +70,7 @@ try {
     }
 
     $account = $model->connectionDBLocal($database);
-    $stmt = $account->prepare('SELECT password, empresa_id FROM users WHERE users_id=? AND estado=1');
+    $stmt = $account->prepare('SELECT password, empresa_id, privilegio_id FROM users WHERE users_id=? AND estado=1');
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $user = $stmt->get_result()->fetch_assoc();
@@ -74,7 +88,7 @@ try {
         $uri = 'otpauth://totp/IZZY:Cuenta-'.$id.'?secret='.$secret.'&issuer=IZZY';
         $send(['key'=>$secret,'qr'=>IzzyAuthenticatorQr::dataUrl($uri)]);
     }
-    if ($action !== 'users' && $state && !IzzyTwoFactor::verify($main, $database, $id, (string)($_POST['code'] ?? ''))) {
+    if (!in_array($action, ['users','companies'], true) && $state && !IzzyTwoFactor::verify($main, $database, $id, (string)($_POST['code'] ?? ''))) {
         $send(['message'=>'Ingrese un código vigente de su autenticador.'], 403);
     }
 
@@ -88,77 +102,153 @@ try {
         $send(['enabled'=>true,'mobile'=>!!$mobile,'message'=>'Preferencia de acceso móvil guardada.']);
     }
 
-    $targetDb = $database;
-    $targetId = $id;
-    if (in_array($action, ['reset','users'], true)) {
-        $targetId = filter_var($_POST['target'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-        if ($action === 'reset' && !$targetId) $send(['message'=>'Indique el ID del usuario.'], 400);
-        if ($database === DB_MAIN && $privilege === 1 && (int)$user['empresa_id'] === 1) {
-            $customer = filter_var($_POST['customer'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-            if (!$customer) $send(['message'=>'Indique el código de cliente.'], 400);
-            $stmt = $main->prepare('SELECT db FROM server_customers WHERE codigo_cliente=? AND sistema_id=1 AND estado=1 AND db_imported=1 LIMIT 2');
-            $stmt->bind_param('i', $customer);
-            $stmt->execute();
-            $rows = $stmt->get_result();
-            $targetDb = $rows->num_rows === 1 ? (string)$rows->fetch_row()[0] : '';
-            $stmt->close();
-            if ($targetDb === '' || $targetDb === DB_MAIN || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $targetDb)) {
-                $send(['message'=>'No se encontró una cuenta IZZY activa para ese código.'], 404);
-            }
-        } elseif ($database === DB_MAIN || $privilege !== 2) {
-            $send(['message'=>'No tiene permisos para restablecer este usuario.'], 403);
-        }
-        $targetDbConn = $model->connectionDBLocal($targetDb);
+    if (in_array($action, ['reset','users','companies'], true)) {
         $company = (int)$user['empresa_id'];
-        $scope = $database === DB_MAIN
-            ? 'u.privilegio_id <> 1'
-            : 'u.privilegio_id NOT IN (1, 2) AND u.empresa_id = ? AND u.users_id <> ?';
-        if ($action === 'users') {
-            $query = trim((string)($_POST['q'] ?? ''));
-            if ($query === '' || strlen($query) > 120) $send(['results'=>[]]);
-            $sql = "SELECT u.users_id, u.email, COALESCE(c.nombre, u.username) AS nombre
-                    FROM users u LEFT JOIN colaboradores c ON c.colaboradores_id = u.colaboradores_id
-                    WHERE $scope AND u.estado = 1 AND (
-                        LOCATE(?, COALESCE(c.nombre, u.username)) > 0
-                        OR LOCATE(?, u.email) > 0 OR LOCATE(?, CAST(u.users_id AS CHAR)) > 0)
-                    ORDER BY nombre, u.users_id LIMIT 25";
-            $stmt = $targetDbConn->prepare($sql);
-            if ($database === DB_MAIN) {
-                $stmt->bind_param('sss', $query, $query, $query);
-            } else {
-                $stmt->bind_param('iisss', $company, $id, $query, $query, $query);
-            }
+        $privilege = (int)$user['privilegio_id'];
+        $isMainAdmin = $database === DB_MAIN && $privilege === 1 && $company === 1;
+        if (!$isMainAdmin && ($database === DB_MAIN || $privilege !== 2 || $action === 'companies')) {
+            $send(['message'=>'No tiene permisos para administrar la recuperación.'], 403);
+        }
+
+        $query = trim((string)($_POST['q'] ?? ''));
+        if (strlen($query) > 120) $send(['results'=>[], 'pagination'=>['more'=>false]]);
+        $page = max(1, min(100, (int)($_POST['page'] ?? 1)));
+        $offset = ($page - 1) * 20;
+        if ($action === 'companies') {
+            $stmt = $main->prepare("SELECT sc.server_customers_id id, sc.codigo_cliente code, c.rtn,
+                    $displayName text $registry
+                    AND (LOCATE(?, $displayName)>0 OR LOCATE(?,c.rtn)>0 OR LOCATE(?,CAST(sc.codigo_cliente AS CHAR))>0)
+                    ORDER BY text, id LIMIT 21 OFFSET ?");
+            $stmt->bind_param('ssssi', $mainName, $query, $query, $query, $offset);
             $stmt->execute();
-            $matches = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
-            $send(['results'=>array_map(static fn(array $row): array => [
-                'id'=>(int)$row['users_id'],
-                'text'=>sprintf('%s · %s · ID %d', $row['nombre'], $row['email'], $row['users_id'])
-            ], $matches)]);
+            $send(['results'=>array_slice($rows, 0, 20), 'pagination'=>['more'=>count($rows)>20]]);
         }
-        $stmt = $targetDbConn->prepare("SELECT 1 FROM users u WHERE $scope AND u.users_id = ? AND u.estado = 1 LIMIT 1");
-        if ($database === DB_MAIN) {
-            $stmt->bind_param('i', $targetId);
+
+        $targetDb = $database;
+        $companyLabel = $isMainAdmin ? 'Usuarios internos' : 'Mi empresa';
+        $companyCode = null;
+        if ($isMainAdmin) {
+            $origin = (string)($_POST['origin'] ?? 'internal');
+            if (!in_array($origin, ['internal','customer'], true)) $send(['message'=>'Origen inválido.'], 400);
+            if ($origin === 'customer') {
+                $customer = filter_var($_POST['customer'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                if (!$customer) $send(['message'=>'Selecciona una empresa cliente.'], 400);
+                $stmt = $main->prepare("SELECT sc.db, sc.codigo_cliente, $displayName AS nombre $registry AND sc.server_customers_id=? LIMIT 1");
+                $stmt->bind_param('si', $mainName, $customer);
+                $stmt->execute();
+                $record = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$record) $send(['message'=>'No se encontró una cuenta IZZY activa.'], 404);
+                $targetDb = $record['db'];
+                $companyLabel = $record['nombre'];
+                $companyCode = $record['codigo_cliente'];
+            }
         } else {
-            $stmt->bind_param('iii', $company, $id, $targetId);
+            $stmt = $main->prepare("SELECT sc.codigo_cliente, $displayName AS nombre $registry AND sc.db=? LIMIT 1");
+            $stmt->bind_param('ss', $mainName, $database);
+            $stmt->execute();
+            $record = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $companyLabel = $record['nombre'] ?? $companyLabel;
+            $companyCode = $record['codigo_cliente'] ?? null;
         }
+
+        $targetDbConn = $targetDb === $database ? $account : $model->connectionDBLocal($targetDb);
+        $scope = $isMainAdmin ? 'u.privilegio_id <> 1' : 'u.privilegio_id NOT IN (1,2) AND u.empresa_id=?';
+        $userQuery = "SELECT u.users_id id, u.email, u.empresa_id, COALESCE(NULLIF(c.nombre,''), u.username) text,
+                    COALESCE(p.nombre,'') role
+                    FROM users u LEFT JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id
+                    LEFT JOIN privilegio p ON p.privilegio_id=u.privilegio_id
+                    WHERE $scope AND u.estado=1";
+        if ($action === 'users') {
+            $stmt = $targetDbConn->prepare("$userQuery AND (LOCATE(?,COALESCE(NULLIF(c.nombre,''),u.username))>0
+                    OR LOCATE(?,u.email)>0 OR LOCATE(?,CAST(u.users_id AS CHAR))>0)
+                    ORDER BY text, u.users_id LIMIT 21 OFFSET ?");
+            if ($isMainAdmin) $stmt->bind_param('sssi', $query, $query, $query, $offset);
+            else $stmt->bind_param('isssi', $company, $query, $query, $query, $offset);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            $results = array_slice($rows, 0, 20);
+            if ($results) {
+                $ids = array_column($results, 'id');
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $main->prepare("SELECT user_id FROM user_two_factor WHERE account_db=? AND user_id IN ($placeholders)");
+                $stmt->bind_param('s'.str_repeat('i', count($ids)), $targetDb, ...$ids);
+                $stmt->execute();
+                $enabledIds = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'user_id'));
+                $stmt->close();
+                foreach ($results as &$row) {
+                    $row['enabled'] = in_array((int)$row['id'], $enabledIds, true);
+                    $row['company'] = $companyLabel;
+                    $row['code'] = $companyCode;
+                }
+                unset($row);
+            }
+            $send(['results'=>$results, 'pagination'=>['more'=>count($rows)>20], 'context'=>['name'=>$companyLabel, 'code'=>$companyCode]]);
+        }
+
+        $targetId = filter_var($_POST['target'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if (!$targetId || ($targetDb === $database && $targetId === $id)) $send(['message'=>'Selecciona otro usuario autorizado.'], 400);
+        $stmt = $targetDbConn->prepare("$userQuery AND u.users_id=? LIMIT 1");
+        if ($isMainAdmin) $stmt->bind_param('i', $targetId);
+        else $stmt->bind_param('ii', $company, $targetId);
         $stmt->execute();
-        $target = $stmt->get_result()->fetch_row();
+        $target = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         if (!$target) $send(['message'=>'Ese usuario no se puede restablecer desde esta cuenta.'], 403);
+
+        $main->begin_transaction();
+        try {
+            $stmt = $main->prepare('DELETE FROM user_two_factor WHERE account_db=? AND user_id=?');
+            $stmt->bind_param('si', $targetDb, $targetId);
+            $stmt->execute();
+            $changed = $stmt->affected_rows === 1;
+            $stmt->close();
+            if ($changed) {
+                foreach (['api_auth_tokens','api_auth_refresh_tokens'] as $table) {
+                    $stmt = $main->prepare("UPDATE $table SET revoked_at=NOW() WHERE db_cliente=? AND users_id=? AND revoked_at IS NULL");
+                    $stmt->bind_param('si', $targetDb, $targetId);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+                $stmt = $main->prepare('INSERT INTO user_two_factor_audit (actor_db,actor_user,target_db,target_user) VALUES (?,?,?,?)');
+                $stmt->bind_param('sisi', $database, $id, $targetDb, $targetId);
+                $stmt->execute();
+                $stmt->close();
+            }
+            $main->commit();
+        } catch (Throwable $error) {
+            $main->rollback();
+            throw $error;
+        }
+
+        if ($changed && filter_var($target['email'], FILTER_VALIDATE_EMAIL)) {
+            register_shutdown_function(static function () use ($targetDb, $target) {
+                try {
+                    require_once __DIR__.'/correo/NotificationService.php';
+                    (new NotificationService())->notifyUser($targetDb, (int)$target['empresa_id'],
+                        $target['email'], $target['text'], 'IZZY · Restablecimiento de verificación en dos pasos',
+                        'Un administrador restableció tu autenticador. Ingresa a Seguridad de la cuenta para configurarlo nuevamente.',
+                        [], [], 'security');
+                } catch (Throwable $error) {
+                    error_log('IZZY 2FA: no se pudo emitir la notificación de restablecimiento.');
+                }
+            });
+        }
+        $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required']),
+            'message'=>$changed ? 'Verificación restablecida.' : 'El usuario no tenía la verificación activa.']);
     }
+
     $stmt = $main->prepare('DELETE FROM user_two_factor WHERE account_db=? AND user_id=?');
-    $stmt->bind_param('si', $targetDb, $targetId);
+    $stmt->bind_param('si', $database, $id);
     $stmt->execute();
-    $changed = $stmt->affected_rows === 1;
     $stmt->close();
     unset($_SESSION['izzy_2fa_pending']);
-    if ($action === 'reset' && $changed) {
-        error_log(sprintf('IZZY 2FA: restablecimiento administrativo actor=%s/%d destino=%s/%d', $database, $id, $targetDb, $targetId));
-    }
-    $send(['enabled'=>$action === 'reset' && !!$state,'mobile'=>$action === 'reset' && !empty($state['mobile_required']),'message'=>$changed ? 'Verificación restablecida.' : 'El usuario no tenía la verificación activa.']);
+    $send(['enabled'=>false,'mobile'=>false,'message'=>'Verificación en dos pasos desactivada.']);
 } catch (Throwable $error) {
     error_log('IZZY 2FA: fallo en configuración ('.get_class($error).' '.$error->getCode().')');
     $send(['message'=>'No se pudo completar la operación de seguridad.'], 503);
 }
-

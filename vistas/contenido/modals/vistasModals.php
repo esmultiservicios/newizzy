@@ -7992,7 +7992,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                 <div class="account-security-grid"><aside class="account-security-info"><div class="account-section-heading"><span><i class="fas fa-mobile-alt" aria-hidden="true"></i></span><h5>Aplicación autenticadora</h5></div>
                     <p><strong role="status" id="izzyTwoFactorStatus">Consultando estado…</strong></p>
                     <p>Protege el acceso web con Google Authenticator, Microsoft Authenticator u otra app compatible.</p>
-                    </aside><section class="account-security-controls"><div class="form-group"><label for="izzyTwoFactorPassword">Contraseña actual</label><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"></div>
+                    </aside><section class="account-security-controls"><div id="izzyTwoFactorPersonalPassword"><div class="form-group" id="izzyTwoFactorPasswordGroup"><label for="izzyTwoFactorPassword">Tu contraseña actual</label><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"></div></div>
                     <div class="form-group" id="izzyTwoFactorSetup" hidden>
                         <p>Escanea el código QR en tu aplicación. También puedes ingresar la clave manualmente.</p>
                         <img id="izzyTwoFactorQr" width="180" height="180" alt="Código QR del autenticador">
@@ -8009,9 +8009,26 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <?php $izzy2faMainAdmin = ($_SESSION['db_cliente'] ?? DB_MAIN) === DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 1 && (int)($_SESSION['empresa_id_sd'] ?? 0) === 1; ?>
                     <?php if ($izzy2faMainAdmin || (int)($_SESSION['privilegio_sd'] ?? 0) === 2): ?>
                     <details class="mt-3" id="izzyTwoFactorAdmin">
-                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary><p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Confirma tu contraseña actual e identifica la cuenta que necesita recuperar el acceso.</p><div class="account-reset-fields">
-                        <?php if ($izzy2faMainAdmin): ?><div><label for="izzyTwoFactorCustomer" class="mt-2 required">Código del cliente</label><input id="izzyTwoFactorCustomer" class="form-control" name="customer" type="number" min="1"><small class="form-text text-muted">Disponible en Mi perfil del cliente.</small></div><?php endif; ?>
-                        <div><label for="izzyTwoFactorTarget" class="mt-2 required">Usuario</label><select id="izzyTwoFactorTarget" class="form-control" name="target" data-placeholder="Buscar usuario…" data-izzy-native-select><option></option></select><small class="form-text text-muted">Busca por nombre, correo o ID.</small></div></div>
+                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary>
+                        <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Confirma tu contraseña para buscar y selecciona el usuario que necesita recuperar el acceso.</p>
+                        <?php if ($izzy2faMainAdmin): ?>
+                        <fieldset class="izzy-factor-origin">
+                            <legend>Origen de la cuenta</legend>
+                            <label><input type="radio" name="origin" value="internal" checked><span><i class="fas fa-database" aria-hidden="true"></i><span><strong>Usuarios internos</strong><small>Base de datos principal</small></span></span></label>
+                            <label><input type="radio" name="origin" value="customer"><span><i class="fas fa-building" aria-hidden="true"></i><span><strong>Empresas clientes</strong><small>Cuentas de clientes IZZY</small></span></span></label>
+                        </fieldset>
+                        <div id="izzyTwoFactorCompanyField" class="form-group" hidden>
+                            <label for="izzyTwoFactorCustomer" class="required">Empresa cliente</label>
+                            <select id="izzyTwoFactorCustomer" class="form-control" name="customer" data-izzy-native-select><option value=""></option></select>
+                        </div>
+                        <?php else: ?>
+                        <p class="account-context" id="izzyTwoFactorCurrentCompany"><i class="fas fa-building" aria-hidden="true"></i><span>Mi empresa</span></p>
+                        <?php endif; ?>
+                        <div class="account-reset-fields">
+                            <div><label for="izzyTwoFactorTarget" class="mt-2 required">Usuario</label><select id="izzyTwoFactorTarget" class="form-control" name="target" data-izzy-native-select><option value=""></option></select></div>
+                            <div id="izzyTwoFactorRecoveryPassword"></div>
+                        </div>
+                        <div id="izzyTwoFactorSelected" class="account-context" aria-live="polite" hidden></div>
                         <button type="button" class="btn btn-danger mt-2" id="izzyTwoFactorReset" disabled><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button>
                     </details>
                     <?php endif; ?>
@@ -8019,5 +8036,27 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
             </form>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cerrar</button></div>
+    </div></div>
+</div>
+
+<div class="modal fade izzy-standard-modal izzy-factor-confirm" id="izzyTwoFactorResetConfirm" tabindex="-1" aria-labelledby="izzyTwoFactorResetTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header">
+            <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span><h4 class="modal-title" id="izzyTwoFactorResetTitle">¿Restablecer la verificación?</h4></div>
+            <button class="close" type="button" data-dismiss="modal" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p>Se eliminará la configuración actual del autenticador del usuario seleccionado.</p>
+            <dl class="izzy-factor-confirm-details">
+                <dt>Usuario</dt><dd id="izzyTwoFactorConfirmUser"></dd>
+                <dt>Empresa</dt><dd id="izzyTwoFactorConfirmCompany"></dd>
+                <dt>Operación</dt><dd>Restablecer 2FA</dd>
+            </dl>
+            <p class="alert alert-warning mb-0"><i class="fas fa-exclamation-circle mr-2" aria-hidden="true"></i> El usuario deberá configurar nuevamente su autenticador. La operación quedará registrada.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cancelar</button>
+            <button type="button" class="btn btn-danger" id="izzyTwoFactorConfirmReset"><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer</button>
+        </div>
     </div></div>
 </div>

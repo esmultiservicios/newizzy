@@ -17040,34 +17040,76 @@ function esc(v) {
     const $form = $('#izzyTwoFactorForm');
     const $target = $('#izzyTwoFactorTarget');
     const $customer = $('#izzyTwoFactorCustomer');
-    function clearTarget() {
-        $target.find('option').filter(function () { return this.value !== ''; }).remove();
-        $target.val('').trigger('change.select2');
+    const $confirm = $('#izzyTwoFactorResetConfirm');
+    const password = () => $('#izzyTwoFactorPassword').val();
+    const origin = () => $form.find('[name="origin"]:checked').val() || 'internal';
+    const customer = () => origin() === 'customer' ? $customer.val() : '';
+    const selected = () => $target.select2('data')[0];
+    let available = false;
+
+    function clearSelect(select) {
+        if (!select.length) return;
+        select.select2('close').find('option').filter(function () { return this.value !== ''; }).remove();
+        select.val('').trigger('change.select2');
     }
-    $customer.on('input', () => {
-        if ($target.hasClass('select2-hidden-accessible')) $target.select2('close');
-        clearTarget();
-    });
-    if ($target.length) {
-        $target.select2({
-            dropdownParent: $dialog, width: '100%', placeholder: 'Buscar usuario…', minimumInputLength: 1,
-            language: {inputTooShort: () => 'Escribe un nombre, correo o ID', errorLoading: () => 'No se pudo buscar usuarios'},
+    function resultCard(item, company = false) {
+        if (!item.id) return item.text;
+        const initials = String(item.text).trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
+        const card = $('<span class="izzy-factor-result">');
+        const avatar = $('<span class="izzy-factor-avatar" aria-hidden="true">').appendTo(card);
+        if (company) avatar.append($('<i class="fas fa-building">'));
+        else avatar.text(initials);
+        const identity = $('<span class="izzy-factor-identity">').appendTo(card);
+        $('<strong>').text(item.text).appendTo(identity);
+        const detail = company ? ['Código ' + item.code, item.rtn && 'RTN ' + item.rtn]
+            : [item.email, item.role, 'ID ' + item.id];
+        $('<small>').text(detail.filter(Boolean).join(' · ')).appendTo(identity);
+        if (!company) $('<span class="izzy-factor-status">').toggleClass('is-enabled', item.enabled === true)
+            .text(item.enabled ? '2FA activo' : 'Sin 2FA').appendTo(card);
+        return card;
+    }
+    function updateRecovery() {
+        const user = $target.length ? selected() : null;
+        $('#izzyTwoFactorSelected').empty().prop('hidden', !user?.id);
+        if (user?.id) {
+            $('#izzyTwoFactorSelected').append(resultCard(user),
+                $('<small class="izzy-factor-company">').text(user.company));
+        }
+        $reset.prop('disabled', !available || busy || mode === 'confirm' || !user?.enabled);
+    }
+    function clearTarget() {
+        clearSelect($target);
+        updateRecovery();
+    }
+    function renderCompany(context) {
+        if (context) $('#izzyTwoFactorCurrentCompany span').text([context.name,
+            context.code && 'Código ' + context.code].filter(Boolean).join(' · '));
+    }
+    function initDirectory(select, action, placeholder, render) {
+        if (!select.length) return;
+        select.select2({
+            dropdownParent: $dialog, width: '100%', placeholder, templateResult: render,
+            language: {searching: () => 'Buscando…', noResults: () => 'Sin resultados autorizados', errorLoading: () => 'No se pudo cargar el directorio'},
             ajax: {
-                url: $form.data('endpoint'), type: 'POST', dataType: 'json', delay: 300,
+                url: $form.data('endpoint'), type: 'POST', dataType: 'json', delay: 250,
                 data: params => ({
-                    action: 'users', q: params.term, customer: $customer.val(),
-                    csrf: $form.find('[name="csrf"]').val(), password: $('#izzyTwoFactorPassword').val()
+                    action, q: params.term || '', page: params.page || 1, origin: origin(), customer: customer(),
+                    csrf: $form.find('[name="csrf"]').val(), password: password()
                 }),
                 transport: (options, success, error) => {
-                    if (!options.data.password || ($customer.length && !options.data.customer)) {
-                        showNotify('warning', 'Seguridad de la cuenta', 'Ingresa tu contraseña actual y, si corresponde, el código del cliente.');
+                    const data = options.data;
+                    if (!available || !data.password || (action === 'users' && data.origin === 'customer' && !data.customer)) {
+                        showNotify('warning', 'Seguridad de la cuenta', 'Ingresa tu contraseña y, si corresponde, selecciona una empresa.');
                         success({results: []});
                         return;
                     }
                     return $.ajax(options).done(response => {
-                        if (!$customer.length || String(options.data.customer) === String($customer.val())) success(response);
+                        if (data.origin !== origin() || (action === 'users' && data.customer !== customer())) return;
+                        if (action === 'users' && !$customer.length) renderCompany(response.context);
+                        success(response);
                     }).fail((xhr, status) => {
-                        if (status !== 'abort') showNotify('error', 'Seguridad de la cuenta', xhr.responseJSON?.message || 'No se pudo buscar usuarios.');
+                        if (status === 'abort') return;
+                        showNotify('error', 'Seguridad de la cuenta', xhr.responseJSON?.message || 'No se pudo cargar el directorio.');
                         error(xhr);
                     });
                 }
@@ -17081,6 +17123,20 @@ function esc(v) {
     let busy = false;
     let generation = 0;
 
+    initDirectory($customer, 'companies', 'Buscar por nombre, RTN o código…', item => resultCard(item, true));
+    initDirectory($target, 'users', 'Buscar usuario…', item => resultCard(item));
+    $form.on('change', '[name="origin"]', () => {
+        clearSelect($customer);
+        clearTarget();
+        $('#izzyTwoFactorCompanyField').prop('hidden', origin() !== 'customer');
+    });
+    $customer.on('change', clearTarget);
+    $target.on('change', updateRecovery);
+    const recovery = $('#izzyTwoFactorAdmin')[0];
+    recovery?.addEventListener('toggle', () => {
+        $(recovery.open ? '#izzyTwoFactorRecoveryPassword' : '#izzyTwoFactorPersonalPassword')
+            .append($('#izzyTwoFactorPasswordGroup'));
+    });
     function render(enabled, mobile) {
         $('#izzyTwoFactorMobile').prop('hidden', !enabled);
         $form.find('[name="mobile"]').prop('checked', mobile === true);
@@ -17097,7 +17153,8 @@ function esc(v) {
         if (busy) return;
         busy = true;
         const requestGeneration = generation;
-        $action.add($reset).add($scope).prop('disabled', true);
+        $action.add($scope).prop('disabled', true);
+        updateRecovery();
         let allow = action !== 'status';
         try {
             const data = action === 'status'
@@ -17116,11 +17173,13 @@ function esc(v) {
                 $('#izzyTwoFactorCode').trigger('focus');
             } else {
                 render(response.enabled === true, response.mobile);
+                renderCompany(response.context);
                 $('#izzyTwoFactorQr').removeAttr('src');
                 $('#izzyTwoFactorKey').empty();
             }
             allow = true;
             if (action !== 'status') $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
+            if (action === 'reset') clearTarget();
             if (response.message) showNotify('success', 'Seguridad de la cuenta', response.message);
             if (action !== 'start') $form.trigger('izzy:form-baseline');
         } catch (error) {
@@ -17136,7 +17195,9 @@ function esc(v) {
         } finally {
             if (requestGeneration === generation) {
                 busy = false;
-                $action.add($reset).add($scope).prop('disabled', !allow);
+                available = allow;
+                $action.add($scope).prop('disabled', !allow);
+                updateRecovery();
             }
         }
     }
@@ -17145,11 +17206,15 @@ function esc(v) {
     });
     $dialog.on('show.bs.modal', () => {
         $('#izzyTwoFactorStatus').removeAttr('data-enabled').text('Consultando estado…');
+        available = false;
         request('status');
     }).on('hidden.bs.modal', () => {
         generation++;
         busy = false;
         $form[0]?.reset();
+        if (recovery) recovery.open = false;
+        $('#izzyTwoFactorCompanyField').prop('hidden', true);
+        clearSelect($customer);
         clearTarget();
         $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup, #izzyTwoFactorMobile').prop('hidden', true);
         $('#izzyTwoFactorQr').removeAttr('src');
@@ -17158,14 +17223,21 @@ function esc(v) {
     $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
     $action.on('click', () => request(mode));
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
-    $reset.on('click', async () => {
-        if (mode === 'confirm' || busy) return;
-        if (!$target.val()) {
-            showNotify('warning', 'Seguridad de la cuenta', 'Selecciona el usuario que necesita recuperar el acceso.');
+    $reset.on('click', function () {
+        const user = selected();
+        if (!available || busy || mode === 'confirm' || !user?.enabled || !password()) {
+            showNotify('warning', 'Seguridad de la cuenta', 'Selecciona un usuario con 2FA y confirma tu contraseña.');
             return;
         }
-        if (await confirmarAccionCuenta('¿Restablecer la verificación?', 'El usuario deberá configurar su autenticador nuevamente.', 'Restablecer')) request('reset');
+        $('#izzyTwoFactorConfirmUser').text(user.text);
+        $('#izzyTwoFactorConfirmCompany').text(user.company);
+        $confirm.modal('show', this);
     });
+    $('#izzyTwoFactorConfirmReset').on('click', () => {
+        if (busy || !selected()?.enabled) return;
+        $confirm.one('hidden.bs.modal', () => request('reset')).modal('hide');
+    });
+
 })();
 </script>
 

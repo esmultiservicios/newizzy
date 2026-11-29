@@ -1733,3 +1733,14 @@ SET @izzy_2fa_ddl = IF(
 PREPARE izzy_2fa_stmt FROM @izzy_2fa_ddl;
 EXECUTE izzy_2fa_stmt;
 DEALLOCATE PREPARE izzy_2fa_stmt;
+
+-- IZZY v019: ejecutar en DB_MAIN. Bitácora administrativa de recuperación 2FA.
+CREATE TABLE IF NOT EXISTS user_two_factor_audit (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    actor_db VARCHAR(64) NOT NULL,
+    actor_user INT NOT NULL,
+    target_db VARCHAR(64) NOT NULL,
+    target_user INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_2fa_audit_target (target_db, target_user, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

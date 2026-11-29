@@ -85,7 +85,7 @@
           </div>
         </div>
         <a class="dropdown-item izzy-account-action" href="#" id="cambiar_contraseña_usuarios_sistema"><i class="fas fa-key izzy-account-icon izzy-account-icon-key"></i> Modificar Contraseña</a>
-        <a href="#izzyTwoFactorModal" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>
+        <a href="#izzyAccountSecurity" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>
         <a class="dropdown-item izzy-account-action" href="#" id="modificar_perfil_usuario_sistema"><i class="fas fa-id-card izzy-account-icon izzy-account-icon-profile"></i> Mi Perfil<?php if (!IZZY_PUBLIC_DEMO): ?><span id="badge-codigo-cliente" class="badge bg-primary ml-2"></span><?php endif; ?></a>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-mi-cuenta-api" style="display:none"><i class="fas fa-plug izzy-account-icon izzy-account-icon-api"></i> Integraciones API</a>
         <?php if (!IZZY_PUBLIC_DEMO): ?>

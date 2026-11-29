@@ -11,6 +11,31 @@
 	
 	class cambiarContraseñaModelo extends mainModel{
 
+        protected function cambiarClavePersonal(int $id, string $anterior, string $nueva): bool {
+            $db = $this->connection();
+            $db->begin_transaction();
+            try {
+                $stmt = $db->prepare('UPDATE users SET password=? WHERE users_id=? AND estado=1 AND BINARY password=?');
+                $stmt->bind_param('sis', $nueva, $id, $anterior);
+                $stmt->execute();
+                $changed = $stmt->affected_rows === 1;
+                $stmt->close();
+                if ($changed && $GLOBALS['db'] !== DB_MAIN) {
+                    $main = str_replace(chr(96), chr(96).chr(96), DB_MAIN);
+                    $stmt = $db->prepare("UPDATE `$main`.users central JOIN users local ON local.email=central.email
+                        AND local.server_customers_id=central.server_customers_id SET central.password=? WHERE local.users_id=?");
+                    $stmt->bind_param('si', $nueva, $id);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+                $db->commit();
+                return $changed;
+            } catch (Throwable $error) {
+                $db->rollback();
+                throw $error;
+            }
+        }
+
 		protected function edit_contraseña_modelo($datos){
 			$update = "UPDATE users
 			SET 

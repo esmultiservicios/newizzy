@@ -21,14 +21,14 @@ if ($csrf === '' || !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
 
 try {
     $model = new mainModel();
-    $database = (string)($_SESSION['db_cliente'] ?: DB_MAIN);
+    $database = (string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN);
     $id = (int)$_SESSION['user_sd'];
     $action = (string)($_POST['action'] ?? 'status');
-    if (!in_array($action, ['status','start','confirm','disable','reset','scope','users','companies'], true)) $send(['message'=>'Acción inválida.'], 400);
+    if (!in_array($action, ['status','start','confirm','disable','reset','scope','users','companies','overview','revoke_mobile'], true)) $send(['message'=>'Acción inválida.'], 400);
 
     if (IZZY_PUBLIC_DEMO || (IZZY_DEMO_SITE && $database === DB_MAIN && $id === 1 && !IZZY_DEMO_2FA_TEST)) {
         $send(['message'=>IZZY_PUBLIC_DEMO ? 'Esta operación no está disponible en Demo.'
-            : 'Esta sesión usa la cuenta pública de Demo. Cierra sesión e ingresa con el correo y la contraseña de una cuenta privada registrada en Demo.'], 403);
+            : 'La prueba con esta cuenta requiere habilitar el modo privado de 2FA en el servidor de Demo.'], 403);
     }
 
     $main = $model->connectionDBLocal(DB_MAIN);
@@ -48,6 +48,35 @@ try {
             $stmt->close();
         }
         $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required']),'context'=>$context]);
+    }
+
+    if ($action === 'overview') {
+        $account = $model->connectionDBLocal($database);
+        $stmt = $account->prepare("SELECT u.email, u.colaboradores_id, COALESCE(c.nombre,u.username) name, e.nombre company, p.nombre role
+            FROM users u LEFT JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id
+            LEFT JOIN empresa e ON e.empresa_id=u.empresa_id LEFT JOIN privilegio p ON p.privilegio_id=u.privilegio_id
+            WHERE u.users_id=? AND u.estado=1");
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $identity = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$identity) $send(['message'=>'Cuenta inactiva.'], 403);
+        $before = max(0, (int)($_POST['before'] ?? 0));
+        $stmt = $account->prepare('SELECT historial_acceso_id id, fecha, acceso FROM historial_acceso
+            WHERE colaboradores_id=? AND (?=0 OR historial_acceso_id<?) ORDER BY historial_acceso_id DESC LIMIT 11');
+        $stmt->bind_param('iii', $identity['colaboradores_id'], $before, $before);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $activity = array_slice($rows, 0, 10);
+        $next = count($rows)>10 ? (int)$activity[9]['id'] : null;
+        $stmt = $main->prepare('SELECT COUNT(DISTINCT family_id) total FROM api_auth_refresh_tokens
+            WHERE db_cliente=? AND users_id=? AND rotated_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()');
+        $stmt->bind_param('si', $database, $id);
+        $stmt->execute();
+        $mobileSessions = (int)$stmt->get_result()->fetch_assoc()['total'];
+        $stmt->close();
+        $send(['identity'=>$identity, 'enabled'=>(bool)$state, 'activity'=>$activity, 'next'=>$next, 'mobileSessions'=>$mobileSessions]);
     }
 
     if ($action === 'confirm') {
@@ -76,8 +105,9 @@ try {
     $user = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     $password = (string)($_POST['password'] ?? '');
-    if (!$user || $password === '' || strlen($password) > 120
-        || !hash_equals((string)$user['password'], (string)$model->encryption($password))) {
+    if (!$user) $send(['message'=>'Cuenta inactiva.'], 403);
+    if (!in_array($action, ['companies','users'], true) && ($password === '' || strlen($password) > 120
+        || !hash_equals((string)$user['password'], (string)$model->encryption($password)))) {
         $send(['message'=>'La contraseña actual no coincide.'], 403);
     }
     if ($action === 'start') {
@@ -90,6 +120,18 @@ try {
     }
     if (!in_array($action, ['users','companies'], true) && $state && !IzzyTwoFactor::verify($main, $database, $id, (string)($_POST['code'] ?? ''))) {
         $send(['message'=>'Ingrese un código vigente de su autenticador.'], 403);
+    }
+
+    if ($action === 'revoke_mobile') {
+        $main->begin_transaction();
+        try {
+            IzzyTwoFactor::revokeMobile($main, $database, $id);
+            $main->commit();
+        } catch (Throwable $error) {
+            $main->rollback();
+            throw $error;
+        }
+        $send(['message'=>'Sesiones móviles cerradas.']);
     }
 
     if ($action === 'scope') {
@@ -208,12 +250,7 @@ try {
             $changed = $stmt->affected_rows === 1;
             $stmt->close();
             if ($changed) {
-                foreach (['api_auth_tokens','api_auth_refresh_tokens'] as $table) {
-                    $stmt = $main->prepare("UPDATE $table SET revoked_at=NOW() WHERE db_cliente=? AND users_id=? AND revoked_at IS NULL");
-                    $stmt->bind_param('si', $targetDb, $targetId);
-                    $stmt->execute();
-                    $stmt->close();
-                }
+                IzzyTwoFactor::revokeMobile($main, $targetDb, $targetId);
                 $stmt = $main->prepare('INSERT INTO user_two_factor_audit (actor_db,actor_user,target_db,target_user) VALUES (?,?,?,?)');
                 $stmt->bind_param('sisi', $database, $id, $targetDb, $targetId);
                 $stmt->execute();

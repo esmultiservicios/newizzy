@@ -30,19 +30,16 @@
 - Actualiza la referencia de cambios con izzy:form-baseline al terminar una carga inicial asíncrona o un guardado confirmado. Búsquedas, filtros y vistas utilizan controles fuera de la serialización del formulario.
 - Reutiliza account-section-heading, account-context y account-directory-items. Las tarjetas de Miniatura usan hasta tres columnas según el ancho y completan proporcionalmente su última fila.
 - **ACTIVAR MODO DEMO PÚBLICO**. Solo tras solicitud expresa, configura IZZY_PUBLIC_DEMO=1 en el entorno PHP del sitio demo.izzycloud.app. Retira la variable o usa 0 para volver al modo de pruebas. En los demás hosts la política queda deshabilitada.
-- Para probar 2FA en Demo utiliza una cuenta privada con su contraseña y base correspondiente. La cuenta compartida queda excluida de la administración 2FA aun en modo de pruebas.
-
-### Validar 2FA con una cuenta privada de Demo
-
-1. En demo.izzycloud.app, con IZZY_PUBLIC_DEMO desactivado, cierra la sesión compartida. Usa Crear cuenta con un correo de pruebas que controles y una contraseña exclusiva. Para una cuenta existente, usa su correo y contraseña privados.
-2. Espera la confirmación de acceso y verifica que el panel corresponde a la empresa de pruebas. Desde Mi perfil, abre Verificación en dos pasos, confirma tu contraseña y escanea el QR en tu autenticador. Completa la activación con el código vigente.
-3. Cierra sesión. Inicia con la cuenta privada y el siguiente código vigente. Para desactivar, vuelve a Seguridad y confirma contraseña y código. Para restablecimiento administrativo, usa un administrador autorizado y otro usuario de pruebas elegible de su empresa.
-4. La sesión pública de DB_MAIN con ID 1 no administra 2FA. Producción y desarrollo conservan sus flujos. **ACTIVAR MODO DEMO PÚBLICO** se ejecuta únicamente al recibir esa instrucción expresa.
-
 ### Prueba temporal de 2FA en la cuenta existente de Demo
 
 - En cPanel, protege todo el document root de demo.izzycloud.app con **Directory Privacy**. Crea un único usuario de acceso HTTP privado para el operador. La credencial HTTP debe ser distinta de la cuenta IZZY y quedar fuera del repositorio. Comprueba desde una ventana privada que el sitio y sus endpoints exigen esa autenticación.
-- En la configuración PHP exclusiva de ese vhost, establece IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el nombre exacto del usuario HTTP autenticado. Mantén IZZY_PUBLIC_DEMO en 0 o sin definir. PHP debe recibir REMOTE_USER de Apache. El modo rechaza la solicitud si falta esa identidad o difiere del operador configurado.
+- En el archivo privado /home/esmultiservicios/credentials/devizzy/.env exclusivo de Demo (o el archivo indicado por IZZY_ENV_FILE), establece IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el nombre exacto del usuario HTTP autenticado. Mantén IZZY_PUBLIC_DEMO en 0 o sin definir. PHP debe recibir REMOTE_USER de Apache. El modo rechaza la solicitud si falta esa identidad o difiere del operador configurado.
 - Entra por HTTPS con el acceso HTTP privado y luego con tu sesión IZZY habitual de DB_MAIN, ID 1. Configura y escanea en Seguridad, activa TOTP, cierra sesión y vuelve a entrar con el siguiente código. Desactiva el autenticador y verifica un acceso normal antes de retirar las variables y la protección HTTP. Conserva **ACTIVAR MODO DEMO PÚBLICO** como paso independiente y explícito.
 - Aplica la entrada v019 de DB_Cambios.sql en DB_MAIN antes de usar recuperación administrativa. El restablecimiento registra actor, destinatario y fecha y revoca tokens móviles en DB_MAIN. Las sesiones web existentes dependen de la sesión PHP y requieren un registro central para revocación por usuario.
 - Reutiliza el directorio Select2 de ajax/js/main.php, los estilos izzy-factor-* y el modal de confirmación de vistasModals.php. Los códigos de cliente funcionan como identificadores. El servidor valida el administrador y resuelve la base desde server_customers.
+
+## Cuenta y seguridad v020
+
+- Mi perfil, contraseña, centro de seguridad, autenticador, generación de sistema y confirmación comparten encabezado institucional, paneles adaptables y un pie estable. Usa el logo del proyecto. Las referencias visuales representan datos de ejemplo.
+- Las consultas del directorio usan sesión, CSRF, permisos activos y empresa autorizada. Solicita las credenciales del operador al confirmar. Las credenciales de recuperación son independientes del alta personal.
+- El centro muestra el historial reciente del colaborador y familias móviles vigentes. La revocación cierra accesos móviles. La aplicación requiere un registro central para enumerar o revocar otras sesiones web y un dato de auditoría para fechar cambios de contraseña.

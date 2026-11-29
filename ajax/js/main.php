@@ -3103,30 +3103,27 @@ $('#formProveedores #departamento_proveedores').on('change', function() {
 //FIN PROVEEDORES
 
 //INICIO FORMULARIO CAMBIAR CONTRAEÑA
-// Validación de contraseña anterior
-$('#form-cambiarcontra #contranaterior').on('blur', function() {
-    if ($('#form-cambiarcontra #contranaterior').val() !== "") {
-        var url = '<?php echo SERVERURL; ?>core/consultar_pass.php';
-        var contranaterior = $('#form-cambiarcontra #contranaterior').val();
-
-        $.ajax({
-            type: 'POST',
-            url: url,
-            data: {
-                contranaterior: contranaterior
-            },
-            success: function(datos) {
-                if (datos == 0) {
-                    showNotify('error', 'Error', 'La contraseña que ingresó no coincide con la anterior');
-                    $("#form-cambiarcontra #contranaterior").css("border-color", "red");
-                    $("#form-cambiarcontra #ModalContraseñacontra_Edit").prop('disabled', true);
-                } else {
-                    $("#form-cambiarcontra #contranaterior").css("border-color", "green");
-                    $("#form-cambiarcontra #Modalcambiarcontra_Edit").prop('disabled', false);
-                }
-            }
-        });
+let previousPasswordValid = false;
+let passwordCheck = 0;
+$('#contranaterior').on('input', function () {
+    passwordCheck++;
+    previousPasswordValid = false;
+    $(this).removeClass('is-valid is-invalid');
+}).on('blur', async function () {
+    const version = ++passwordCheck;
+    if (!this.value) return;
+    try {
+        const response = await $.post('<?= SERVERURL ?>core/consultar_pass.php', {contranaterior: this.value});
+        if (version !== passwordCheck) return;
+        previousPasswordValid = String(response).trim() === '1';
+        $(this).toggleClass('is-valid', previousPasswordValid).toggleClass('is-invalid', !previousPasswordValid);
+        if (!previousPasswordValid) showNotify('warning', 'Cambiar contraseña', 'Revisa tu contraseña actual.');
+    } catch {
+        if (version !== passwordCheck) return;
+        previousPasswordValid = false;
+        showNotify('error', 'Cambiar contraseña', 'No se pudo verificar la contraseña actual.');
     }
+    mostrarRequisitos();
 });
 
 // Mantener los requisitos visibles y validar las tres entradas conjuntamente.
@@ -3135,7 +3132,7 @@ const reglasNuevaClave = [
     ['special', /[!@#$%&*¡?¿|°/\+\-.:,;()~<>]/],
     ['numbers', /[0-9]/],
     ['lower', /[a-z]/],
-    ['len', /^.{8,}$/]
+    ['len', /^.{8,}$/u]
 ];
 
 function mostrarRequisitos() {
@@ -3150,17 +3147,20 @@ function mostrarRequisitos() {
     });
     const match = password !== '' && password === confirmation;
     form.find('#repcontra').toggleClass('is-invalid', confirmation !== '' && !match);
+    $('#izzy-password-match').text(confirmation ? (match ? 'Las contraseñas coinciden.' : 'Las contraseñas son diferentes.') : '');
     const count = checked.filter(Boolean).length;
     form.find('.account-progress span').each(function (index) {
         this.classList.toggle('is-complete', index < count);
     });
     form.find('#mensaje_cambiar_contra').text(count + ' de 5 requisitos cumplidos');
-    $('#Modalcambiarcontra_Edit').prop('disabled', !form.find('#contranaterior').val() || !match || !checked.every(Boolean));
+    $('#Modalcambiarcontra_Edit').prop('disabled', !previousPasswordValid || password === form.find('#contranaterior').val() || !match || !checked.every(Boolean));
 }
 
 $('#form-cambiarcontra').on('input', 'input[type="password"], input[type="text"]', mostrarRequisitos);
 $('#ModalContraseña').on('hidden.bs.modal', function () {
-    $('#contranaterior, #nuevacontra, #repcontra').val('').attr('type', 'password');
+    passwordCheck++;
+    previousPasswordValid = false;
+    $('#contranaterior, #nuevacontra, #repcontra').removeClass('is-valid is-invalid').val('').attr('type', 'password');
     mostrarRequisitos();
 });
 
@@ -3650,7 +3650,7 @@ function modal_colaboradores() {
     $('#delete_colaborador').hide();
 
     //HABILITAR OBJETOS
-    $('#formColaboradores #nombre_colaborador').attr('readonly', false);
+    $('#formColaboradores #nombre_colaborador_perfil').attr('readonly', false);
     $('#formColaboradores #identidad_colaborador').attr('readonly', false);
     $('#formColaboradores #telefono_colaborador').attr('readonly', false);
     $('#formColaboradores #puesto_colaborador').attr('disabled', false);
@@ -3744,7 +3744,7 @@ function getEmpresaColaboradores() {
 /*FIN FORMULARIO COLABORADORES*/
 
 //INICIO CAMBIAR CONTRASEÑA
-$('#cambiar_contraseña_usuarios_sistema').on('click', function(e) {
+$('#cambiar_contraseña_usuarios_sistema, [data-account-password]').on('click', function(e) {
     e.preventDefault();
 
     $('#form-cambiarcontra').attr({
@@ -3758,7 +3758,7 @@ $('#cambiar_contraseña_usuarios_sistema').on('click', function(e) {
         show: true,
         keyboard: false,
         backdrop: 'static'
-    });
+    }, this);
 
     // Mostrar condiciones de seguridad después de abrir el modal
     mostrarRequisitos();
@@ -4218,14 +4218,14 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         $('#delete_colaborador').hide();
         
         // Llenar valores del formulario
-        $('#formColaboradores #nombre_colaborador').val(valores[0]).attr('readonly', false);
+        $('#formColaboradores #nombre_colaborador_perfil').val(valores[0]).attr('readonly', false);
         $('#formColaboradores #identidad_colaborador').val(valores[1]).attr('readonly', false);
         $('#formColaboradores #telefono_colaborador').val(valores[2]).attr('readonly', false);
         $('#formColaboradores #puesto_colaborador').val(valores[3]).attr('disabled', true);
         $('#formColaboradores #colaborador_empresa_id').val(valores[4]).attr('disabled', true);
         $('#formColaboradores #colaborador_id').val(valores[9]);
-        $('#formColaboradores #fecha_ingreso_colaborador').val(valores[6]).attr('disabled', true);
-        $('#formColaboradores #fecha_egreso_colaborador').val(valores[7]).attr('disabled', true);
+        $('#formColaboradores #fecha_ingreso_colaborador').val(valores[7]).attr('disabled', true);
+        $('#formColaboradores #fecha_egreso_colaborador').val(valores[8]).attr('disabled', true);
         
         $('#izzy-profile-affiliation').text(['puesto_colaborador', 'colaborador_empresa_id']
             .map(id => $('#formColaboradores #' + id + ' option:selected').filter(function () { return this.value !== ''; }).text().trim())
@@ -7500,6 +7500,9 @@ function clientesUIObtenerRow(el) {
 
 function clientesUIGenerar(row) {
     if (!row || Number(row.clientes_id) === 1) return;
+    $('#formGenerarSistema [data-client-name]').text(row.cliente);
+    $('#formGenerarSistema [data-client-rtn]').text(row.rtn ? 'RTN ' + row.rtn : '');
+    $('#formGenerarSistema [data-client-location]').text(row.ubicacion || '');
     $('#formGenerarSistema')[0].reset();$('#formGenerarSistema #clientes_id').val(row.clientes_id);listar_generar_clientes();
     $('#formGenerarSistema #cliente').val(row.cliente);$('#formGenerarSistema #rtn').val(row.rtn);
     $('#formGenerarSistema #clientes_telefono').val(row.telefono);$('#formGenerarSistema #clientes_correo').val(row.correo);
@@ -8766,9 +8769,6 @@ $(function(){
     clientesHistorialEventos();
 });
 
-$("#modal_generar_sistema").on('shown.bs.modal', function () {
-    $(this).find('#formGenerarSistema #empresa').focus();
-});
 
 // Validar input texto
 $('#formGenerarSistema #empresa, #formGenerarSistema #clientes_correo').on('input', function () {
@@ -17038,11 +17038,12 @@ function esc(v) {
 (() => {
     const $dialog = $('#izzyTwoFactorModal');
     const $form = $('#izzyTwoFactorForm');
+    const $recovery = $('#izzyRecoveryForm');
     const $target = $('#izzyTwoFactorTarget');
     const $customer = $('#izzyTwoFactorCustomer');
     const $confirm = $('#izzyTwoFactorResetConfirm');
     const password = () => $('#izzyTwoFactorPassword').val();
-    const origin = () => $form.find('[name="origin"]:checked').val() || 'internal';
+    const origin = () => $recovery.find('[name="origin"]:checked').val() || 'internal';
     const customer = () => origin() === 'customer' ? $customer.val() : '';
     const selected = () => $target.select2('data')[0];
     let available = false;
@@ -17069,11 +17070,14 @@ function esc(v) {
         return card;
     }
     function updateRecovery() {
+        $customer.prop('disabled', !available || busy);
+        $target.prop('disabled', !available || busy || (origin() === 'customer' && !customer()));
         const user = $target.length ? selected() : null;
+        $('#izzyTwoFactorSelectionHint').prop('hidden', !!user?.id);
         $('#izzyTwoFactorSelected').empty().prop('hidden', !user?.id);
         if (user?.id) {
             $('#izzyTwoFactorSelected').append(resultCard(user),
-                $('<small class="izzy-factor-company">').text(user.company));
+                $('<small class="izzy-factor-company">').text([user.company,user.code && 'Código ' + user.code].filter(Boolean).join(' · ')));
         }
         $reset.prop('disabled', !available || busy || mode === 'confirm' || !user?.enabled);
     }
@@ -17094,12 +17098,11 @@ function esc(v) {
                 url: $form.data('endpoint'), type: 'POST', dataType: 'json', delay: 250,
                 data: params => ({
                     action, q: params.term || '', page: params.page || 1, origin: origin(), customer: customer(),
-                    csrf: $form.find('[name="csrf"]').val(), password: password()
+                    csrf: $form.find('[name="csrf"]').val()
                 }),
                 transport: (options, success, error) => {
                     const data = options.data;
-                    if (!available || !data.password || (action === 'users' && data.origin === 'customer' && !data.customer)) {
-                        showNotify('warning', 'Seguridad de la cuenta', 'Ingresa tu contraseña y, si corresponde, selecciona una empresa.');
+                    if (!available || (action === 'users' && data.origin === 'customer' && !data.customer)) {
                         success({results: []});
                         return;
                     }
@@ -17125,7 +17128,7 @@ function esc(v) {
 
     initDirectory($customer, 'companies', 'Buscar por nombre, RTN o código…', item => resultCard(item, true));
     initDirectory($target, 'users', 'Buscar usuario…', item => resultCard(item));
-    $form.on('change', '[name="origin"]', () => {
+    $recovery.on('change', '[name="origin"]', () => {
         clearSelect($customer);
         clearTarget();
         $('#izzyTwoFactorCompanyField').prop('hidden', origin() !== 'customer');
@@ -17133,12 +17136,8 @@ function esc(v) {
     $customer.on('change', clearTarget);
     $target.on('change', updateRecovery);
     const recovery = $('#izzyTwoFactorAdmin')[0];
-    recovery?.addEventListener('toggle', () => {
-        $(recovery.open ? '#izzyTwoFactorRecoveryPassword' : '#izzyTwoFactorPersonalPassword')
-            .append($('#izzyTwoFactorPasswordGroup'));
-    });
     function render(enabled, mobile) {
-        $('#izzyTwoFactorMobile').prop('hidden', !enabled);
+        $('#izzyTwoFactorMobile, #izzyResetCodeGroup').prop('hidden', !enabled);
         $form.find('[name="mobile"]').prop('checked', mobile === true);
         mode = enabled ? 'disable' : 'start';
         $form.find('label[for="izzyTwoFactorPassword"]').addClass('required');
@@ -17159,10 +17158,16 @@ function esc(v) {
         try {
             const data = action === 'status'
                 ? {csrf: $form.find('[name="csrf"]').val(), action}
-                : $form.serializeArray().concat({name:'action', value:action});
+                : action === 'reset'
+                    ? {csrf: $form.find('[name="csrf"]').val(), action, origin: origin(), customer: customer(), target: $target.val(),
+                        password: $('#izzyResetPassword').val(), code: $('#izzyResetCode').val()}
+                    : {csrf: $form.find('[name="csrf"]').val(), action, password: password(), code: $('#izzyTwoFactorCode').val(),
+                        ...($form.find('[name="mobile"]').is(':checked') ? {mobile: 1} : {})};
             const response = await $.ajax({url: $form.data('endpoint'), method:'POST', dataType:'json', data});
             if (requestGeneration !== generation) return;
-            if (action === 'start') {
+            if (action === 'reset') {
+                clearTarget();
+            } else if (action === 'start') {
                 mode = 'confirm';
                 $form.find('label[for="izzyTwoFactorPassword"]').removeClass('required');
                 $form.find('label[for="izzyTwoFactorCode"]').addClass('required');
@@ -17178,8 +17183,8 @@ function esc(v) {
                 $('#izzyTwoFactorKey').empty();
             }
             allow = true;
-            if (action !== 'status') $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
-            if (action === 'reset') clearTarget();
+            if (action === 'reset') $('#izzyResetPassword, #izzyResetCode').val('');
+            else if (action !== 'status') $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
             if (response.message) showNotify('success', 'Seguridad de la cuenta', response.message);
             if (action !== 'start') $form.trigger('izzy:form-baseline');
         } catch (error) {
@@ -17201,6 +17206,91 @@ function esc(v) {
             }
         }
     }
+    const $center = $('#izzyAccountSecurity');
+    $center.add($dialog).on('hidden.bs.modal', function () {
+        $(this).find('.account-secret').each(function () {
+            $(this).find('input').attr('type','password');
+            $(this).find('button').attr('aria-pressed','false').find('i').removeClass('fa-eye-slash').addClass('fa-eye');
+        });
+    });
+    const $revoke = $('#izzyRevokeMobile');
+    let centerGeneration = 0;
+    function securityPost(action, fields = {}) {
+        return $.ajax({url: $form.data('endpoint'), type: 'POST', dataType: 'json',
+            data: {action, csrf: $form.find('[name="csrf"]').val(), ...fields}});
+    }
+    const $older = $('#izzyOlderAccess');
+    function renderActivity(result) {
+        const list = $center.find('[data-security-activity]');
+        result.activity.forEach(row => $('<li>').append($('<strong>').text(row.acceso), $('<time>').text(row.fecha)).appendTo(list));
+        if (!list.children().length) $('<li>').text('Sin accesos registrados.').appendTo(list);
+        $older.data('before', result.next).prop('hidden', !result.next);
+    }
+    $older.on('click', async function () {
+        const version = centerGeneration;
+        $older.prop('disabled', true);
+        try {
+            const result = await securityPost('overview', {before: $older.data('before')});
+            if (version === centerGeneration) renderActivity(result);
+        } catch {
+            if (version === centerGeneration) showNotify('error', 'Seguridad', 'No se pudo cargar el historial.');
+        } finally { $older.prop('disabled', false); }
+    });
+    async function loadCenter() {
+        const version = ++centerGeneration;
+        $older.prop('hidden', true);
+        $center.find('[data-security-status]').text('Consultando seguridad…');
+        $center.find('[data-security-activity], [data-mobile-count], [data-security-name], [data-security-email], [data-security-affiliation]').empty();
+        $revoke.prop('hidden', true);
+        try {
+            const result = await securityPost('overview');
+            if (version !== centerGeneration) return;
+            $center.find('[data-security-name]').text(result.identity.name);
+            $center.find('[data-security-affiliation]').text([result.identity.role, result.identity.company].filter(Boolean).join(' · '));
+            $center.find('[data-security-email]').text(result.identity.email);
+            $center.find('[data-security-status]').text(result.enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
+            $center.find('[data-mobile-count]').text('Sesiones móviles activas: ' + result.mobileSessions);
+            $revoke.prop('hidden', !result.mobileSessions).find('[data-revoke-code]').prop('hidden', !result.enabled);
+            $revoke.find('#revokeMobileCode').prop('required', result.enabled);
+            renderActivity(result);
+        } catch (error) {
+            if (version === centerGeneration) $center.find('[data-security-status]').text(error.responseJSON?.message || 'No se pudo consultar la cuenta.');
+        }
+    }
+    $center.on('show.bs.modal', loadCenter).on('hidden.bs.modal', () => {
+        centerGeneration++;
+        $revoke[0].reset();
+    });
+    $revoke.on('submit', async function (event) {
+        event.preventDefault();
+        const button = $(this).find('button').prop('disabled', true);
+        try {
+            if (!await confirmarAccionCuenta('¿Cerrar las sesiones móviles?', 'Los dispositivos deberán iniciar sesión nuevamente.', 'Cerrar sesiones')) return;
+            const response = await securityPost('revoke_mobile', {password: $('#revokeMobilePassword').val(), code: $('#revokeMobileCode').val()});
+            this.reset();
+            showNotify('success', 'Seguridad', response.message);
+            await loadCenter();
+        } catch (error) {
+            showNotify('error', 'Seguridad', error.responseJSON?.message || 'No se pudo cerrar la sesión móvil.');
+        } finally { button.prop('disabled', false); }
+    });
+    function profileState() {
+        const field = $('[data-account-profile-state]').empty();
+        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
+        securityPost('overview').done(response => {
+            field.text(response.enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
+            $('[data-account-profile-email]').text(response.identity.email);
+            $('[data-account-profile-role]').text(response.identity.role);
+            $('[data-account-profile-last]').text(response.activity[0]?.fecha || '');
+        });
+    }
+    $('#modal_registrar_colaboradores').on('shown.bs.modal', function () {
+        if ($(this).hasClass('izzy-profile-modal')) profileState();
+    });
+    $dialog.on('hidden.bs.modal', () => {
+        if ($center.hasClass('show')) loadCenter();
+        if ($('.izzy-profile-modal.show').length) profileState();
+    });
     $('#izzy-profile-security').on('click', function () {
         $dialog.modal('show', this);
     });
@@ -17212,6 +17302,7 @@ function esc(v) {
         generation++;
         busy = false;
         $form[0]?.reset();
+        $recovery[0]?.reset();
         if (recovery) recovery.open = false;
         $('#izzyTwoFactorCompanyField').prop('hidden', true);
         clearSelect($customer);
@@ -17223,15 +17314,24 @@ function esc(v) {
     $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
     $action.on('click', () => request(mode));
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
-    $reset.on('click', function () {
+    $recovery.on('submit', function (event) {
+        event.preventDefault();
         const user = selected();
-        if (!available || busy || mode === 'confirm' || !user?.enabled || !password()) {
-            showNotify('warning', 'Seguridad de la cuenta', 'Selecciona un usuario con 2FA y confirma tu contraseña.');
+        if (!available || busy || mode === 'confirm' || !user?.enabled) return;
+        if (!$('#izzyResetPassword').val()) {
+            showNotify('warning', 'Seguridad de la cuenta', 'Confirma tu contraseña para continuar.');
+            $('#izzyResetPassword').trigger('focus');
             return;
         }
-        $('#izzyTwoFactorConfirmUser').text(user.text);
-        $('#izzyTwoFactorConfirmCompany').text(user.company);
-        $confirm.modal('show', this);
+        if (!$('#izzyResetCodeGroup').prop('hidden') && !/^[0-9]{6}$/.test($('#izzyResetCode').val())) {
+            showNotify('warning', 'Seguridad de la cuenta', 'Ingresa un código vigente de seis dígitos.');
+            $('#izzyResetCode').trigger('focus');
+            return;
+        }
+        $('#izzyTwoFactorConfirmUser').text([user.text, user.email].filter(Boolean).join(' · '));
+        $('#izzyTwoFactorConfirmRole').text(user.role || 'Sin rol registrado');
+        $('#izzyTwoFactorConfirmCompany').text([user.company, user.code].filter(Boolean).join(' · '));
+        $confirm.modal('show', $reset[0]);
     });
     $('#izzyTwoFactorConfirmReset').on('click', () => {
         if (busy || !selected()?.enabled) return;
@@ -17257,7 +17357,7 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     const values = modal => JSON.stringify($(modal).find('form').map(function () {
         return [$(this).serializeArray().filter(field => {
             const control = this.elements.namedItem(field.name);
-            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly;
+            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly && !(this.id === 'izzyRecoveryForm' && ['origin','customer','target'].includes(control.name));
         })];
     }).get());
     function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
@@ -17342,7 +17442,7 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     }
     document.addEventListener('click', event => {
         const target = event.target instanceof Element ? event.target : null;
-        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?> && target?.closest('[href="#izzyTwoFactorModal"], [id="cambiar_contraseña_usuarios_sistema"], #izzy-profile-security')) {
+        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?> && target?.closest('[href="#izzyAccountSecurity"], [data-target="#izzyAccountSecurity"], [data-target="#izzyTwoFactorModal"], [data-account-password], [id="cambiar_contraseña_usuarios_sistema"], #izzy-profile-security')) {
             event.preventDefault();
             event.stopImmediatePropagation();
             showNotify('warning', 'Demo', 'Esta operación no está disponible en Demo.');

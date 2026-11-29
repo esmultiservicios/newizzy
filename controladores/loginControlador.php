@@ -23,6 +23,10 @@ class loginControlador extends loginModel{
             $GLOBALS['db'] = $GLOBALS['DB_MAIN'];
         }
 
+        if (IZZY_PUBLIC_DEMO && ($inputCliente !== '' || $inputPin !== '')) {
+            return json_encode(['', 'ErrorPinInvalido']);
+        }
+
         $respuesta = false;
         $codigoCliente = "";
         $pingInvalido = false;

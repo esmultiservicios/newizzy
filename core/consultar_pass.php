@@ -17,13 +17,11 @@
 		]);
 	}
 	
-	$contraseña_anterior = $insMainModel->encryption($_POST['contranaterior']);
-	$colaborador_id_sd = $_SESSION['colaborador_id_sd'];
-	
-	$result = $insMainModel->consultar_usuario($colaborador_id_sd, $contraseña_anterior);
-
-	if($result->num_rows==0){
-		echo 0;
-	}else{
-		echo 1;
-	}
+    $actual = $_POST['contranaterior'] ?? null;
+    if (!is_string($actual) || $actual === '' || IZZY_PUBLIC_DEMO) { echo '0'; exit; }
+    $encrypted = $insMainModel->encryption($actual);
+    $id = (int)$_SESSION['user_sd'];
+    $stmt = $insMainModel->connection()->prepare('SELECT 1 FROM users WHERE users_id=? AND estado=1 AND BINARY password=?');
+    $stmt->bind_param('is', $id, $encrypted);
+    $stmt->execute();
+    echo $stmt->get_result()->num_rows === 1 ? '1' : '0';

@@ -22,19 +22,7 @@ $basePath = $serverName == 'localhost' ? '/devizzy/' : '/';
 // Construir la URL base
 $baseURL = $protocol . $serverName . $port . $basePath;
 define('SERVERURL', $baseURL);
-define('IZZY_DEMO_SITE', $serverName === 'demo.izzycloud.app' || strcasecmp($serverName, 'demo.izzycloud.app') === 0);
-define('IZZY_PUBLIC_DEMO', IZZY_DEMO_SITE && getenv('IZZY_PUBLIC_DEMO') === '1');
-define('IZZY_DEMO_2FA_TEST', IZZY_DEMO_SITE && !IZZY_PUBLIC_DEMO && getenv('IZZY_DEMO_2FA_TEST') === '1');
-if (IZZY_DEMO_2FA_TEST) {
-    $operator = (string)getenv('IZZY_DEMO_2FA_OPERATOR');
-    $authenticated = (string)($_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? '');
-    if ($operator === '' || !hash_equals($operator, $authenticated)) {
-        header('Cache-Control: no-store');
-        http_response_code(403);
-        exit('Demo en mantenimiento privado.');
-    }
-}
-
+require_once __DIR__.'/configAPP.php';
 
 // Construir la URL de Windows según el entorno.
 // LOCAL (.test, .local, .localhost, localhost o 127.0.0.1) usa el servicio local.

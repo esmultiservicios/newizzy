@@ -889,7 +889,7 @@ function editar_colaborador_ui(data) {
             $('#edi_colaborador').show();
             $('#delete_colaborador').hide();
 
-            $('#formColaboradores #nombre_colaborador').val(valores[0]);
+            $('#formColaboradores #nombre_colaborador_perfil').val(valores[0]);
             $('#formColaboradores #identidad_colaborador').val(valores[1]);
             $('#formColaboradores #telefono_colaborador').val(valores[2]);
             $('#formColaboradores #puesto_colaborador').val(valores[3]);
@@ -907,7 +907,7 @@ function editar_colaborador_ui(data) {
                 $('#formColaboradores #colaboradores_activo').prop('checked', false);
             }
 
-            $('#formColaboradores #nombre_colaborador').prop('readonly', false);
+            $('#formColaboradores #nombre_colaborador_perfil').prop('readonly', false);
             $('#formColaboradores #identidad_colaborador').prop('readonly', false);
             $('#formColaboradores #telefono_colaborador').prop('readonly', false);
             $('#formColaboradores #estado_colaborador').prop('disabled', false);
@@ -1619,7 +1619,7 @@ function inicializarColaboradoresUI() {
 
 $(document).ready(function() {
     $("#modal_registrar_colaboradores").on('shown.bs.modal', function() {
-        $(this).find('#formColaboradores #nombre_colaborador').focus();
+        $(this).find('#formColaboradores #nombre_colaborador_perfil').focus();
     });
 });
 

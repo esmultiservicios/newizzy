@@ -14,7 +14,6 @@
 	class cambiarContraseñaControlador extends cambiarContraseñaModelo{
 
 		public function edit_contraseña_controlador(){
-			$contraseña = mainModel::encryption($_POST['nuevacontra']);
 
 			$validacion = mainModel::validarSesion();
 
@@ -27,17 +26,19 @@
 				]);
 			}
 
-			$database = new Database();
+            $anterior = $_POST['contranaterior'] ?? null;
+            $nueva = $_POST['nuevacontra'] ?? null;
+            if (!is_string($anterior) || !is_string($nueva) || $anterior === '' || $nueva === $anterior
+                || $nueva !== ($_POST['repcontra'] ?? null) || !preg_match('/^.{8,}$/uD', $nueva)
+                || !preg_match('/[A-Z]/', $nueva) || !preg_match('/[a-z]/', $nueva)
+                || !preg_match('/[0-9]/', $nueva) || !preg_match('~[!@#$%&*¡?¿|°/+.:,;()\~<>-]~u', $nueva)) {
+                return $this->showNotification(['type'=>'warning','title'=>'Cambiar contraseña',
+                    'text'=>'Comprueba los requisitos y confirma una contraseña nueva diferente de la actual.']);
+            }
+            $database = new Database();
+            $users_id = (int)$_SESSION['user_sd'];
+            $query = $this->cambiarClavePersonal($users_id, $this->encryption($anterior), $this->encryption($nueva));
 
-			$users_id = $_SESSION['users_id_sd'];
-
-			$datos = [
-				"users_id" => $users_id,
-				"contraseña" => $contraseña
-			];
-
-			$query = cambiarContraseñaModelo::edit_contraseña_modelo($datos);
-			
 			if($query){
 
 				/* =========================================================
@@ -47,7 +48,7 @@
 
 				$tablColaborador = "colaboradores";
 				$camposColaborador = ["nombre"];
-				$condicionesColaborador = ["colaboradores_id" => $users_id];
+				$condicionesColaborador = ["colaboradores_id" => (int)$_SESSION['colaborador_id_sd']];
 				$orderBy = "";
 				$tablaJoin = "";
 				$condicionesJoin = [];
@@ -100,17 +101,6 @@
 					$server_customers_id = trim($resultadoUsuario[0]['server_customers_id']);
 				}
 				
-				if($GLOBALS['db'] !== $GLOBALS['DB_MAIN']) {
-					$updateDBMainUsers = "UPDATE users 
-						SET 
-							password = '$contraseña',
-							estado = '$estado'
-						WHERE email = '$correo_usuario' 
-						  AND server_customers_id = '$server_customers_id'";
-
-					mainModel::connectionLogin()->query($updateDBMainUsers);
-				}
-
 				/* =========================================================
 				   OBTENER NOMBRE DE LA EMPRESA
 				========================================================= */

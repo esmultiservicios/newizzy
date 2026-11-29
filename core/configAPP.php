@@ -86,6 +86,20 @@ foreach ($envValues as $key => $value) {
 }
 unset($envValues, $key, $value);
 
+define('IZZY_DEMO_SITE', strcasecmp((string)($_SERVER['SERVER_NAME'] ?? ''), 'demo.izzycloud.app') === 0);
+define('IZZY_PUBLIC_DEMO', IZZY_DEMO_SITE && getenv('IZZY_PUBLIC_DEMO') === '1');
+define('IZZY_DEMO_2FA_TEST', IZZY_DEMO_SITE && !IZZY_PUBLIC_DEMO && getenv('IZZY_DEMO_2FA_TEST') === '1');
+if (IZZY_DEMO_2FA_TEST) {
+    $operator = (string)getenv('IZZY_DEMO_2FA_OPERATOR');
+    $authenticated = (string)(($_SERVER['REMOTE_USER'] ?? '') ?: ($_SERVER['REDIRECT_REMOTE_USER'] ?? ''));
+    if ($operator === '' || !hash_equals($operator, $authenticated)) {
+        header('Cache-Control: no-store');
+        http_response_code(403);
+        exit('Demo en mantenimiento privado.');
+    }
+}
+
+
 /* =========================================================
    DATOS DE CONEXIÓN DEL CLIENTE
    ========================================================= */

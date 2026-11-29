@@ -54,6 +54,15 @@ final class IzzyTwoFactor {
         return null;
     }
 
+    public static function revokeMobile(mysqli $main, string $database, int $id): void {
+        foreach (['api_auth_tokens','api_auth_refresh_tokens'] as $table) {
+            $stmt = $main->prepare("UPDATE $table SET revoked_at=NOW() WHERE db_cliente=? AND users_id=? AND revoked_at IS NULL");
+            $stmt->bind_param('si', $database, $id);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+
     public static function verify(mysqli $db, string $database, int $id, string $code): bool {
         $db->begin_transaction();
         try {

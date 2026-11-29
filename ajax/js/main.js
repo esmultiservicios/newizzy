@@ -414,9 +414,6 @@ $(document).ready(function () {
 });
 
 $(document).ready(function () {
-  $("#ModalContraseña").on("shown.bs.modal", function () {
-    $(this).find("#form-cambiarcontra #contranaterior").focus();
-  });
 });
 
 $(document).ready(function () {

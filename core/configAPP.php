@@ -79,8 +79,8 @@ if ($missing) {
 define('IZZY_ACTIVE_ENV_FILE', $envFile);
 
 foreach ($envValues as $key => $value) {
-    // El archivo seleccionado prevalece para las variables de la aplicación.
-    if ($key === 'IZZY_ENV_FILE') continue;
+    // La identidad HTTP solo procede del servidor. El archivo privado configura el operador esperado.
+    if (in_array($key, ['IZZY_ENV_FILE', 'REMOTE_USER', 'REDIRECT_REMOTE_USER'], true)) continue;
     $_ENV[$key] = $value;
     putenv($key . '=' . $value);
 }
@@ -89,16 +89,10 @@ unset($envValues, $key, $value);
 define('IZZY_DEMO_SITE', strcasecmp((string)($_SERVER['SERVER_NAME'] ?? ''), 'demo.izzycloud.app') === 0);
 define('IZZY_PUBLIC_DEMO', IZZY_DEMO_SITE && getenv('IZZY_PUBLIC_DEMO') === '1');
 define('IZZY_DEMO_2FA_TEST', IZZY_DEMO_SITE && !IZZY_PUBLIC_DEMO && getenv('IZZY_DEMO_2FA_TEST') === '1');
-if (IZZY_DEMO_2FA_TEST) {
-    $operator = (string)getenv('IZZY_DEMO_2FA_OPERATOR');
-    $authenticated = (string)(($_SERVER['REMOTE_USER'] ?? '') ?: ($_SERVER['REDIRECT_REMOTE_USER'] ?? ''));
-    if ($operator === '' || !hash_equals($operator, $authenticated)) {
-        header('Cache-Control: no-store');
-        http_response_code(403);
-        exit('Demo en mantenimiento privado.');
-    }
+if (IZZY_DEMO_2FA_TEST && PHP_SAPI !== 'cli') {
+    require_once __DIR__.'/izzyDemoAccess.php';
+    izzyRequireDemoOperator((string)getenv('IZZY_DEMO_2FA_OPERATOR'));
 }
-
 
 /* =========================================================
    DATOS DE CONEXIÓN DEL CLIENTE

@@ -782,7 +782,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         <input type="hidden" name="id" id="id" value="<?php echo (int)$_SESSION['colaborador_id_sd']; ?>">
                     <input type="hidden" id="id-registro" name="id-registro">
                         <div class="form-row"><div class="col-12 mb-3">
-                        <div class="account-section-heading"><span><i class="fas fa-lock"></i></span><strong>Seguridad de la cuenta</strong></div><label class="required" for="contranaterior">Contraseña actual</label>
+                        <div class="account-section-heading"><span><i class="fas fa-lock"></i></span><div><strong>Seguridad de la cuenta</strong><p>Confirma tu contraseña actual y elige una nueva.</p></div></div><label class="required" for="contranaterior">Contraseña actual</label>
                         <div class="input-group">
                             <input type="password" class="form-control" name="contranaterior" id="contranaterior" autocomplete="current-password" required>
                             <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" aria-pressed="false" id="show_password1" data-input="contranaterior" data-icon="icon1" aria-label="Mostrar u ocultar contraseña actual" title="Mostrar u ocultar contraseña actual"><i id="icon1" class="fas fa-eye" aria-hidden="true"></i></button></div>
@@ -800,14 +800,14 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" aria-pressed="false" id="show_password3" data-input="repcontra" data-icon="icon3" aria-label="Mostrar u ocultar confirmar contraseña" title="Mostrar u ocultar confirmar contraseña"><i id="icon3" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div><small id="izzy-password-match" role="status"></small>
                     </div></div>
-                        <div class="izzy-password-requirements"><div class="account-section-heading"><span><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><strong>Seguridad de contraseña</strong><p>Completa los cinco requisitos de protección.</p></div></div><div class="account-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+                        <div class="izzy-password-requirements"><div class="account-section-heading"><span><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><strong>Requisitos de seguridad</strong><p>Completa los cinco requisitos de protección.</p></div></div><div class="account-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
                             <div id="mensaje_cambiar_contra" aria-live="polite">0 de 5 requisitos cumplidos</div><ul title="La contraseña debe cumplir con todas estas características" id="list">
                                         <li id="mayus"><i class="fas fa-check-circle mr-1"></i> Una mayúscula</li>
                                         <li id="special"><i class="fas fa-check-circle mr-1"></i> Un símbolo</li>
                                         <li id="numbers"><i class="fas fa-check-circle mr-1"></i> Números</li>
                                         <li id="lower"><i class="fas fa-check-circle mr-1"></i> Minúsculas</li>
                                         <li id="len"><i class="fas fa-check-circle mr-1"></i> Al menos 8 caracteres</li>
-                                    </ul>
+                                    </ul><p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Usa una contraseña exclusiva para tu cuenta de IZZY.</p>
                         </div>
                         <div class="RespuestaAjax"></div>
                     </div>
@@ -3058,7 +3058,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <input type="hidden" id="main_db" name="main_db">
 
                     <div class="izzy-profile-summary d-none" id="izzy-profile-summary">
-                        <span class="account-avatar" aria-hidden="true" id="izzy-profile-initials"></span><strong id="izzy-profile-name">Mi perfil</strong><small id="izzy-profile-affiliation"></small><small id="izzy-profile-customer" hidden></small>
+                        <span class="account-avatar" aria-hidden="true" id="izzy-profile-initials"></span><strong id="izzy-profile-name">Mi perfil</strong><span data-profile-protection class="account-pill" hidden></span><small id="izzy-profile-affiliation"></small><small id="izzy-profile-customer" hidden></small>
                         <button type="button" class="btn btn-primary" id="izzy-profile-security"><i class="fas fa-shield-alt mr-1" aria-hidden="true"></i> Verificación en dos pasos</button>
                         <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button>
                         <button type="button" class="btn btn-secondary" data-toggle="modal" data-target="#izzyAccountSecurity"><i class="fas fa-user-shield"></i> Seguridad de la cuenta</button>
@@ -3098,14 +3098,13 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             <h5 class="mb-0"><i class="far fa-user mr-2" aria-hidden="true"></i>Datos personales</h5>
                         </div>
                         <div class="card-body">
-                            <div class="form-group">
+                            <div class="form-row account-personal-grid"><div class="col-md-6 form-group">
                                 <label class="required" for="nombre_colaborador_perfil"><i class="fas fa-user mr-1"></i>Nombre Completo</label>
                                 <input type="text" class="form-control" id="nombre_colaborador_perfil" name="nombre_colaborador" data-required="true">
                                 <small class="form-text text-muted">Nombre y apellidos del colaborador</small>
                             </div>
                             
-                            <div class="form-row">
-                                <div class="col-md-6 form-group">
+                            <div class="col-md-6 form-group">
                                     <label for="identidad_colaborador"><i class="fas fa-id-badge mr-1"></i>Número de Identidad </label>
                                     <input type="number" class="form-control" id="identidad_colaborador" name="identidad_colaborador" 
                                            maxlength="13" oninput="if(this.value.length > this.maxLength) this.value = this.value.slice(0, this.maxLength);">
@@ -3117,7 +3116,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                            maxlength="8" oninput="if(this.value.length > this.maxLength) this.value = this.value.slice(0, this.maxLength);">
                                     <small class="form-text text-muted">Número celular o telefónico principal</small>
                                 </div>
-                                <div class="col-md-6 form-group account-profile-status"><label>Correo electrónico</label><div class="form-control account-profile-email" data-account-profile-email></div></div>
+                                <div class="col-md-6 form-group account-profile-status"><label for="izzy-profile-email">Correo electrónico</label><input class="form-control" id="izzy-profile-email" data-account-profile-email type="email" readonly></div>
                             </div>
                         </div>
                     </div>
@@ -3172,6 +3171,22 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         </div>
                     </div>
 
+                    <section class="account-profile-status account-card account-profile-company">
+                        <h5 class="account-section-heading"><i class="fas fa-building" aria-hidden="true"></i> Empresa</h5>
+                        <dl class="account-data-list">
+                            <div><dt>Empresa</dt><dd data-profile-company></dd></div>
+                            <div><dt>Rol</dt><dd data-account-profile-role></dd></div>
+                            <div><dt>Cargo</dt><dd data-profile-position></dd></div>
+                        </dl>
+                    </section>
+                    <section class="account-profile-status account-card account-profile-state" aria-label="Estado de seguridad">
+                        <h5 class="account-section-heading"><i class="fas fa-shield-alt" aria-hidden="true"></i> Estado de seguridad</h5>
+                        <dl class="account-data-list account-profile-state-data">
+                            <div><dt>Verificación en dos pasos</dt><dd data-account-profile-state aria-live="polite">Sin consultar</dd></div>
+                            <div hidden data-profile-activity><dt>Última actividad registrada</dt><dd data-account-profile-last></dd></div>
+                            <div><dt>Sesión actual</dt><dd>Sesión web</dd></div>
+                        </dl>
+                    </section>
                     <div class="RespuestaAjax"></div>
                 </form>
             </div>
@@ -3554,10 +3569,6 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         </div>
                     </div>
 
-                    <section class="account-context account-profile-status" aria-label="Estado de seguridad">
-                        <i class="fas fa-shield-alt" aria-hidden="true"></i>
-                        <div><strong>Estado de seguridad</strong><div data-account-profile-state aria-live="polite">Sesión web actual</div><small data-account-profile-last></small></div>
-                    </section>
                     <div class="RespuestaAjax"></div>
                 </form>
             </div>
@@ -4873,12 +4884,12 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 
                     <aside class="account-identity account-client-context">
                         <img class="account-brand" src="<?= SERVERURL ?>vistas/plantilla/img/logo.svg" alt="IZZY">
-                        <h5 data-client-name></h5><p data-client-rtn></p><p data-client-location></p>
+                        <span class="account-avatar"><i class="fas fa-user-plus" aria-hidden="true"></i></span><h5 data-client-name></h5><p data-client-rtn></p><p data-client-location></p>
                     </aside>
                     <!-- Sección Información Cliente -->
                     <div class="account-section">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-user-tie mr-2"></i>Información del cliente</h5>
+                            <h5 class="mb-0"><i class="fas fa-user-tie mr-2"></i>1. Información del cliente</h5>
                         </div>
                         <div class="card-body">                           
                             <div class="form-row">
@@ -4922,7 +4933,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <!-- Sección Configuración Sistema -->
                     <div class="account-section">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-server mr-2"></i>Configuración del servicio</h5>
+                            <h5 class="mb-0"><i class="fas fa-server mr-2"></i>2. Configuración del servicio</h5>
                         </div>
                         <div class="card-body">
                             <div class="form-row">
@@ -4952,7 +4963,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <!-- Sección Tabla Sistemas -->
                     <div class="account-section account-directory">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-address-book mr-2" aria-hidden="true"></i>Cuentas asociadas</h5>
+                            <h5 class="mb-0"><i class="fas fa-address-book mr-2" aria-hidden="true"></i>3. Cuentas asociadas</h5>
                             <span id="clientes_sistemas_info" class="badge badge-info badge-pill" aria-live="polite"></span>
                         </div>
                         <div class="card-body">
@@ -7999,17 +8010,26 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-shield"></i></span><div><h4 class="modal-title" id="izzySecurityTitle">Seguridad de la cuenta</h4><p class="izzy-standard-subtitle">Administra la protección y los accesos de tu cuenta.</p></div></div><button class="close" type="button" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
         <div class="modal-body"><div class="account-center">
-            <aside class="account-identity"><i class="fas fa-id-badge"></i><h5 data-security-name></h5><p data-security-affiliation></p><p data-security-email></p></aside>
+            <aside class="account-identity">
+                <span class="account-avatar" data-security-avatar aria-hidden="true"><i class="fas fa-user"></i></span>
+                <h5 data-security-name>Mi cuenta</h5><p data-security-affiliation hidden></p><p data-security-email hidden></p>
+                <dl class="account-data-list">
+                    <div hidden data-security-user-row><dt>ID de usuario</dt><dd data-security-user></dd></div>
+                    <div hidden data-security-company-row><dt>Empresa</dt><dd data-security-company></dd></div>
+                    <div hidden data-security-last-row><dt>Última actividad</dt><dd data-security-last></dd></div>
+                </dl>
+                <span class="account-pill" data-security-protection hidden></span>
+            </aside>
             <section><h5 class="account-section-heading"><i class="fas fa-shield-alt"></i> Estado de seguridad</h5><div class="account-state-cards"><div class="account-context"><i class="fas fa-shield-alt" aria-hidden="true"></i><div><strong>Verificación en dos pasos</strong><div data-security-status role="status"></div></div></div><div class="account-context"><i class="fas fa-key" aria-hidden="true"></i><div><strong>Contraseña</strong><div>Administrar credenciales de acceso</div></div></div></div>
                 <div class="account-center-actions"><button type="button" class="btn btn-primary" data-toggle="modal" data-target="#izzyTwoFactorModal"><i class="fas fa-mobile-alt"></i> Configurar autenticador</button>
-                <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button></div>
+                <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button><button type="button" class="btn btn-danger" id="izzyShowRevokeMobile" aria-controls="izzyRevokeMobile" aria-expanded="false" hidden><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></div>
                 <div class="account-state-cards account-center-history"><section class="account-center-panel"><h5><i class="fas fa-desktop"></i> Sesiones activas</h5><p>Sesión web actual</p><p data-mobile-count></p>
                     <form id="izzyRevokeMobile" method="post" autocomplete="off" hidden><label class="required" for="revokeMobilePassword">Tu contraseña actual</label><div class="input-group account-secret"><input type="password" class="form-control" id="revokeMobilePassword" autocomplete="current-password" required><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-input="revokeMobilePassword" data-icon="revokeMobilePasswordEye" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="revokeMobilePasswordEye" aria-hidden="true"></i></button></div></div>
                     <div hidden data-revoke-code><label for="revokeMobileCode" class="required">Código de tu autenticador</label><input class="form-control" id="revokeMobileCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
                     <button class="btn btn-danger mt-2"><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></form>
                 </section>
-                <section class="account-center-panel"><h5><i class="fas fa-history"></i> Historial de accesos recientes</h5><ul data-security-activity></ul><button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history"></i> Ver accesos anteriores</button></section></div>
-            </section></div></div>
+                <section class="account-center-panel"><h5><i class="fas fa-history"></i> Actividad reciente</h5><ul data-security-activity></ul><button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history"></i> Ver accesos anteriores</button></section></div>
+            </section></div><p class="account-context account-center-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Revisa tus accesos y cierra las sesiones móviles que no reconozcas.</p></div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Cerrar</button></div>
     </div></div>
 </div>
@@ -8017,7 +8037,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><h4 class="modal-title" id="izzyTwoFactorTitle">Verificación en dos pasos</h4><p class="izzy-standard-subtitle">Administra tu autenticador y la recuperación de acceso.</p></div></div><button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
         <div class="modal-body">
-            <form id="izzyTwoFactorForm" autocomplete="off" data-endpoint="<?= htmlspecialchars(SERVERURL.'core/twoFactor.php', ENT_QUOTES, 'UTF-8') ?>">
+            <form id="izzyTwoFactorForm" method="post" autocomplete="off" data-endpoint="<?= htmlspecialchars(SERVERURL.'core/twoFactor.php', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_2fa_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                 <div class="account-security-grid"><aside class="account-security-info"><div class="account-section-heading"><span><i class="fas fa-mobile-alt" aria-hidden="true"></i></span><h5>Aplicación autenticadora</h5></div>
                     <p><strong role="status" id="izzyTwoFactorStatus">Consultando estado…</strong></p>
@@ -8030,19 +8050,24 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
                     <div class="form-group" id="izzyTwoFactorCodeGroup" hidden><label for="izzyTwoFactorCode">Código de 6 dígitos</label><input id="izzyTwoFactorCode" class="form-control" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
                     <button type="button" class="btn btn-primary" id="izzyTwoFactorAction" disabled><i class="fas fa-shield-alt mr-1" aria-hidden="true"></i><span>Configurar autenticador</span></button>
-                    <p class="account-context"><i class="fas fa-qrcode" aria-hidden="true"></i> Al confirmar tu contraseña podrás escanear el QR con tu aplicación.</p><div id="izzyTwoFactorMobile" class="mt-3" hidden>
+                    </section>
+                    <div><aside class="account-context account-qr-note"><i class="fas fa-qrcode" aria-hidden="true"></i><div><strong>Vinculación por QR</strong><p>Al confirmar tu contraseña podrás escanear el QR con tu aplicación.</p></div></aside><div id="izzyTwoFactorMobile" class="mt-3" hidden>
                         <label><input type="checkbox" name="mobile"> Solicitar código también en la app móvil</label>
                         <p class="small text-muted">Actívalo solo si tu versión de la app admite códigos de autenticador.</p>
                         <button type="button" class="btn btn-primary btn-sm" id="izzyTwoFactorScope" disabled><i class="fas fa-save mr-1" aria-hidden="true"></i> Guardar preferencia</button>
-                    </div>
-                    </section>
+                    </div></div>
                 </div>
             </form>
-                    <?php $izzy2faMainAdmin = (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) === DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 1 && (int)($_SESSION['empresa_id_sd'] ?? 0) === 1; ?>
-                    <?php if ($izzy2faMainAdmin || ((($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) !== DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 2)): ?>
+            <?php
+                $izzy2faDb = ($_SESSION['db_cliente'] ?? '') ?: DB_MAIN;
+                $izzy2faRole = (int)($_SESSION['privilegio_sd'] ?? 0);
+                $izzy2faMainAdmin = $izzy2faDb === DB_MAIN && $izzy2faRole === 1 && (int)($_SESSION['empresa_id_sd'] ?? 0) === 1;
+                $izzy2faRecovery = $izzy2faMainAdmin || ($izzy2faDb !== DB_MAIN && $izzy2faRole === 2);
+            ?>
+            <?php if ($izzy2faRecovery): ?>
             <form id="izzyRecoveryForm" method="post" autocomplete="off">
                     <details class="mt-3" id="izzyTwoFactorAdmin">
-                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary>
+                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i><span>Restablecer la verificación de un usuario<small>Recuperación de acceso para usuarios autorizados</small></span></summary>
                         <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Selecciona el usuario que necesita recuperar su acceso. Confirma la operación con tus credenciales.</p>
                         <div class="account-recovery-context"><div>
                         <?php if ($izzy2faMainAdmin): ?>
@@ -8058,41 +8083,37 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         <?php else: ?>
                         <p class="account-context" id="izzyTwoFactorCurrentCompany"><i class="fas fa-building" aria-hidden="true"></i><span>Mi empresa</span></p>
                         <?php endif; ?>
+                            <div><label for="izzyTwoFactorTarget" class="mt-2 required">Usuario</label><select id="izzyTwoFactorTarget" class="form-control" name="target" data-izzy-native-select><option value=""></option></select></div>
                         </div><aside class="account-center-panel account-selected-user"><h5><i class="fas fa-user-shield"></i> Usuario seleccionado</h5>
                             <p id="izzyTwoFactorSelectionHint">Selecciona una cuenta para consultar su estado.</p>
-                            <div id="izzyTwoFactorSelected" aria-live="polite" hidden></div>
+                            <div id="izzyTwoFactorSelected" aria-live="polite" hidden></div><p class="account-reset-warning" data-reset-warning hidden><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> El usuario podrá vincular un nuevo autenticador después de esta operación.</p>
+                            <div class="account-reset-credentials"><div><label for="izzyResetPassword" class="mt-2 required">Tu contraseña actual</label><div class="input-group account-secret"><input id="izzyResetPassword" name="recoveryPassword" class="form-control" type="password" autocomplete="current-password"><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-input="izzyResetPassword" data-icon="izzyResetPasswordEye" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="izzyResetPasswordEye" aria-hidden="true"></i></button></div></div></div><div id="izzyResetCodeGroup" class="form-group" hidden><label for="izzyResetCode">Código de tu autenticador</label><input id="izzyResetCode" name="recoveryCode" class="form-control" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div></div>
                         </aside></div>
-                        <div class="account-reset-fields">
-                            <div><label for="izzyTwoFactorTarget" class="mt-2 required">Usuario</label><select id="izzyTwoFactorTarget" class="form-control" name="target" data-izzy-native-select><option value=""></option></select></div>
-                            <div><label for="izzyResetPassword" class="mt-2 required">Tu contraseña actual</label><div class="input-group account-secret"><input id="izzyResetPassword" name="recoveryPassword" class="form-control" type="password" autocomplete="current-password"><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-input="izzyResetPassword" data-icon="izzyResetPasswordEye" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="izzyResetPasswordEye" aria-hidden="true"></i></button></div></div></div>
-                        </div>
-                        <div id="izzyResetCodeGroup" class="form-group" hidden><label for="izzyResetCode">Código de tu autenticador</label><input id="izzyResetCode" name="recoveryCode" class="form-control" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
-                        <button type="submit" class="btn btn-danger mt-2" id="izzyTwoFactorReset" disabled><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button>
                     </details>
             </form>
                     <?php endif; ?>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cerrar</button></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cerrar</button><?php if ($izzy2faRecovery): ?><button type="submit" class="btn btn-danger" id="izzyTwoFactorReset" form="izzyRecoveryForm" disabled><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button><?php endif; ?></div>
     </div></div>
 </div>
 
 <div class="modal fade izzy-standard-modal izzy-factor-confirm" id="izzyTwoFactorResetConfirm" tabindex="-1" aria-labelledby="izzyTwoFactorResetTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header">
-            <div class="izzy-standard-heading"><img class="account-brand" src="<?= SERVERURL ?>vistas/plantilla/img/logo.svg" alt="IZZY"><div><h4 class="modal-title" id="izzyTwoFactorResetTitle">Confirmación de operación</h4><p class="izzy-standard-subtitle">Revisa los datos antes de restablecer el acceso.</p></div></div>
+            <div class="izzy-standard-heading"><img class="account-brand" src="<?= SERVERURL ?>vistas/plantilla/img/logo.svg" alt="IZZY"><span class="izzy-standard-heading-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><h4 class="modal-title" id="izzyTwoFactorResetTitle">Confirmación de operación</h4><p class="izzy-standard-subtitle">Revisa los datos antes de restablecer el acceso.</p></div></div>
             <button class="close" type="button" data-dismiss="modal" aria-label="Cerrar">&times;</button>
         </div>
         <div class="modal-body">
-            <div class="account-section-heading"><span><i class="fas fa-exclamation-triangle"></i></span><h5>¿Restablecer la verificación en dos pasos?</h5></div><p>Se eliminará el autenticador del usuario seleccionado y se revocarán sus tokens móviles.</p>
+            <div class="account-confirm-intro"><span><i class="fas fa-exclamation-triangle" aria-hidden="true"></i></span><h5>¿Restablecer la verificación en dos pasos?</h5><p>Se eliminará el autenticador del usuario seleccionado y se revocarán sus tokens móviles.</p></div><div class="account-confirm-context account-card"><aside class="account-confirm-operation"><i class="fas fa-redo-alt" aria-hidden="true"></i><div><small>Operación sensible</small><strong>Restablecer 2FA</strong></div></aside>
             <dl class="izzy-factor-confirm-details">
                 <dt>Usuario</dt><dd id="izzyTwoFactorConfirmUser"></dd>
                 <dt>Empresa</dt><dd id="izzyTwoFactorConfirmCompany"></dd>
                 <dt>Rol o cargo</dt><dd id="izzyTwoFactorConfirmRole"></dd>
-                <dt>Estado actual</dt><dd>2FA activo</dd><dt>Operación sensible</dt><dd>Restablecer 2FA</dd>
-            </dl>
+                <dt>Estado actual</dt><dd><span class="account-pill is-enabled">2FA activo</span></dd>
+            </dl></div>
             <aside class="alert alert-warning mb-0"><strong><i class="fas fa-exclamation-triangle"></i> Consecuencias de continuar</strong><ul class="mb-0"><li>El usuario podrá vincular un nuevo autenticador.</li><li>Se registrará la operación en la bitácora y se solicitará el envío del aviso por correo si tiene una dirección válida.</li></ul></aside>
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer"><p class="account-context account-confirm-footer"><i class="fas fa-info-circle" aria-hidden="true"></i> Confirma que seleccionaste la cuenta correcta.</p>
             <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cancelar</button>
             <button type="button" class="btn btn-danger" id="izzyTwoFactorConfirmReset"><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button>
         </div>

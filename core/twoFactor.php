@@ -52,9 +52,10 @@ try {
 
     if ($action === 'overview') {
         $account = $model->connectionDBLocal($database);
-        $stmt = $account->prepare("SELECT u.email, u.colaboradores_id, COALESCE(c.nombre,u.username) name, e.nombre company, p.nombre role
+        $stmt = $account->prepare("SELECT u.email, u.colaboradores_id, COALESCE(c.nombre,u.username) name, e.nombre company, p.nombre role, job.nombre position
             FROM users u LEFT JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id
             LEFT JOIN empresa e ON e.empresa_id=u.empresa_id LEFT JOIN privilegio p ON p.privilegio_id=u.privilegio_id
+            LEFT JOIN puestos job ON job.puestos_id=c.puestos_id
             WHERE u.users_id=? AND u.estado=1");
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -76,7 +77,7 @@ try {
         $stmt->execute();
         $mobileSessions = (int)$stmt->get_result()->fetch_assoc()['total'];
         $stmt->close();
-        $send(['identity'=>$identity, 'enabled'=>(bool)$state, 'activity'=>$activity, 'next'=>$next, 'mobileSessions'=>$mobileSessions]);
+        $send(['identity'=>['id'=>$id]+$identity, 'enabled'=>(bool)$state, 'activity'=>$activity, 'next'=>$next, 'mobileSessions'=>$mobileSessions]);
     }
 
     if ($action === 'confirm') {

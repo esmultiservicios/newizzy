@@ -16574,248 +16574,281 @@ input[type="search"]::-ms-clear {
 #izzyTwoFactorQr {display:block;max-width:100%;height:auto;margin:.5rem auto;}
 #izzyTwoFactorKey {font-size:.82rem;overflow-wrap:anywhere;}
 
-/* Superficie compartida de los modales de cuenta. */
-
-.izzy-standard-modal { --izzy-modal-width: 34rem; --izzy-modal-height: 32rem; }
-.izzy-standard-modal-md { --izzy-modal-width: 54rem; --izzy-modal-height: 32rem; }
-.izzy-standard-modal-lg { --izzy-modal-width: 68rem; --izzy-modal-height: 48rem; }
-.izzy-standard-modal-xl { --izzy-modal-width: 78rem; --izzy-modal-height: 49rem; }
-.izzy-standard-modal .modal-dialog.modal-dialog-scrollable {
-  width: min(var(--izzy-modal-width), calc(100% - 1rem));
-  height: min(var(--izzy-modal-height), calc(100vh - 1rem));
-  height: min(var(--izzy-modal-height), calc(100dvh - 1rem));
-  max-width: none;
-  min-height: 0;
-  max-height: none;
-  margin: max(.5rem, calc((100vh - var(--izzy-modal-height)) / 2)) auto;
-  margin-block: max(.5rem, calc((100dvh - var(--izzy-modal-height)) / 2));
+/* Sistema visual de cuenta. Los seis diálogos comparten superficies y escala. */
+.izzy-standard-modal {
+  --account-ink:#122d49;--account-muted:#45617a;--account-line:#cbdff0;
+  --account-blue:#126aa9;--account-soft:#eaf4fc;--account-panel:#f6faff;
+  --account-green:#07613d;--account-green-bg:#dcf4e6;--account-radius:.85rem;
+  --izzy-modal-width:34rem;
 }
-.izzy-standard-modal .modal-content {height:100%;max-height:100%;max-width:100%;margin:0;min-height:0;overflow:hidden;}
-.izzy-standard-modal .modal-body {flex:1 1 auto;min-height:0;max-height:none;overflow:auto;}
+.izzy-standard-modal-md {--izzy-modal-width:54rem;}
+.izzy-standard-modal-lg {--izzy-modal-width:68rem;}
+.izzy-standard-modal-xl {--izzy-modal-width:78rem;}
+.izzy-profile-modal,#izzyAccountSecurity,#izzyTwoFactorModal,#modal_generar_sistema {--izzy-modal-width:77rem;}
+.izzy-standard-modal:has(#form-cambiarcontra) {--izzy-modal-width:66rem;}
+.izzy-factor-confirm {--izzy-modal-width:60rem;}
+.izzy-standard-modal .modal-dialog.modal-dialog-scrollable {
+  width:min(var(--izzy-modal-width),calc(100% - 1.5rem));height:calc(100dvh - 1.5rem);
+  max-width:none;max-height:calc(100dvh - 1.5rem);min-height:0;margin:.75rem auto;
+}
+.izzy-standard-modal .modal-dialog-centered {
+  align-items:center;
+}
+.izzy-standard-modal .modal-content {
+  color:var(--account-ink);background:#fff;min-height:0;
+  width:100%;max-width:100%;height:auto;max-height:calc(100dvh - 1.5rem);
+  margin:0;border:1px solid var(--account-line);border-radius:1rem;overflow:hidden;resize:none;
+}
+.izzy-standard-modal .modal-body {flex:0 1 auto;min-height:0;max-height:none;overflow:hidden auto;padding:1.25rem;overscroll-behavior:contain;}
+.izzy-standard-modal .modal-body:focus {outline:0;}
 .izzy-standard-modal .modal-header,.izzy-standard-modal .modal-footer {flex:none;}
-.izzy-standard-modal .modal-header {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem;padding:1rem;min-height:0;}
-.izzy-standard-modal .modal-header .close {position:static;margin:0;align-self:start;}
-.izzy-standard-modal .modal-header .modal-title {width:auto;max-width:none;padding:0;white-space:normal;overflow:visible;text-overflow:clip;}
+.izzy-standard-modal .modal-header {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.75rem;
+  min-height:0;padding:1rem 1.25rem;background:#122a40!important;color:white;
+}
+.izzy-standard-modal .modal-header::after {height:3px;background:#139cd7;animation:none;}
+.izzy-standard-modal .modal-header .close {position:static;margin:0;align-self:center;color:#fff;opacity:1;}
+.izzy-standard-modal .modal-header .modal-title {
+  width:auto;max-width:none;padding:0;white-space:normal;overflow:visible;text-overflow:clip;
+  font-size:clamp(1.13rem,2vw,1.55rem);font-weight:750;line-height:1.2;
+}
 .izzy-standard-heading {display:flex;align-items:center;gap:.75rem;min-width:0;}
 .izzy-standard-heading > div {min-width:0;}
-.izzy-standard-heading-icon {display:grid;place-items:center;width:2.35rem;height:2.35rem;flex:0 0 2.35rem;border-radius:.6rem;background:#24435d;color:#d7efff;}
-.izzy-standard-subtitle {margin:.2rem 0 0;color:#c6dbec;font-size:.8rem;line-height:1.25;}
-.izzy-standard-modal .modal-footer {justify-content:flex-end;gap:.35rem;}
-.izzy-standard-modal .btn-primary {background:#1766a7;border-color:#1766a7;color:#fff;}
-.izzy-standard-modal .btn-primary:hover,.izzy-standard-modal .btn-primary:focus-visible {background:#114d80;border-color:#114d80;color:#fff;}
-.izzy-standard-modal .btn-secondary {background:#334d67;border-color:#334d67;color:#fff;}
-.izzy-standard-modal .btn-secondary:hover,.izzy-standard-modal .btn-secondary:focus-visible {background:#213952;border-color:#213952;color:#fff;}
-#izzyTwoFactorAdmin {padding:.8rem 1rem;background:#f1f7fd;border:1px solid #d6e3ef;border-radius:.7rem;}
-#izzyTwoFactorAdmin summary {color:#17324d;font-weight:650;cursor:pointer;}
-#izzyTwoFactorMessage, #mensaje_cambiar_contra {min-height:1.3em;}
-#form-cambiarcontra #list li {color:#526780;padding:.15rem .4rem;border-radius:.4rem;}
-#form-cambiarcontra #list li.izzy-rule-complete {color:#146443;background:#e7f5ee;}
-#form-cambiarcontra #list li i {width:1rem;}
-#form-cambiarcontra .btn-toggle-password {min-width:2.5rem;}
-.izzy-profile-modal #formColaboradores .card-body, #modal_generar_sistema .card-body {padding:1rem;}
-.izzy-profile-modal #formColaboradores .card {margin-bottom:.75rem!important;}
-.izzy-standard-modal .izzy-client-account-inner {padding:1rem;}
-.izzy-standard-modal .izzy-client-account dd {overflow-wrap:anywhere;}
-
-/* Shared form sections for account management */
-.izzy-password-layout, .account-security-grid, .izzy-profile-modal #formColaboradores {
-  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:1rem;
+.izzy-standard-heading-icon,.account-section-heading > span {
+  display:grid;place-items:center;width:2.6rem;height:2.6rem;flex:0 0 2.6rem;
+  border-radius:.65rem;background:#245174;color:#e1f3ff;
 }
-.izzy-password-layout {padding:.5rem;}
-.izzy-password-layout .input-group {align-items:stretch;}
-.izzy-password-layout .input-group .btn {margin:0;height:100%;}
-.izzy-password-layout .RespuestaAjax, .account-security-grid > details, .account-security-grid > [aria-live],
-#formGenerarSistema .account-directory, #formGenerarSistema .RespuestaAjax,
-.izzy-profile-modal #formColaboradores > :not(.account-section, .izzy-profile-summary) {grid-column:1/-1;}
-.account-security-info,.izzy-password-requirements {padding:1rem;background:#f5f9fd;border-radius:.7rem;}
-.account-security-info h5,.account-section h5 {font-size:1rem;font-weight:700;color:#17324d;}
-#izzyTwoFactorStatus {display:inline-flex;border-radius:1rem;background:#e7f3ff;color:#174e81;padding:.2rem .75rem;}
-.account-security-controls {min-width:0;}
-.account-extra summary {color:#174e81;cursor:pointer;font-weight:600;margin-bottom:.5rem;}
+.izzy-standard-subtitle {margin:.25rem 0 0;color:#d5e7f6;font-size:.875rem;line-height:1.25;}
+.izzy-standard-modal .modal-footer {
+  justify-content:flex-end;gap:.45rem;padding:.8rem 1.25rem;
+  background:#edf4fb;border-top:1px solid var(--account-line);
+}
+.izzy-standard-modal .btn-primary {background:#0869aa;border-color:#0869aa;color:#fff;}
+.izzy-standard-modal .btn-primary:is(:hover,:focus-visible) {background:#095485;border-color:#095485;color:#fff;}
+.izzy-standard-modal .btn-secondary {background:#294860;border-color:#294860;color:#fff;}
+.izzy-standard-modal .btn-secondary:is(:hover,:focus-visible) {background:#1c374e;border-color:#1c374e;color:#fff;}
+.izzy-standard-modal label.required::after {content:" *";color:#c63442;font-weight:700;}
+.izzy-standard-modal label:has(+ :is(input,textarea,select):focus),
+.izzy-standard-modal label:has(+ select + .select2-container:is(.select2-container--open,.select2-container--focus)),
+.izzy-standard-modal label:has(+ .input-group :focus-visible) {color:var(--account-blue);}
+.izzy-standard-modal input[type="password"]::-ms-reveal {display:none;}
+.izzy-standard-modal .form-control {border-color:#bfcfe0;border-radius:.5rem;}
+.izzy-standard-modal .form-control[readonly],.izzy-standard-modal .form-control:disabled {background:#eff4f9;}
+.account-card,.account-identity,.account-center-panel,.account-client-context {
+  min-width:0;padding:1rem;border:1px solid var(--account-line);
+  border-radius:var(--account-radius);background:var(--account-panel);
+}
 .account-section {min-width:0;}
-.izzy-standard-modal .account-section > .card-header {padding:.65rem 0;border-bottom:1px solid #d6e3ef;background:transparent!important;color:#17324d!important;}
-.izzy-standard-modal .account-section > .card-body {padding:1rem 0;}
-.account-section .form-row {row-gap:.3rem;}
-#formGenerarSistema .account-section .form-row > div {flex:1 1 10rem;max-width:100%;min-width:0;}
-#formGenerarSistema .select2-container,.izzy-profile-modal .select2-container {max-width:100%;}
-
-/* Cuenta: formularios, directorio y estados compartidos */
-label.required::after {content:" *";color:var(--izzy-danger,#c63442);font-weight:650;}
-.izzy-standard-modal .modal-footer {background:#f1f4f7;border-top:1px solid #d6e3ef;}
-.izzy-standard-modal .modal-header::after {height:2px;background:#2793c9;animation:none;}
-.izzy-profile-modal {--izzy-modal-width:58rem;--izzy-modal-height:45rem;}
-#izzyTwoFactorModal {--izzy-modal-width:53rem;--izzy-modal-height:34rem;}
-#modal_generar_sistema {--izzy-modal-width:65rem;}
-.izzy-profile-modal #formColaboradores {grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);}
-.izzy-profile-modal .account-employment {grid-column:1/-1;}
-.izzy-profile-modal .izzy-profile-summary {
-  display:flex;flex-direction:column;justify-content:center;align-self:stretch;margin:0;
-  text-align:center;padding:1rem;background:#f1f6fb;border:0;box-shadow:none;
+.account-section-heading,.izzy-standard-modal .account-section > .card-header {
+  color:var(--account-ink);display:flex;align-items:center;gap:.65rem;
+  margin:0 0 .8rem;padding:0 0 .65rem;border-bottom:1px solid var(--account-line);
+  background:transparent!important;
 }
-.account-avatar {display:grid;place-items:center;width:4.25rem;height:4.25rem;border-radius:50%;background:#dbeaf7;color:#15609b;font-size:1.4rem;font-weight:650;}
+.account-section-heading h5,.account-section-heading strong,.account-section h5 {color:var(--account-ink);font-size:1.05rem;font-weight:750;margin:0;}
+.account-section-heading i,.account-section > .card-header i,.account-context > i {color:var(--account-blue);}
+.account-section-heading > span {background:#dcecf8;}
+.account-section-heading p,.account-qr-note p {margin:.2rem 0 0;color:var(--account-muted);font-size:.88rem;}
+.izzy-standard-modal .account-section > .card-body {padding:.15rem 0 0;}
+.account-context {
+  display:flex;align-items:center;gap:.65rem;background:var(--account-soft);
+  color:#22496a;border-radius:.65rem;padding:.75rem .9rem;
+}
+.account-pill,.izzy-factor-status,#izzyTwoFactorStatus {
+  display:inline-flex;align-items:center;padding:.2rem .65rem;border-radius:999px;
+  background:#dcecf8;color:#184d75;font-weight:700;font-size:.8rem;
+}
+.account-pill.is-enabled,.izzy-factor-status.is-enabled,#izzyTwoFactorStatus[data-enabled="true"] {
+  color:var(--account-green);background:var(--account-green-bg);
+}
+.account-avatar {
+  display:grid;place-items:center;width:4.75rem;height:4.75rem;margin:0 auto .65rem;border-radius:50%;
+  background:#cfe7fb;color:#0b659f;font-size:1.65rem;font-weight:750;
+}
+.account-data-list {margin:.55rem 0 0;text-align:left;}
+.account-data-list > div {display:flex;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-top:1px solid var(--account-line);}
+.account-data-list dt {color:var(--account-muted);font-weight:500;}
+.account-data-list dd {margin:0;font-weight:650;text-align:right;overflow-wrap:anywhere;}
+.account-data-list > div[hidden] {display:none;}
+.izzy-profile-modal #formColaboradores {
+  display:grid;grid-template-columns:minmax(12rem,.85fr) minmax(0,1.2fr) minmax(0,1fr);
+  gap:.75rem;align-items:start;
+}
+.izzy-profile-summary,.account-identity {
+  margin:0;padding:1rem;background:var(--account-soft);text-align:center;overflow-wrap:anywhere;
+}
+.izzy-profile-modal .izzy-profile-summary {grid-row:span 3;display:flex;flex-direction:column;gap:.35rem;}
+.izzy-profile-summary .account-pill {align-self:center;}
+.izzy-profile-summary .btn {width:100%;margin:.2rem 0;}
 .izzy-profile-summary small:empty {display:none;}
-.izzy-profile-summary .btn {width:100%;margin-top:.5rem;}
-.izzy-standard-modal .account-section > .card-body {padding:.8rem 0 .2rem;}
-.izzy-standard-modal .account-section .form-group {margin-bottom:.65rem;}
-.account-employment .card-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.75rem;}
-.account-employment .form-row {display:contents;}
-.account-employment .form-row > div {max-width:100%;padding:0;}
+.izzy-profile-modal .account-personal,.izzy-profile-modal .account-profile-state {grid-column:2/-1;}
+.izzy-profile-modal .account-employment {padding:1rem;border:1px solid var(--account-line);border-radius:var(--account-radius);}
+.izzy-profile-modal .account-employment .card-body {display:grid;grid-template-columns:1fr 1fr;gap:.6rem;}
+.izzy-profile-modal .account-employment .form-row {display:contents;}
+.izzy-profile-modal .account-employment .form-row > div {max-width:100%;padding:0;}
+.izzy-profile-modal :is(.account-personal,.account-employment) .form-text {display:none;}
+.izzy-profile-modal :is(.account-personal,.account-employment) .form-group > label {margin-bottom:.2rem;font-size:.92rem;}
+.izzy-profile-modal :is(.account-personal,.account-employment) .form-control {height:2.2rem;}
+.izzy-profile-modal :is(.account-card,.account-employment) {padding:.75rem;}
+.izzy-profile-modal :is(.account-card,.account-employment,.account-personal) :is(.card-header,.account-section-heading) {padding-bottom:.4rem;margin-bottom:.45rem;}
+.izzy-profile-modal .account-profile-state {background:#eff9f5;}
+.izzy-profile-modal #estado_colaborador {display:none;}
+.account-profile-state-data {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;}
+.account-profile-state-data > div {display:block;border:0;padding:0;}
+.account-profile-state-data dd {text-align:left;}
+.account-profile-status {display:none;}
+.izzy-profile-modal .account-profile-status {display:block;}
+.izzy-profile-modal .account-personal .form-group,.izzy-profile-modal .account-employment .form-group {margin-bottom:.55rem;}
+.izzy-profile-modal .RespuestaAjax,#formGenerarSistema .RespuestaAjax {grid-column:1/-1;}
+.izzy-standard-modal .RespuestaAjax:empty {display:none;}
+.izzy-password-layout,.account-center,.account-security-grid,.account-recovery-context,.account-confirm-context {
+  display:grid;gap:1rem;align-items:start;
+}
+.izzy-password-layout {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);}
+.izzy-password-layout .account-section-heading {background:var(--account-soft)!important;padding:.75rem;border-radius:.65rem;border:0;}
+.izzy-password-layout .RespuestaAjax {grid-column:1/-1;}
+.izzy-password-requirements {padding:1rem;background:var(--account-panel);border:1px solid var(--account-line);border-radius:var(--account-radius);}
 .account-progress {display:flex;gap:.3rem;margin:.55rem 0;}
-.account-progress span {flex:1;height:.32rem;background:#c9d6e2;border-radius:1rem;}
-.account-progress .is-complete {background:#18845d;}
-#mensaje_cambiar_contra {font-size:.85rem;color:#39556e;border-bottom:1px solid #ccdbe7;padding-bottom:.5rem;}
-.izzy-password-layout .input-group {position:relative;}
-.izzy-password-layout .input-group > .form-control {padding-right:3rem;border-radius:.45rem;}
-.izzy-password-layout .input-group-append {position:absolute;inset:.23rem .23rem .23rem auto;z-index:4;}
-.izzy-password-layout .input-group-append .btn {color:#1766a7;background:#e5eff8;border:0;border-radius:.35rem;box-shadow:none;}
-.izzy-password-layout .input-group-append .btn:is(:hover,:focus-visible) {background:#d1e4f5;color:#154d79;}
-#formGenerarSistema {display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;}
-.account-segments,.account-view-tools {display:flex;align-items:center;gap:.3rem;}
-.account-segments label {flex:1;position:relative;margin:0;cursor:pointer;}
+.account-progress span {flex:1;height:.4rem;background:#cbdce9;border-radius:1rem;}
+.account-progress .is-complete {background:#118653;}
+#mensaje_cambiar_contra {font-size:.9rem;color:var(--account-muted);border-bottom:1px solid var(--account-line);padding-bottom:.7rem;}
+#form-cambiarcontra #list {display:grid;gap:.33rem;list-style:none;padding:0;margin:.7rem 0;}
+#form-cambiarcontra #list li {padding:.35rem .6rem;border-radius:.4rem;background:#eaf1f7;color:#36516b;}
+#form-cambiarcontra #list li.izzy-rule-complete {color:#085e32;background:#ddf3e6;}
+#form-cambiarcontra #list li i {width:1rem;}
+#izzy-password-match:not(:empty) {display:block;margin-top:.5rem;padding:.42rem .65rem;border-radius:.4rem;background:#fff0e4;color:#8b370e;}
+#izzy-password-match.is-match {background:var(--account-green-bg);color:var(--account-green);}
+.izzy-password-layout .input-group,.account-secret {position:relative;align-items:stretch;}
+.izzy-password-layout .input-group > .form-control,.account-secret > .form-control {min-width:0;padding-right:3.15rem;border-radius:.5rem!important;}
+.izzy-password-layout .input-group-append,.account-secret .input-group-append {position:absolute;inset:.24rem .24rem .24rem auto;z-index:4;}
+.izzy-password-layout .input-group .btn,.account-secret .btn {margin:0;height:100%;min-width:2.25rem;padding:.3rem .6rem;background:#dcecf8;color:#115b91;border:0;border-radius:.35rem;box-shadow:none;}
+.izzy-password-layout .input-group .btn:is(:hover,:focus-visible),.account-secret .btn:is(:hover,:focus-visible) {background:#c0dcef;color:#114b77;}
+.izzy-password-layout .input-group::before {content:"\f023";font:900 .9rem "Font Awesome 5 Free";position:absolute;left:.85rem;top:50%;transform:translateY(-50%);z-index:4;color:var(--account-blue);pointer-events:none;}
+.izzy-password-layout .input-group input {padding-left:2.35rem;}
+.izzy-password-layout input.is-valid,.izzy-password-layout input.is-invalid {padding-right:4.85rem!important;background-position:right 3rem center;}
+.account-center {grid-template-columns:minmax(12rem,.8fr) minmax(0,2.65fr);}
+.account-state-cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;}
+.account-state-cards > .account-context {border:1px solid var(--account-line);border-left:3px solid #66a9d7;align-items:flex-start;}
+.account-state-cards > .account-context:has(.is-enabled) {border-left-color:#1c9c66;background:#eef9f4;}
+.account-center-actions {display:flex;gap:.5rem;flex-wrap:wrap;margin:.9rem 0;}
+.account-center-panel h5 {padding-bottom:.65rem;border-bottom:1px solid var(--account-line);font-size:1.05rem;font-weight:750;}
+.account-center-panel h5 i {color:var(--account-blue);}
+.account-center-panel ul {list-style:none;margin:0;padding:0;}
+.account-center-panel li {display:flex;align-items:center;gap:.55rem;border-bottom:1px solid var(--account-line);padding:.5rem 0;overflow-wrap:anywhere;}
+.account-center-panel li > i {color:var(--account-blue);}
+.account-center-panel li > time {margin-left:auto;font-size:.8rem;color:var(--account-muted);}
+.account-center-note {margin:1rem 0 0;}
+.account-security-grid {
+  grid-template-columns:minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,.8fr);
+  padding:1rem;border:1px solid var(--account-line);border-radius:var(--account-radius);background:var(--account-panel);
+}
+.account-security-info p:last-child,.account-qr-note p {margin-bottom:0;}
+.account-security-controls {border-left:1px solid var(--account-line);padding-left:1rem;min-width:0;}
+.account-qr-note {align-items:flex-start;}
+@media(min-width:992px){.account-security-grid:has(#izzyTwoFactorSetup:not([hidden])) #izzyTwoFactorSetup {max-width:18rem;}}
+#izzyTwoFactorAdmin {padding:1rem;border:1px solid var(--account-line);border-radius:var(--account-radius);background:var(--account-panel);}
+#izzyTwoFactorAdmin > summary {cursor:pointer;font-weight:750;color:var(--account-ink);}
+#izzyTwoFactorAdmin > summary span {display:inline-block;vertical-align:middle;}
+#izzyTwoFactorAdmin > summary small {display:block;color:var(--account-muted);font-weight:500;}
+#izzyTwoFactorAdmin > summary i {color:var(--account-blue);}
+#izzyTwoFactorAdmin[open] > summary {border-bottom:1px solid var(--account-line);padding-bottom:.65rem;margin-bottom:.75rem;}
+.account-recovery-context {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:.5rem;}
+.account-reset-credentials {margin-top:.85rem;}
+.account-reset-credentials .form-group {margin:.55rem 0 0;}
+.account-selected-user {background:var(--account-soft);}
+#izzyTwoFactorModal .select2-selection--single {height:2.5rem;border:1px solid #aabed1;border-radius:.55rem;background:#fff;}
+#izzyTwoFactorModal .select2-selection--single .select2-selection__rendered {line-height:2.4rem;color:var(--account-ink);padding-inline:.7rem 1.75rem;}
+#izzyTwoFactorModal .select2-selection--single .select2-selection__arrow {height:2.4rem;}
+#izzyTwoFactorModal .select2-results__option {padding:.4rem .55rem;}
+#izzyTwoFactorModal .select2-results__option--highlighted[aria-selected] {background:#dceefa;color:#153957;}
+.account-reset-warning {background:#fff2d8;color:#734701;padding:.65rem;border-radius:.45rem;margin:.7rem 0 0;}
+.izzy-factor-origin {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;margin-bottom:.65rem;}
+.izzy-factor-origin legend {font-size:.95rem;font-weight:700;}
+.izzy-factor-origin label {position:relative;margin:0;cursor:pointer;}
+.izzy-factor-origin label > input {position:absolute;opacity:0;}
+.izzy-factor-origin label > span {display:flex;align-items:center;gap:.5rem;padding:.6rem;border:1px solid var(--account-line);border-radius:.55rem;height:100%;}
+.izzy-factor-origin label > span::after {content:"";width:.85rem;height:.85rem;border:1px solid #7692aa;border-radius:50%;margin-left:auto;flex:none;}
+.izzy-factor-origin input:checked + span {background:#e1f1fc;border-color:#187bb6;}
+.izzy-factor-origin input:checked + span::after {background:#187bb6;box-shadow:inset 0 0 0 2px #fff;border-color:#187bb6;}
+.izzy-factor-origin input:focus-visible + span {outline:2px solid #1976b2;outline-offset:2px;}
+.izzy-factor-origin i {color:var(--account-blue);}
+.izzy-factor-origin small,.izzy-factor-identity small {display:block;overflow-wrap:anywhere;}
+.izzy-factor-result {display:flex;align-items:center;gap:.55rem;min-width:0;padding:.2rem 0;}
+.izzy-factor-identity {flex:1;min-width:0;overflow-wrap:anywhere;}
+.izzy-factor-avatar {display:grid;place-items:center;width:2.2rem;height:2.2rem;flex:none;border-radius:50%;background:#d6ecfb;color:#125e94;font-weight:700;}
+.izzy-factor-status {flex:none;font-size:.72rem;}
+.izzy-factor-company {display:block;margin-top:.45rem;padding-top:.45rem;border-top:1px solid var(--account-line);}
+#formGenerarSistema {display:grid;gap:1rem;grid-template-columns:minmax(12rem,.75fr) minmax(0,2.65fr);align-items:start;}
+.account-client-context {display:grid;justify-items:center;text-align:center;gap:.65rem;background:var(--account-soft);grid-row:span 3;}
+.account-client-context h5,.account-client-context p {margin:0;overflow-wrap:anywhere;}
+.account-brand {width:5rem;height:2.2rem;padding:.2rem;object-fit:contain;background:#f4f9fd;border-radius:.35rem;}
+#formGenerarSistema .account-client-context .account-brand {width:8rem;height:auto;}
+#formGenerarSistema > .account-section {grid-column:2;}
+#formGenerarSistema .account-section .form-row > div {flex:1 1 9rem;max-width:100%;min-width:0;}
+.account-directory > .card-header,.account-view-tools,.account-segments {display:flex;align-items:center;gap:.55rem;}
+.account-directory > .card-header {justify-content:space-between;}
+.account-view-tools {flex-wrap:wrap;}
+.account-segments {flex-wrap:nowrap;}
+.account-segments label {flex:1;position:relative;margin:0;cursor:pointer;min-width:3rem;}
 .account-segments label input {position:absolute;opacity:0;}
-.account-segments label span,.account-segments button {display:block;text-align:center;background:#e1eaf3;color:#2a465f;border-radius:.45rem;padding:.55rem;}
-.account-segments label input:checked + span,.account-segments button[aria-pressed="true"] {background:#294d69;color:white;}
+.account-segments label span,.account-segments button {display:block;text-align:center;background:#dcecf8;color:#174c75;border-radius:.45rem;padding:.45rem .62rem;white-space:nowrap;}
+.account-segments label input:checked + span,.account-segments button[aria-pressed="true"] {background:#126aa9;color:#fff;}
+.account-segments button:not([aria-pressed="true"]):is(:hover,:focus-visible),.account-segments label:hover span {background:#c9e2f4;color:#174c75;}
+.account-segments input:checked + span:hover {background:#095485;color:#fff;}
 .account-segments input:focus-visible + span {outline:2px solid #1679b5;outline-offset:2px;}
-.account-view-tools {gap:.7rem;}
+.account-search {position:relative;flex:1 1 13rem;min-width:0;}
+.account-search input {padding-inline:2.2rem;}
+.account-search input::-webkit-search-cancel-button {appearance:none;}
+.account-search > i,.account-search button {position:absolute;top:50%;transform:translateY(-50%);color:var(--account-blue);}
+.account-search > i {left:.7rem;pointer-events:none;}
+.account-search button {right:.35rem;border:0;border-radius:.35rem;background:#dcecf8;padding:.2rem .5rem;}
 .account-directory-items {display:grid;gap:.6rem;}
 .account-directory-items.view-miniatura {display:flex;flex-wrap:wrap;}
 .account-directory-items.view-miniatura > article {flex:1 1 calc((100% - 1.2rem)/3);}
-@media(max-width:900px) {
-  .account-directory-items.view-miniatura > article {flex-basis:calc((100% - .6rem)/2);}
-}
-@media(max-width:575px) {
-  .account-directory-items.view-miniatura > article {flex-basis:100%;}
-}
-.account-directory-items article {min-width:0;padding:.8rem;border-top:1px solid #d6e3ef;box-shadow:none;}
+.account-directory-items article {min-width:0;padding:.8rem;border:1px solid var(--account-line);border-radius:.65rem;}
 .account-directory-items header {display:flex;align-items:center;gap:.7rem;}
-.account-directory-items header i {padding:.65rem;background:#e7f2fb;color:#16669e;border-radius:.6rem;}
-.account-directory-items small {display:block;color:#526780;}
-.account-directory-items dl {display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:.6rem 0;}
+.account-directory-items header i {padding:.65rem;background:var(--account-soft);color:var(--account-blue);border-radius:.6rem;}
+.account-directory-items small {display:block;color:var(--account-muted);}
+.account-directory-items dl {display:grid;grid-template-columns:auto 1fr;gap:.3rem .65rem;margin:.55rem 0;}
 .account-directory-items dd {margin:0;text-align:right;}
-.account-directory-items summary {color:#145e92;cursor:pointer;}
+.account-extra summary,.account-directory-items summary {color:var(--account-blue);cursor:pointer;font-weight:650;}
 .account-directory-items details div {overflow-wrap:anywhere;}
-.account-directory-items.view-detalle article {display:grid;align-items:center;grid-template-columns:1.1fr 1fr 1fr;gap:1rem;}
-#izzyTwoFactorAdmin[open] summary {padding-bottom:.6rem;border-bottom:1px solid #cddde9;margin-bottom:.5rem;}
-#izzyTwoFactorStatus[data-enabled="true"] {color:#126543;background:#e3f3ec;}
-@media(max-width:767px){
-  .izzy-profile-modal #formColaboradores,.account-directory-items.view-detalle article {grid-template-columns:minmax(0,1fr);}
-  .izzy-profile-modal .izzy-profile-summary {align-self:auto;}
-  #izzyTwoFactorModal,.izzy-profile-modal {--izzy-modal-height:50rem;}
-}
-@media(max-width:767px){
-  .izzy-standard-modal {--izzy-modal-height:55rem;}
-  .izzy-password-layout,.account-security-grid,#formGenerarSistema,.izzy-profile-modal #formColaboradores {grid-template-columns:minmax(0,1fr);}
-  .izzy-standard-modal .modal-body {padding:.75rem;}
-  .izzy-standard-modal .modal-footer {padding:.5rem;}
-}
-
-/* Cuenta y seguridad */
-.izzy-profile-modal {--izzy-modal-height:41rem;}
-.account-section-heading {display:flex;align-items:center;gap:.65rem;margin-bottom:.65rem;color:#17324d;}
-.account-section-heading > span {display:grid;place-items:center;width:2.45rem;height:2.45rem;flex:none;border-radius:.65rem;background:#dcecf8;color:#15669c;}
-.account-section-heading h5,.account-section-heading p {margin:0;}
-.account-section-heading p {font-size:.85rem;color:#526780;}
-.account-context {display:flex;align-items:center;gap:.55rem;background:#e7f2fb;color:#244c71;border-radius:.5rem;padding:.7rem .85rem;}
-.account-context i {color:#16669e;}
-.account-reset-fields {display:flex;flex-wrap:wrap;gap:.6rem;}
-.account-reset-fields > div {flex:1 1 16rem;min-width:0;}
-.izzy-standard-modal label:has(+ :is(input,textarea,select):focus),
-.izzy-standard-modal label:has(+ select + .select2-container:is(.select2-container--open,.select2-container--focus)) {color:#145e92;}
-.izzy-standard-modal input[type="password"]::-ms-reveal {display:none;}
-.account-directory > .card-header {display:flex;align-items:center;justify-content:space-between;}
-.account-view-tools {flex-wrap:wrap;}
-.account-search {position:relative;flex:1 1 13rem;}
-.account-search input {padding-inline:2.2rem;}
-.account-search input::-webkit-search-cancel-button {appearance:none;}
-.account-search > i,.account-search button {position:absolute;top:50%;transform:translateY(-50%);color:#1766a7;}
-.account-search > i {left:.7rem;pointer-events:none;}
-.account-search button {right:.35rem;border:0;border-radius:.35rem;background:#e1eaf3;padding:.2rem .5rem;}
-.account-search button[hidden] {display:none;}
-
-/* A nested Bootstrap modal shares the root backdrop and paints its own scrim. */
-.modal.izzy-stacked-modal {background-color:rgba(16, 30, 45, .28);}
+.account-directory-items.view-detalle article {display:grid;align-items:center;grid-template-columns:1fr 1fr 1fr;gap:.75rem;}
+.account-confirm-intro {text-align:center;margin:0 0 1rem;}
+.account-confirm-intro > span {display:grid;place-items:center;background:#fff0cd;color:#936000;width:3.75rem;height:3.75rem;border-radius:50%;font-size:1.5rem;margin:0 auto .6rem;}
+.account-confirm-intro h5 {font-size:clamp(1.25rem,2.2vw,1.8rem);font-weight:750;}
+.account-confirm-intro p {margin-bottom:0;color:var(--account-muted);}
+.account-confirm-context {grid-template-columns:minmax(0,.75fr) minmax(0,1.4fr);align-items:stretch;margin-bottom:1rem;}
+.account-confirm-operation {display:flex;align-items:center;gap:.75rem;padding:.9rem;border-radius:.65rem;background:var(--account-soft);}
+.account-confirm-operation i,.account-confirm-operation strong {color:#a3222c;font-size:1.12rem;display:block;}
+.izzy-factor-confirm-details {display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem .75rem;margin:0;align-content:center;}
+.izzy-factor-confirm-details dd {margin:0;overflow-wrap:anywhere;}
+.account-confirm-footer {margin:0 auto 0 0;font-size:.86rem;}
+.izzy-factor-confirm .alert ul {margin-top:.4rem;padding-left:1.25rem;}
+.modal.izzy-stacked-modal {background-color:rgba(16,30,45,.28);}
 .modal.izzy-stacked-modal.fade {opacity:0;}
 .modal.izzy-stacked-modal.fade.show {opacity:1;}
-
-/* Directorio administrativo de verificación en dos pasos */
-.izzy-factor-origin {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.65rem;margin-bottom:.65rem;}
-.izzy-factor-origin legend {font-size:.95rem;font-weight:650;}
-.izzy-factor-origin label {position:relative;margin:0;cursor:pointer;}
-.izzy-factor-origin label > input {position:absolute;opacity:0;}
-.izzy-factor-origin label > span {display:flex;align-items:center;gap:.65rem;padding:.7rem;border:1px solid #cbddeb;border-radius:.6rem;}
-.izzy-factor-origin input:checked + span {background:#e6f3fc;border-color:#1976b2;box-shadow:inset 0 0 0 1px #1976b2;}
-.izzy-factor-origin input:focus-visible + span {outline:2px solid #1976b2;outline-offset:2px;}
-.izzy-factor-origin small,.izzy-factor-identity small {display:block;overflow-wrap:anywhere;}
-.izzy-factor-origin i {color:#176ba7;width:1.25rem;text-align:center;}
-.izzy-factor-result {display:flex;align-items:center;gap:.55rem;min-width:0;padding:.2rem 0;}
-.izzy-factor-identity {flex:1;min-width:0;overflow-wrap:anywhere;}
-.izzy-factor-avatar {display:grid;place-items:center;width:2rem;height:2rem;flex:none;border-radius:50%;background:#d7eafa;color:#146ab9;font-size:.78rem;font-weight:700;}
-.izzy-factor-status {flex:none;border-radius:1rem;padding:.18rem .55rem;background:#e8edf3;color:#2c455a;font-size:.72rem;font-weight:700;}
-.izzy-factor-status.is-enabled {background:#d9efe5;color:#096744;}
-#izzyTwoFactorSelected {margin-top:.7rem;flex-wrap:wrap;}
-.izzy-factor-company {flex-basis:100%;}
-#izzyTwoFactorRecoveryPassword {padding-top:.5rem;}
-.izzy-factor-confirm {--izzy-modal-height:26rem;}
-.izzy-factor-confirm-details {display:grid;grid-template-columns:auto 1fr;gap:.5rem .9rem;background:#eaf3fb;padding:.9rem;border-radius:.6rem;}
-.izzy-factor-confirm-details dd {margin:0;overflow-wrap:anywhere;}
-
-/* Cuenta y seguridad: paneles institucionales compartidos. */
-#izzyAccountSecurity, #izzyTwoFactorModal {--izzy-modal-width:64rem;--izzy-modal-height:40rem;}
-.izzy-factor-confirm {--izzy-modal-width:45rem;--izzy-modal-height:32rem;}
-.account-brand {width:4rem;height:2.6rem;object-fit:contain;background:#f4f9fd;border-radius:.45rem;}
-.account-center {display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2.3fr);gap:1.25rem;}
-.account-identity,.account-center-panel {padding:1rem;border:1px solid #d6e3ef;border-radius:.8rem;}
-.account-identity {background:#edf5fc;text-align:center;overflow-wrap:anywhere;}
-.account-identity > i {font-size:2.5rem;color:#1766a7;margin:1rem;}
-.account-center-actions {display:flex;gap:.5rem;flex-wrap:wrap;}
-.account-center-panel {margin-top:1rem;}
-.account-center-panel h5 i {color:#1766a7;}
-.account-center-panel ul {list-style:none;margin:0;padding:0;}
-.account-center-panel li {display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem;border-top:1px solid #d6e3ef;padding:.5rem 0;}
-.izzy-standard-modal label:has(+ .input-group :focus-visible) {color:#1766a7;}
-#izzyTwoFactorAdmin .account-reset-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.75rem;}
-@media(min-width:768px){
- .izzy-profile-modal #formColaboradores {grid-template-columns:minmax(13rem,.8fr) minmax(0,2fr);}
- .izzy-profile-modal .izzy-profile-summary {grid-column:1;grid-row:span 2;align-self:stretch;}
- .izzy-profile-modal .account-employment {grid-column:2;}
+@media(max-width:991px){
+  .izzy-profile-modal #formColaboradores {grid-template-columns:minmax(11rem,.8fr) minmax(0,1.65fr);}
+  .izzy-profile-modal .izzy-profile-summary {grid-row:span 4;}
+  .izzy-profile-modal .account-profile-state,.izzy-profile-modal .account-personal {grid-column:2;}
+  .account-center-history {grid-template-columns:minmax(0,1fr);}
+  .account-security-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .account-security-grid > div:last-child {grid-column:1/-1;}
+  .account-directory-items.view-miniatura > article {flex-basis:calc((100% - .6rem)/2);}
 }
-@media(max-width:620px){
- .account-center,#izzyTwoFactorAdmin .account-reset-fields {grid-template-columns:minmax(0,1fr);}
+@media(max-width:767px){
+  .izzy-standard-modal .modal-body,.izzy-standard-modal .modal-header,.izzy-standard-modal .modal-footer {padding:.75rem;}
+  .izzy-profile-modal #formColaboradores,.account-center,#formGenerarSistema,.izzy-password-layout,.account-confirm-context {grid-template-columns:minmax(0,1fr);}
+  .izzy-profile-modal .izzy-profile-summary,#formGenerarSistema .account-client-context {grid-row:auto;}
+  .izzy-profile-modal .account-profile-state,.izzy-profile-modal .account-personal,#formGenerarSistema > .account-section {grid-column:1;}
+  .account-client-context {display:flex;flex-wrap:wrap;justify-content:flex-start;}
+  .account-client-context .account-avatar {display:none;}
+  .account-directory-items.view-detalle article {grid-template-columns:minmax(0,1fr);}
 }
-
-.account-client-context {display:flex;align-items:center;gap:.85rem;flex-wrap:wrap;}
-.account-client-context h5,.account-client-context p {margin:0;overflow-wrap:anywhere;}
-.account-client-context .account-brand {width:5rem;}
-@media(min-width:992px) {
- #formGenerarSistema {grid-template-columns:minmax(12rem,.65fr) minmax(0,2.35fr);}
- #formGenerarSistema .account-client-context {grid-row:span 2;flex-direction:column;justify-content:center;}
- #formGenerarSistema > .account-section:not(.account-directory) {grid-column:2;}
+@media(max-width:575px){
+  .account-security-grid,.account-recovery-context,.account-state-cards,.account-profile-state-data {grid-template-columns:minmax(0,1fr);}
+  .account-security-controls {border-left:0;padding-left:0;}
+  .account-directory-items.view-miniatura > article {flex-basis:100%;}
+  .account-confirm-footer {flex:1 0 100%;}
+  .izzy-factor-origin {grid-template-columns:minmax(0,1fr);}
 }
-
-.account-secret .form-control {min-width:0;}
-.account-secret .input-group-append .btn {margin:0;min-width:2.65rem;}
-.izzy-factor-confirm .alert ul {margin-top:.4rem;padding-left:1.25rem;}
-.izzy-password-layout input.is-valid,.izzy-password-layout input.is-invalid {background-position:right 3rem center;}
-
-.account-recovery-context {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem;margin-bottom:.6rem;}
-.account-selected-user {margin:0;background:#fff;}
-.account-selected-user h5 {color:#17324d;font-size:1rem;}
-.account-selected-user p,.account-selected-user .izzy-factor-company {color:#526780;font-size:.875rem;}
-.account-selected-user .izzy-factor-company {display:block;margin-top:.5rem;border-top:1px solid #d6e3ef;padding-top:.5rem;}
-.izzy-password-layout .input-group::before {content:"\f023";font:900 .9rem "Font Awesome 5 Free";position:absolute;left:.85rem;top:50%;transform:translateY(-50%);z-index:4;color:#1766a7;pointer-events:none;}
-.izzy-password-layout .input-group > input.form-control {padding-left:2.35rem;}
-@media(max-width:700px){.account-recovery-context {grid-template-columns:minmax(0,1fr);}}
-
-.account-state-cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin-bottom:.85rem;}
-.account-state-cards .account-context {margin:0;align-items:flex-start;}
-.account-state-cards .account-context > i {margin-top:.2rem;}
-.account-center-history {margin:0;}
-.account-center-history .account-center-panel {min-width:0;overflow-wrap:anywhere;}
-@media(max-width:900px){.account-center-history {grid-template-columns:minmax(0,1fr);}}
-@media(max-width:575px){.account-state-cards {grid-template-columns:minmax(0,1fr);}}
-
-.account-profile-status {display:none;}
-.izzy-profile-modal .account-profile-status {display:block;}
-.izzy-profile-modal section.account-profile-status {display:flex;margin:0;}
-.account-profile-email {height:auto;min-height:2.5rem;overflow-wrap:anywhere;}
-[data-account-profile-last]:not(:empty)::before {content:"Última actividad registrada · ";}

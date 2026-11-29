@@ -30,16 +30,25 @@
 - Actualiza la referencia de cambios con izzy:form-baseline al terminar una carga inicial asíncrona o un guardado confirmado. Búsquedas, filtros y vistas utilizan controles fuera de la serialización del formulario.
 - Reutiliza account-section-heading, account-context y account-directory-items. Las tarjetas de Miniatura usan hasta tres columnas según el ancho y completan proporcionalmente su última fila.
 - **ACTIVAR MODO DEMO PÚBLICO**. Solo tras solicitud expresa, configura IZZY_PUBLIC_DEMO=1 en el entorno PHP del sitio demo.izzycloud.app. Retira la variable o usa 0 para volver al modo de pruebas. En los demás hosts la política queda deshabilitada.
-### Prueba temporal de 2FA en la cuenta existente de Demo
+### Política de Demo y pruebas de 2FA
 
-- En cPanel, protege todo el document root de demo.izzycloud.app con **Directory Privacy**. Crea un único usuario de acceso HTTP privado para el operador. La credencial HTTP debe ser distinta de la cuenta IZZY y quedar fuera del repositorio. Comprueba desde una ventana privada que el sitio y sus endpoints exigen esa autenticación.
-- En el archivo privado /home/esmultiservicios/credentials/devizzy/.env exclusivo de Demo (o el archivo indicado por IZZY_ENV_FILE), establece IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el nombre exacto del usuario HTTP autenticado. Mantén IZZY_PUBLIC_DEMO en 0 o sin definir. PHP debe recibir REMOTE_USER de Apache. El modo rechaza la solicitud si falta esa identidad o difiere del operador configurado.
-- Entra por HTTPS con el acceso HTTP privado y luego con tu sesión IZZY habitual de DB_MAIN, ID 1. Configura y escanea en Seguridad, activa TOTP, cierra sesión y vuelve a entrar con el siguiente código. Desactiva el autenticador y verifica un acceso normal antes de retirar las variables y la protección HTTP. Conserva **ACTIVAR MODO DEMO PÚBLICO** como paso independiente y explícito.
-- Aplica la entrada v019 de DB_Cambios.sql en DB_MAIN antes de usar recuperación administrativa. El restablecimiento registra actor, destinatario y fecha y revoca tokens móviles en DB_MAIN. Las sesiones web existentes dependen de la sesión PHP y requieren un registro central para revocación por usuario.
-- Reutiliza el directorio Select2 de ajax/js/main.php, los estilos izzy-factor-* y el modal de confirmación de vistasModals.php. Los códigos de cliente funcionan como identificadores. El servidor valida el administrador y resuelve la base desde server_customers.
+| Entorno | IZZY_PUBLIC_DEMO | IZZY_DEMO_2FA_TEST | IZZY_DEMO_2FA_OPERATOR |
+| --- | --- | --- | --- |
+| Demo habitual | 0 o ausente | 0 o ausente | Ausente |
+| Demo privado de pruebas | 0 o ausente | 1 | Nombre exacto del operador HTTP |
+| Demo público, tras autorización expresa | 1 | 0 o ausente | Ausente |
+| Producción y Laragon | Ausente | Ausente | Ausente |
 
-## Cuenta y seguridad v020
+Los dos indicadores valen 0 por defecto y el operador queda vacío. Se cargan desde el entorno privado de IZZY. La política especial se aplica únicamente al nombre de servidor demo.izzycloud.app y es independiente de la configuración normal del autenticador en producción.
 
-- Mi perfil, contraseña, centro de seguridad, autenticador, generación de sistema y confirmación comparten encabezado institucional, paneles adaptables y un pie estable. Usa el logo del proyecto. Las referencias visuales representan datos de ejemplo.
-- Las consultas del directorio usan sesión, CSRF, permisos activos y empresa autorizada. Solicita las credenciales del operador al confirmar. Las credenciales de recuperación son independientes del alta personal.
-- El centro muestra el historial reciente del colaborador y familias móviles vigentes. La revocación cierra accesos móviles. La aplicación requiere un registro central para enumerar o revocar otras sesiones web y un dato de auditoría para fechar cambios de contraseña.
+1. En cPanel, abre Domains y localiza el document root de demo.izzycloud.app. En Files → Directory Privacy, abre ese directorio, activa Password protect this directory y guarda. En Create User crea un operador HTTP con contraseña distinta de IZZY. Conserva las directivas generadas por cPanel en .htaccess cuando subas una versión. Referencia de cPanel: https://docs.cpanel.net/cpanel/files/directory-privacy/
+2. Antes de activar el modo de pruebas, abre una ventana privada e intenta cargar el login y un endpoint del Demo. Apache debe solicitar autenticación. Ingresa con el operador HTTP. Esta identidad es independiente de tu administrador IZZY.
+3. En el .env privado de Demo (normalmente /home/esmultiservicios/credentials/devizzy/.env, salvo IZZY_ENV_FILE), establece los valores de la fila Demo privado. Recarga desde la ventana privada. Si el login aparece después del reto HTTP, PHP recibió la identidad autorizada. La aplicación solo consulta REMOTE_USER o REDIRECT_REMOTE_USER entregados por el servidor.
+4. Si aparece la pantalla institucional con HTTP 503, comprueba el directorio protegido y el registro PHP del sitio. El log distingue la ausencia del operador configurado de la ausencia de identidad HTTP en PHP. Si Apache aceptó el acceso y PHP sigue sin recibirla, pide al administrador de hosting que revise la propagación de REMOTE_USER en el vhost y el manejador PHP. Un HTTP 403 de IZZY indica una identidad HTTP distinta de la configurada. Si Apache responde 401, revisa las credenciales HTTP en Directory Privacy.
+5. Para recuperar el acceso durante una instalación incompleta, desactiva IZZY_DEMO_2FA_TEST desde el archivo privado. Conserva Directory Privacy mientras revisas el acceso. Si ya configuraste TOTP en ID 1, reinstaura el modo privado y desactiva el autenticador con tu contraseña y un código vigente antes de reabrir Demo a visitantes.
+6. Entra con el administrador IZZY de DB_MAIN, ID 1. Abre Verificación en dos pasos, valida tu contraseña, escanea el QR en el autenticador y confirma el código. Sal, entra con un código nuevo y luego desactiva el autenticador. Verifica un acceso normal antes de retirar el modo de pruebas y la protección HTTP.
+7. Aplica la entrada v019 de DB_Cambios.sql en DB_MAIN si aún falta la tabla de auditoría. El restablecimiento revoca los tokens móviles, registra el evento y solicita el correo cuando corresponde.
+
+## Cuenta y seguridad
+
+Usa account-card, account-context, account-section-heading, account-avatar y account-data-list para mantener la misma jerarquía de paneles, mensajes y metadatos en los seis diálogos. Los cuerpos tienen altura intrínseca hasta el límite del viewport y comparten el gestor de modales anidados. La confirmación institucional identifica el alcance real de la operación. El centro de seguridad muestra el historial disponible, la sesión web actual y las familias móviles vigentes. La fecha de cambio de contraseña y la administración de otras sesiones web requieren registros que la aplicación aún no ofrece.

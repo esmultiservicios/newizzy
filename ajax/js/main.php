@@ -4200,6 +4200,8 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         $('#izzy-profile-summary').removeClass('d-none');
         const nombre = String(valores[0] || 'Mi perfil').trim();
         $('#izzy-profile-name').text(nombre);
+        const customerCode = $('#badge-codigo-cliente').text().trim().match(/\d+$/)?.[0];
+        $('#izzy-profile-customer').prop('hidden', !customerCode).text(customerCode ? 'Código del cliente ' + customerCode : '');
         $('#izzy-profile-initials').text(nombre.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase());
 
         // Configurar formulario
@@ -7367,7 +7369,7 @@ function clientesUIPuedeGenerar() {
 
 function clientesUIAcciones(row) {
     const consumidorFinal = Number(row.clientes_id) === 1;
-    var generar=!consumidorFinal && clientesUIPuedeGenerar()
+    var generar=!(<?= json_encode(IZZY_PUBLIC_DEMO) ?>) && !consumidorFinal && clientesUIPuedeGenerar()
       ? '<button type="button" class="dropdown-item accion-item table_crear generar clientes-generar-action"><span class="accion-icon accion-icon-primary"><i class="fab fa-centos"></i></span><span class="accion-label">Generar</span></button>'
       : '';
     return '<div class="dropdown clientes-actions-dropdown">'+
@@ -8716,6 +8718,7 @@ function clientesSistemasRender() {
 }
 
 function clientesSistemasFiltrar(){
+    $('#limpiar_sistemas_cliente').prop('hidden', !$('#buscar_sistemas_cliente').val());
     var q=$.trim(clientesSistemasState.search||'').toLowerCase();
     clientesSistemasState.filtered=!q?clientesSistemasState.rows.slice():clientesSistemasState.rows.filter(function(r){return [r.nombre,r.db,r.sistema,r.plan,r.validar].join(' ').toLowerCase().indexOf(q)!==-1;});
     clientesSistemasRender();
@@ -8751,6 +8754,7 @@ $(document)
 .off('click.clientesSistemas','#btn_actualizar_sistemas_cliente')
 .on('click.clientesSistemas','#btn_actualizar_sistemas_cliente',listar_generar_clientes)
 .off('input.clientesSistemas','#buscar_sistemas_cliente')
+.on('input.clientesSistemas','#buscar_sistemas_cliente',function() { $('#limpiar_sistemas_cliente').prop('hidden', !this.value); })
 .on('input.clientesSistemas','#buscar_sistemas_cliente',clientesUIDebounce(function(){clientesSistemasState.search=$(this).val()||'';clientesSistemasFiltrar();},160))
 .off('click.clientesSistemas','#limpiar_sistemas_cliente')
 .on('click.clientesSistemas','#limpiar_sistemas_cliente',function(){$('#buscar_sistemas_cliente').val('').focus();clientesSistemasState.search='';clientesSistemasFiltrar();});
@@ -8849,6 +8853,7 @@ $("#reg_generarSitema").click(function(e) {
         success: function(resp) {
             if (resp.estado) {
                 showNotify(resp.type, resp.title, resp.mensaje);
+                $('#formGenerarSistema').trigger('izzy:form-baseline');
                 listar_generar_clientes();
                 listar_clientes();
             } else {
@@ -17031,7 +17036,42 @@ function esc(v) {
 (() => {
     const $dialog = $('#izzyTwoFactorModal');
     const $form = $('#izzyTwoFactorForm');
-    const $message = $('#izzyTwoFactorMessage');
+    const $target = $('#izzyTwoFactorTarget');
+    const $customer = $('#izzyTwoFactorCustomer');
+    function clearTarget() {
+        $target.find('option').filter(function () { return this.value !== ''; }).remove();
+        $target.val('').trigger('change.select2');
+    }
+    $customer.on('input', () => {
+        if ($target.hasClass('select2-hidden-accessible')) $target.select2('close');
+        clearTarget();
+    });
+    if ($target.length) {
+        $target.select2({
+            dropdownParent: $dialog, width: '100%', placeholder: 'Buscar usuario…', minimumInputLength: 1,
+            language: {inputTooShort: () => 'Escribe un nombre, correo o ID', errorLoading: () => 'No se pudo buscar usuarios'},
+            ajax: {
+                url: $form.data('endpoint'), type: 'POST', dataType: 'json', delay: 300,
+                data: params => ({
+                    action: 'users', q: params.term, customer: $customer.val(),
+                    csrf: $form.find('[name="csrf"]').val(), password: $('#izzyTwoFactorPassword').val()
+                }),
+                transport: (options, success, error) => {
+                    if (!options.data.password || ($customer.length && !options.data.customer)) {
+                        showNotify('warning', 'Seguridad de la cuenta', 'Ingresa tu contraseña actual y, si corresponde, el código del cliente.');
+                        success({results: []});
+                        return;
+                    }
+                    return $.ajax(options).done(response => {
+                        if (!$customer.length || String(options.data.customer) === String($customer.val())) success(response);
+                    }).fail((xhr, status) => {
+                        if (status !== 'abort') showNotify('error', 'Seguridad de la cuenta', xhr.responseJSON?.message || 'No se pudo buscar usuarios.');
+                        error(xhr);
+                    });
+                }
+            }
+        });
+    }
     const $action = $('#izzyTwoFactorAction');
     const $reset = $('#izzyTwoFactorReset');
     const $scope = $('#izzyTwoFactorScope');
@@ -17056,7 +17096,6 @@ function esc(v) {
         busy = true;
         const requestGeneration = generation;
         $action.add($reset).add($scope).prop('disabled', true);
-        $message.empty();
         let allow = action !== 'status';
         try {
             const data = action === 'status'
@@ -17080,7 +17119,8 @@ function esc(v) {
             }
             allow = true;
             if (action !== 'status') $('#izzyTwoFactorPassword, #izzyTwoFactorCode').val('');
-            $message.text(response.message || '');
+            if (response.message) showNotify('success', 'Seguridad de la cuenta', response.message);
+            if (action !== 'start') $form.trigger('izzy:form-baseline');
         } catch (error) {
             if (requestGeneration !== generation) return;
             if (action === 'confirm' && error.status === 409) {
@@ -17089,7 +17129,6 @@ function esc(v) {
                 $('#izzyTwoFactorKey').empty();
             }
             const detail = error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.';
-            $message.text(detail);
             showNotify('error', 'Seguridad de la cuenta', detail);
         } finally {
             if (requestGeneration === generation) {
@@ -17098,10 +17137,8 @@ function esc(v) {
             }
         }
     }
-    $('#izzy-profile-security').on('click', async function () {
-        const profile = $('#modal_registrar_colaboradores');
-        if (profile.data('izzyDirty') && !await confirmarAccionCuenta('¿Abrir Seguridad?', 'Se descartarán los cambios pendientes de tu perfil.')) return;
-        profile.one('hidden.bs.modal', () => $dialog.modal('show')).modal('hide');
+    $('#izzy-profile-security').on('click', function () {
+        $dialog.modal('show', this);
     });
     $dialog.on('show.bs.modal', () => {
         $('#izzyTwoFactorStatus').removeAttr('data-enabled').text('Consultando estado…');
@@ -17110,16 +17147,21 @@ function esc(v) {
         generation++;
         busy = false;
         $form[0]?.reset();
+        clearTarget();
         $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup, #izzyTwoFactorMobile').prop('hidden', true);
         $('#izzyTwoFactorQr').removeAttr('src');
         $('#izzyTwoFactorKey').empty();
-        $message.empty();
     });
     $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
     $action.on('click', () => request(mode));
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
     $reset.on('click', async () => {
-        if (mode !== 'confirm' && await confirmarAccionCuenta('¿Restablecer la verificación?', 'El usuario deberá configurar su autenticador nuevamente.', 'Restablecer')) request('reset');
+        if (mode === 'confirm' || busy) return;
+        if (!$target.val()) {
+            showNotify('warning', 'Seguridad de la cuenta', 'Selecciona el usuario que necesita recuperar el acceso.');
+            return;
+        }
+        if (await confirmarAccionCuenta('¿Restablecer la verificación?', 'El usuario deberá configurar su autenticador nuevamente.', 'Restablecer')) request('reset');
     });
 })();
 </script>
@@ -17132,30 +17174,74 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
 
 (() => {
     const managed = '.izzy-standard-modal';
-    const touch = window.matchMedia('(pointer: coarse)').matches;
-    const modalPlugin = $.fn.modal && $.fn.modal.Constructor;
-    if (modalPlugin && modalPlugin.Default) modalPlugin.Default.backdrop = 'static';
+    const plugin = $.fn.modal && $.fn.modal.Constructor;
+    if (!plugin) return;
+    plugin.Default.backdrop = 'static';
+    const stack = [];
+    const top = () => stack[stack.length - 1];
+    const values = modal => JSON.stringify($(modal).find('form').map(function () {
+        return [$(this).serializeArray().filter(field => {
+            const control = this.elements.namedItem(field.name);
+            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly;
+        })];
+    }).get());
+    function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
 
-    $(document).on('show.bs.modal.izzyStandard', '.modal', function () {
+    $(document).on('show.bs.modal.izzyStandard', '.modal', function (event) {
         const instance = $(this).data('bs.modal');
-        if (!instance) return;
+        if (!instance || event.isDefaultPrevented()) return;
+        const parent = top();
+        const entry = {modal: this, focus: event.relatedTarget || document.activeElement, z: this.style.zIndex, zPriority: this.style.getPropertyPriority('z-index'), instance};
+        if (parent && !parent.modal.contains(this)) {
+            const z = Math.max(2010, (parseInt(getComputedStyle(parent.modal).zIndex, 10) || 2000) + 20);
+            this.style.setProperty('z-index', String(z), 'important');
+            parent.modal.inert = true;
+            entry.parent = parent.modal;
+            entry.setScrollbar = instance._setScrollbar;
+            entry.resetScrollbar = instance._resetScrollbar;
+            instance._setScrollbar = () => {};
+            instance._resetScrollbar = () => {};
+        }
+        stack.push(entry);
         instance._config.backdrop = 'static';
-        if (this.matches(managed)) instance._config.keyboard = true;
-    }).on('shown.bs.modal.izzyStandard', managed, function () {
-        if (touch) return;
-        $(this).find('input, textarea, select')
-            .filter(':visible:enabled').not('[readonly], [type=hidden], [type=radio], [type=checkbox]')
-            .first().trigger('focus');
-    });
+        if (this.matches(managed)) {
+            instance._config.keyboard = true;
+            baseline(this);
+        }
+    }).on('shown.bs.modal.izzyStandard', '.modal', function () {
+        const entry = top();
+        if (entry?.modal !== this) return;
+        const backdrop = entry.instance._backdrop;
+        if (entry.parent && backdrop) backdrop.style.setProperty('z-index', String(Number(this.style.zIndex) - 1), 'important');
+        if (this.matches(managed) && !matchMedia('(pointer: coarse)').matches) {
+            $(this).find('input, textarea, select').filter(':visible:enabled')
+                .not('[readonly], [type=hidden], [type=radio], [type=checkbox]').first().trigger('focus');
+        }
+    }).on('hide.bs.modal.izzyStandard', '.modal', function (event) {
+        if (top() && top().modal !== this && stack.some(entry => entry.modal === this)) event.preventDefault();
+    }).on('hidden.bs.modal.izzyStandard', '.modal', function () {
+        const entry = top();
+        if (entry?.modal !== this) return;
+        stack.pop();
+        this.style.setProperty('z-index', entry.z, entry.zPriority);
+        if (entry.parent) {
+            entry.instance._setScrollbar = entry.setScrollbar;
+            entry.instance._resetScrollbar = entry.resetScrollbar;
+            entry.parent.inert = false;
+            document.body.classList.add('modal-open');
+            top().instance._enforceFocus();
+            const focus = entry.focus;
+            if (entry.parent.contains(focus) && focus.isConnected) focus.focus();
+            else entry.parent.focus();
+        }
+        $(this).removeData('izzyBaseline');
+    }).on('izzy:form-baseline', '.modal', function () { baseline(this); });
 
     $(document).on('focusin.izzyStandard', '.swal-modal', function (event) {
-        if ($(managed + '.show').length) event.stopPropagation();
-    });
-    $(document).on('input.izzyStandard change.izzyStandard', managed + ' input, ' + managed + ' select, ' + managed + ' textarea', function (event) {
-        if ((event.originalEvent || this.tagName === 'SELECT' && this.classList.contains('select2-hidden-accessible') && $(this).closest('.modal').hasClass('show')) && this.type !== 'search' && !this.classList.contains('select2-search__field')) $(this).closest(managed).data('izzyDirty', true);
+        if (top()) event.stopPropagation();
     });
     async function confirmClose(event, modal) {
-        if (!$(modal).data('izzyDirty')) return;
+        if (!modal.matches(managed) || $(modal).data('izzyBaseline') === values(modal)) return false;
         event.preventDefault();
         event.stopImmediatePropagation();
         if ($(modal).data('izzyConfirming')) return;
@@ -17167,16 +17253,28 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         } finally { $(modal).removeData('izzyConfirming'); }
     }
     document.addEventListener('click', event => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?> && target?.closest('[href="#izzyTwoFactorModal"], [id="cambiar_contraseña_usuarios_sistema"], #izzy-profile-security')) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            showNotify('warning', 'Demo', 'Esta operación no está disponible en Demo.');
+            return;
+        }
         const button = event.target instanceof Element && event.target.closest('[data-dismiss="modal"]');
-        const modal = button && button.closest(managed);
-        if (modal) confirmClose(event, modal);
+        const modal = button && button.closest('.modal');
+        if (modal && modal === top()?.modal) confirmClose(event, modal);
     }, true);
     document.addEventListener('keydown', event => {
-        const modal = event.target instanceof Element && event.target.closest(managed);
-        if (event.key === 'Escape' && modal) confirmClose(event, modal);
+        if (event.key !== 'Escape' || $('.swal-overlay--show-modal').length || $('.select2-container--open').length) return;
+        const modal = top()?.modal;
+        if (!modal || !top().instance._config.keyboard) return;
+        if (modal.matches(managed) && $(modal).data('izzyBaseline') !== values(modal)) {
+            confirmClose(event, modal);
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        $(modal).modal('hide');
     }, true);
-    $(document).on('hidden.bs.modal.izzyStandard', managed, function () {
-        $(this).removeData('izzyDirty');
-    });
 })();
 </script>

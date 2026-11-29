@@ -3,6 +3,10 @@
 	$peticionAjax = true;
 	require_once "../core/configGenerales.php";
 	
+	if (IZZY_PUBLIC_DEMO) {
+		echo "<script>showNotify('warning', 'Demo', 'Modificar contraseña no está disponible en Demo.');</script>";
+		exit;
+	}
 	if(isset($_POST['contranaterior']) && isset($_POST['nuevacontra']) && isset($_POST['repcontra'])){
 		require_once "../controladores/cambiarContraseñaControlador.php";
 		$insVarios = new cambiarContraseñaControlador();

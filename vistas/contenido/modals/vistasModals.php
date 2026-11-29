@@ -800,7 +800,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" aria-pressed="false" id="show_password3" data-input="repcontra" data-icon="icon3" aria-label="Mostrar u ocultar confirmar contraseña" title="Mostrar u ocultar confirmar contraseña"><i id="icon3" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div>
                     </div></div>
-                        <div class="izzy-password-requirements"><strong><i class="fas fa-shield-alt mr-2"></i>Seguridad de contraseña</strong><p class="small mb-2">Completa los cinco requisitos de protección.</p><div class="account-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+                        <div class="izzy-password-requirements"><div class="account-section-heading"><span><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><strong>Seguridad de contraseña</strong><p>Completa los cinco requisitos de protección.</p></div></div><div class="account-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
                             <div id="mensaje_cambiar_contra" aria-live="polite">0 de 5 requisitos cumplidos</div><ul title="La contraseña debe cumplir con todas estas características" id="list">
                                         <li id="mayus"><i class="fas fa-check-circle mr-1"></i> Una mayúscula</li>
                                         <li id="special"><i class="fas fa-check-circle mr-1"></i> Un símbolo</li>
@@ -3058,7 +3058,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <input type="hidden" id="main_db" name="main_db">
 
                     <div class="izzy-profile-summary d-none" id="izzy-profile-summary">
-                        <span class="account-avatar" aria-hidden="true" id="izzy-profile-initials"></span><strong id="izzy-profile-name">Mi perfil</strong><small id="izzy-profile-affiliation"></small>
+                        <span class="account-avatar" aria-hidden="true" id="izzy-profile-initials"></span><strong id="izzy-profile-name">Mi perfil</strong><small id="izzy-profile-affiliation"></small><small id="izzy-profile-customer" hidden></small>
                         <button type="button" class="btn btn-primary" id="izzy-profile-security"><i class="fas fa-shield-alt mr-1" aria-hidden="true"></i> Verificación en dos pasos</button>
                     </div>
                     <!-- Sección de Datos de Seguridad -->
@@ -4940,20 +4940,21 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <!-- Sección Tabla Sistemas -->
                     <div class="account-section account-directory">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-address-book mr-2"></i>Cuentas asociadas</h5>
+                            <h5 class="mb-0"><i class="fas fa-address-book mr-2" aria-hidden="true"></i>Cuentas asociadas</h5>
+                            <span id="clientes_sistemas_info" class="badge badge-info badge-pill" aria-live="polite"></span>
                         </div>
                         <div class="card-body">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-                                <label class="mb-1" for="buscar_sistemas_cliente">Buscar cuenta</label>
-                                <div class="account-view-tools"><span id="clientes_sistemas_info" class="badge badge-info badge-pill" aria-live="polite"></span>
+                            <div class="account-view-tools mb-3">
+                                <div class="account-search">
+                                    <label class="sr-only" for="buscar_sistemas_cliente">Buscar cuenta</label>
+                                    <i class="fas fa-search" aria-hidden="true"></i>
+                                    <input id="buscar_sistemas_cliente" type="search" class="form-control" placeholder="Buscar cuenta, sistema o plan">
+                                    <button id="limpiar_sistemas_cliente" type="button" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" hidden><i class="fas fa-times" aria-hidden="true"></i></button>
+                                </div>
                                 <div class="account-segments" role="group" aria-label="Vista de cuentas">
-                                    <button type="button" class="btn btn-secondary" data-account-view="detalle" aria-label="Detalle" title="Detalle"><i class="fas fa-list"></i></button>
-                                    <button type="button" class="btn btn-secondary" data-account-view="miniatura" aria-label="Miniatura" title="Miniatura"><i class="fas fa-th-large"></i></button>
-                                </div></div>
-                            </div>
-                            <div class="input-group mb-3">
-                                <input id="buscar_sistemas_cliente" type="search" class="form-control" placeholder="Cliente, sistema o plan">
-                                <div class="input-group-append"><button id="limpiar_sistemas_cliente" type="button" class="btn btn-secondary"><i class="fas fa-eraser mr-1" aria-hidden="true"></i> Limpiar</button></div>
+                                    <button type="button" class="btn btn-secondary" data-account-view="detalle"><i class="fas fa-list" aria-hidden="true"></i> Detalle</button>
+                                    <button type="button" class="btn btn-secondary" data-account-view="miniatura"><i class="fas fa-th-large" aria-hidden="true"></i> Miniatura</button>
+                                </div>
                             </div>
                             <div id="clientes_sistemas_listado" aria-live="polite"></div>
                         </div>
@@ -7988,7 +7989,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
         <div class="modal-body">
             <form id="izzyTwoFactorForm" autocomplete="off" data-endpoint="<?= htmlspecialchars(SERVERURL.'core/twoFactor.php', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_2fa_csrf'], ENT_QUOTES, 'UTF-8') ?>">
-                <div class="account-security-grid"><aside class="account-security-info"><h5><i class="fas fa-mobile-alt mr-2" aria-hidden="true"></i>Aplicación autenticadora</h5>
+                <div class="account-security-grid"><aside class="account-security-info"><div class="account-section-heading"><span><i class="fas fa-mobile-alt" aria-hidden="true"></i></span><h5>Aplicación autenticadora</h5></div>
                     <p><strong role="status" id="izzyTwoFactorStatus">Consultando estado…</strong></p>
                     <p>Protege el acceso web con Google Authenticator, Microsoft Authenticator u otra app compatible.</p>
                     </aside><section class="account-security-controls"><div class="form-group"><label for="izzyTwoFactorPassword">Contraseña actual</label><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"></div>
@@ -8008,13 +8009,12 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <?php $izzy2faMainAdmin = ($_SESSION['db_cliente'] ?? DB_MAIN) === DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 1 && (int)($_SESSION['empresa_id_sd'] ?? 0) === 1; ?>
                     <?php if ($izzy2faMainAdmin || (int)($_SESSION['privilegio_sd'] ?? 0) === 2): ?>
                     <details class="mt-3" id="izzyTwoFactorAdmin">
-                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary><p class="small mt-2">Confirma tu contraseña actual e identifica la cuenta que necesita recuperar el acceso.</p>
-                        <?php if ($izzy2faMainAdmin): ?><label for="izzyTwoFactorCustomer" class="mt-2 required">Código del cliente</label><input id="izzyTwoFactorCustomer" class="form-control" name="customer" type="number" min="1"><?php endif; ?>
-                        <label for="izzyTwoFactorTarget" class="mt-2 required">ID del usuario</label><input id="izzyTwoFactorTarget" class="form-control" name="target" type="number" min="1">
+                        <summary><i class="fas fa-user-cog mr-2" aria-hidden="true"></i> Restablecer la verificación de un usuario</summary><p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Confirma tu contraseña actual e identifica la cuenta que necesita recuperar el acceso.</p><div class="account-reset-fields">
+                        <?php if ($izzy2faMainAdmin): ?><div><label for="izzyTwoFactorCustomer" class="mt-2 required">Código del cliente</label><input id="izzyTwoFactorCustomer" class="form-control" name="customer" type="number" min="1"><small class="form-text text-muted">Disponible en Mi perfil del cliente.</small></div><?php endif; ?>
+                        <div><label for="izzyTwoFactorTarget" class="mt-2 required">Usuario</label><select id="izzyTwoFactorTarget" class="form-control" name="target" data-placeholder="Buscar usuario…" data-izzy-native-select><option></option></select><small class="form-text text-muted">Busca por nombre, correo o ID.</small></div></div>
                         <button type="button" class="btn btn-danger mt-2" id="izzyTwoFactorReset" disabled><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i> Restablecer verificación</button>
                     </details>
                     <?php endif; ?>
-                    <p class="mb-0 mt-3" id="izzyTwoFactorMessage" aria-live="polite"></p>
                 </div>
             </form>
         </div>

@@ -8,7 +8,7 @@
     $isDemoLogin = ($loginHost === 'demo.izzycloud.app' || str_starts_with($loginHost, 'demo.'));
     $demoUser = $isDemoLogin ? 'admin@izzycloud.app' : '';
     $demoPass = $isDemoLogin ? 'admin' : '';
-    $enableDemoSignupForTesting = true;
+    $enableDemoSignupForTesting = !IZZY_PUBLIC_DEMO;
     $showSignup = !$isDemoLogin || $enableDemoSignupForTesting;
     $showRememberLogin = !$isDemoLogin;
 

@@ -16678,7 +16678,14 @@ label.required::after {content:" *";color:var(--izzy-danger,#c63442);font-weight
 .account-segments input:focus-visible + span {outline:2px solid #1679b5;outline-offset:2px;}
 .account-view-tools {gap:.7rem;}
 .account-directory-items {display:grid;gap:.6rem;}
-.account-directory-items.view-miniatura {grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));}
+.account-directory-items.view-miniatura {display:flex;flex-wrap:wrap;}
+.account-directory-items.view-miniatura > article {flex:1 1 calc((100% - 1.2rem)/3);}
+@media(max-width:900px) {
+  .account-directory-items.view-miniatura > article {flex-basis:calc((100% - .6rem)/2);}
+}
+@media(max-width:575px) {
+  .account-directory-items.view-miniatura > article {flex-basis:100%;}
+}
 .account-directory-items article {min-width:0;padding:.8rem;border-top:1px solid #d6e3ef;box-shadow:none;}
 .account-directory-items header {display:flex;align-items:center;gap:.7rem;}
 .account-directory-items header i {padding:.65rem;background:#e7f2fb;color:#16669e;border-radius:.6rem;}
@@ -16701,3 +16708,26 @@ label.required::after {content:" *";color:var(--izzy-danger,#c63442);font-weight
   .izzy-standard-modal .modal-body {padding:.75rem;}
   .izzy-standard-modal .modal-footer {padding:.5rem;}
 }
+
+/* Cuenta y seguridad */
+.izzy-profile-modal {--izzy-modal-height:41rem;}
+.account-section-heading {display:flex;align-items:center;gap:.65rem;margin-bottom:.65rem;color:#17324d;}
+.account-section-heading > span {display:grid;place-items:center;width:2.45rem;height:2.45rem;flex:none;border-radius:.65rem;background:#dcecf8;color:#15669c;}
+.account-section-heading h5,.account-section-heading p {margin:0;}
+.account-section-heading p {font-size:.85rem;color:#526780;}
+.account-context {display:flex;align-items:center;gap:.55rem;background:#e7f2fb;color:#244c71;border-radius:.5rem;padding:.7rem .85rem;}
+.account-context i {color:#16669e;}
+.account-reset-fields {display:flex;flex-wrap:wrap;gap:.6rem;}
+.account-reset-fields > div {flex:1 1 16rem;min-width:0;}
+.izzy-standard-modal label:has(+ :is(input,textarea,select):focus),
+.izzy-standard-modal label:has(+ select + .select2-container:is(.select2-container--open,.select2-container--focus)) {color:#145e92;}
+.izzy-standard-modal input[type="password"]::-ms-reveal {display:none;}
+.account-directory > .card-header {display:flex;align-items:center;justify-content:space-between;}
+.account-view-tools {flex-wrap:wrap;}
+.account-search {position:relative;flex:1 1 13rem;}
+.account-search input {padding-inline:2.2rem;}
+.account-search input::-webkit-search-cancel-button {appearance:none;}
+.account-search > i,.account-search button {position:absolute;top:50%;transform:translateY(-50%);color:#1766a7;}
+.account-search > i {left:.7rem;pointer-events:none;}
+.account-search button {right:.35rem;border:0;border-radius:.35rem;background:#e1eaf3;padding:.2rem .5rem;}
+.account-search button[hidden] {display:none;}

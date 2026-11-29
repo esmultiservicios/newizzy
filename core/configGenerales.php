@@ -22,6 +22,8 @@ $basePath = $serverName == 'localhost' ? '/devizzy/' : '/';
 // Construir la URL base
 $baseURL = $protocol . $serverName . $port . $basePath;
 define('SERVERURL', $baseURL);
+define('IZZY_PUBLIC_DEMO', strtolower((string)parse_url(SERVERURL, PHP_URL_HOST)) === 'demo.izzycloud.app'
+    && getenv('IZZY_PUBLIC_DEMO') === '1');
 
 // Construir la URL de Windows según el entorno.
 // LOCAL (.test, .local, .localhost, localhost o 127.0.0.1) usa el servicio local.

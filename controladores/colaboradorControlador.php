@@ -355,7 +355,7 @@ class colaboradorControlador extends colaboradorModelo{
             "type" => "success",
             "title" => "Actualización exitosa",
             "text" => "Colaborador {$nombre} editado correctamente",
-            "funcion" => "listar_colaboradores();getEmpresaColaboradores();getPuestoColaboradores();"
+            "funcion" => "$('#formColaboradores').trigger('izzy:form-baseline');listar_colaboradores();getEmpresaColaboradores();getPuestoColaboradores();"
         ]);         
     }        
     

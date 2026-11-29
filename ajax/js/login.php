@@ -369,11 +369,11 @@ $(document).ready(function() {
                 }
             },
             beforeSend: function() {
-                showLoading("Registrando usuario...");
+                showLoading("Procesando solicitud...");
             },
             success: function(resp) {
                 if (resp == 1) {
-                    showNotify('success', 'Contraseña Reseteada', "Contraseña reseteada exitosamente");
+                    showNotify('success', 'Solicitud recibida', 'Si el correo está asociado a una cuenta, recibirá un enlace para restablecer su contraseña.');
                 } else {
                     showNotify('error', 'Error', resp);
                 }

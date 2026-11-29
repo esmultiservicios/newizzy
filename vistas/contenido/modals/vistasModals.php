@@ -781,7 +781,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         
                         <input type="hidden" name="id" id="id" value="<?php echo (int)$_SESSION['colaborador_id_sd']; ?>">
                     <input type="hidden" id="id-registro" name="id-registro">
-                        <div class="form-row"><div class="col-12 mb-3">
+                        <div class="form-row account-card account-password-fields"><div class="col-12 mb-3">
                         <div class="account-section-heading"><span><i class="fas fa-lock"></i></span><div><strong>Seguridad de la cuenta</strong><p>Confirma tu contraseña actual y elige una nueva.</p></div></div><label class="required" for="contranaterior">Contraseña actual</label>
                         <div class="input-group">
                             <input type="password" class="form-control" name="contranaterior" id="contranaterior" autocomplete="current-password" required>
@@ -4944,7 +4944,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <label class="required" for="plan"><i class="fas fa-layer-group mr-1"></i>Plan</label>
-                                    <select class="form-control izzy-select2" id="plan" name="plan" required title="Seleccione Plan" data-placeholder="Seleccione Plan">
+                                    <select class="form-control izzy-select2" id="plan" name="plan" data-izzy-rich-select="plan" required title="Seleccione Plan" data-placeholder="Seleccione Plan">
                                     </select>
                                     <small class="form-text text-muted">Plan de servicio</small>
                                 </div>
@@ -8046,6 +8046,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
         <div class="modal-header"><div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-shield"></i></span><div><h4 class="modal-title" id="izzySecurityTitle">Seguridad de la cuenta</h4><p class="izzy-standard-subtitle">Administra la protección y los accesos de tu cuenta.</p></div></div><button class="close" type="button" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
         <div class="modal-body"><div class="account-center">
             <aside class="account-identity">
+                <img class="account-brand account-security-brand" src="<?= SERVERURL ?>vistas/plantilla/img/logo.svg" alt="IZZY">
                 <span class="account-avatar" data-security-avatar aria-hidden="true"><i class="fas fa-user"></i></span>
                 <h5 data-security-name>Mi cuenta</h5><p data-security-affiliation hidden></p><p data-security-email hidden></p>
                 <dl class="account-data-list">
@@ -8058,12 +8059,12 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
             <section><h5 class="account-section-heading"><i class="fas fa-shield-alt"></i> Estado de seguridad</h5><div class="account-state-cards"><div class="account-context"><i class="fas fa-shield-alt" aria-hidden="true"></i><div><strong>Verificación en dos pasos</strong><div data-security-status role="status"></div></div></div><div class="account-context"><i class="fas fa-key" aria-hidden="true"></i><div><strong>Contraseña</strong><div>Administrar credenciales de acceso</div></div></div></div>
                 <div class="account-center-actions"><button type="button" class="btn btn-primary" data-toggle="modal" data-target="#izzyTwoFactorModal"><i class="fas fa-mobile-alt"></i> Configurar autenticador</button>
                 <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button><button type="button" class="btn btn-danger" id="izzyShowRevokeMobile" aria-controls="izzyRevokeMobile" aria-expanded="false" hidden><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></div>
-                <div class="account-state-cards account-center-history"><section class="account-center-panel"><h5><i class="fas fa-desktop"></i> Sesiones activas</h5><p>Sesión web actual</p><p data-mobile-count></p>
+                <div class="account-state-cards account-center-history"><section class="account-center-panel"><h5><i class="fas fa-desktop"></i> Sesiones activas</h5><p class="account-session-line"><i class="fas fa-desktop" aria-hidden="true"></i> Sesión web actual</p><p class="account-session-line"><i class="fas fa-mobile-alt" aria-hidden="true"></i> <span data-mobile-count></span></p>
                     <form id="izzyRevokeMobile" method="post" autocomplete="off" hidden><label class="required" for="revokeMobilePassword">Tu contraseña actual</label><div class="input-group account-secret"><input type="password" class="form-control" id="revokeMobilePassword" autocomplete="current-password" required><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-input="revokeMobilePassword" data-icon="revokeMobilePasswordEye" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="revokeMobilePasswordEye" aria-hidden="true"></i></button></div></div>
                     <div hidden data-revoke-code><label for="revokeMobileCode" class="required">Código de tu autenticador</label><input class="form-control" id="revokeMobileCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
                     <button class="btn btn-danger mt-2"><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></form>
                 </section>
-                <section class="account-center-panel"><h5><i class="fas fa-history"></i> Actividad reciente</h5><ul data-security-activity></ul><button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history"></i> Ver accesos anteriores</button></section></div>
+                <section class="account-center-panel"><h5><i class="fas fa-history"></i> Actividad reciente</h5><ul class="account-activity-timeline" data-security-activity></ul><button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history"></i> Ver accesos anteriores</button></section></div>
             </section></div><p class="account-context account-center-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Revisa tus accesos y cierra las sesiones móviles que no reconozcas.</p></div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Cerrar</button></div>
     </div></div>
@@ -8086,7 +8087,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <div class="form-group" id="izzyTwoFactorCodeGroup" hidden><label for="izzyTwoFactorCode">Código de 6 dígitos</label><input id="izzyTwoFactorCode" class="form-control" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
                     <button type="button" class="btn btn-primary" id="izzyTwoFactorAction" disabled><i class="fas fa-shield-alt mr-1" aria-hidden="true"></i><span>Configurar autenticador</span></button>
                     </section>
-                    <div><aside class="account-context account-qr-note"><i class="fas fa-qrcode" aria-hidden="true"></i><div><strong>Vinculación por QR</strong><p>Al confirmar tu contraseña podrás escanear el QR con tu aplicación.</p></div></aside><div id="izzyTwoFactorMobile" class="mt-3" hidden>
+                    <div><aside class="account-context account-qr-note"><i class="fas fa-qrcode" aria-hidden="true"></i><div><strong id="accountQrHeading">Vinculación por QR</strong><p id="accountQrHint">Al confirmar tu contraseña podrás escanear el QR con tu aplicación.</p></div></aside><div id="izzyTwoFactorMobile" class="mt-3" hidden>
                         <label><input type="checkbox" name="mobile"> Solicitar código también en la app móvil</label>
                         <p class="small text-muted">Actívalo solo si tu versión de la app admite códigos de autenticador.</p>
                         <button type="button" class="btn btn-primary btn-sm" id="izzyTwoFactorScope" disabled><i class="fas fa-save mr-1" aria-hidden="true"></i> Guardar preferencia</button>

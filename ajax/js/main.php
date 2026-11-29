@@ -847,6 +847,25 @@ function izzyInitSelect2(target) {
             config.dropdownParent = $modal;
         }
 
+        const richType = $select.attr('data-izzy-rich-select');
+        if (richType === 'plan') {
+            const icons = {emprendedor:'rocket', basico:'layer-group', regular:'chart-bar', estandar:'cubes', premium:'gem', gratis:'gift', izzy:'cloud'};
+            config.templateResult = option => {
+                const label = String(option.text || '').trim() || 'Sin selección';
+                const key = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                const row = $('<span class="izzy-rich-option">');
+                $('<i class="fas" aria-hidden="true">').addClass('fa-' + (icons[key] || (option.id ? 'layer-group' : 'ban'))).appendTo(row);
+                $('<strong>').text(label).appendTo(row);
+                $('<i class="fas fa-check izzy-rich-selected" aria-hidden="true">').appendTo(row);
+                return row;
+            };
+            $select.on('select2:open.izzyRich', function () {
+                const instance = $(this).data('select2');
+                instance.$dropdown.addClass('izzy-rich-dropdown');
+                instance.$dropdown.find('.select2-search__field').attr({placeholder:'Buscar plan…','aria-label':'Buscar plan'});
+            });
+        }
+
         $select.select2(config);
 
         if (esPageSize) $select.next('.select2-container').addClass('izzy-page-size');
@@ -17144,6 +17163,8 @@ function esc(v) {
     $target.on('change', updateRecovery);
     const recovery = $('#izzyTwoFactorAdmin')[0];
     function render(enabled, mobile) {
+        $('#accountQrHeading').text(enabled ? 'Protección habilitada' : 'Vinculación por QR');
+        $('#accountQrHint').text(enabled ? 'Tu aplicación genera los códigos para iniciar sesión.' : 'Al confirmar tu contraseña podrás escanear el QR con tu aplicación.');
         $('#izzyTwoFactorMobile, #izzyResetCodeGroup').prop('hidden', !enabled);
         $form.find('[name="mobile"]').prop('checked', mobile === true);
         mode = enabled ? 'disable' : 'start';
@@ -17237,8 +17258,20 @@ function esc(v) {
     function renderActivity(result) {
         const list = $center.find('[data-security-activity]');
         result.activity.forEach(row => {
-            const type = /cierre|salida/i.test(row.acceso) ? 'fa-sign-out-alt' : /inicio|entrada/i.test(row.acceso) ? 'fa-sign-in-alt' : 'fa-history';
-            $('<li>').append($('<i class="fas" aria-hidden="true">').addClass(type), $('<strong>').text(row.acceso), $('<time>').text(row.fecha)).appendTo(list);
+            const title = String(row.acceso || '');
+            const text = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            let icon = 'history', tone = 'info';
+            if (/cierre de sesion|salida de sesion/.test(text)) { icon = 'sign-out-alt'; tone = 'neutral'; }
+            else if (/fallid|error|bloquead|rechazad/.test(text)) { icon = 'exclamation-circle'; tone = 'critical'; }
+            else if (/contrasena|desactiv|restablec/.test(text)) { icon = 'key'; tone = 'warning'; }
+            else if (/inicio de sesion|proteccion confirmada|verificacion activada/.test(text)) { icon = 'shield-alt'; tone = 'success'; }
+            else if (/clientes/.test(text)) icon = 'users';
+            else if (/productos|inventario/.test(text)) icon = 'box';
+            else if (/facturas|cotizaciones|compras/.test(text)) icon = 'file-invoice';
+            else if (/cajas/.test(text)) icon = 'cash-register';
+            else if (/modulo/.test(text)) icon = 'th-large';
+            $('<li>').addClass('is-' + tone)
+                .append($('<i class="fas account-event-icon" aria-hidden="true">').addClass('fa-' + icon), $('<strong>').text(title), $('<time>').text(row.fecha)).appendTo(list);
         });
         if (!list.children().length) $('<li>').append($('<i class="fas fa-inbox" aria-hidden="true">'), document.createTextNode('Sin accesos registrados.')).appendTo(list);
         $older.data('before', result.next).prop('hidden', !result.next);
@@ -17437,6 +17470,7 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
 
 (() => {
     const managed = '.izzy-standard-modal';
+    const stable = '#izzyAccountSecurity, #izzyTwoFactorModal, #modal_generar_sistema, .izzy-profile-modal, .izzy-factor-confirm, #ModalContraseña';
     const plugin = $.fn.modal && $.fn.modal.Constructor;
     if (!plugin) return;
     plugin.Default.backdrop = 'static';
@@ -17485,6 +17519,10 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     }).on('shown.bs.modal.izzyStandard', '.modal', function () {
         const entry = top();
         if (entry?.modal !== this) return;
+        if (this.matches(stable)) {
+            const content = this.querySelector('.modal-content');
+            if (content) content.style.setProperty('--account-open-height', Math.ceil(content.getBoundingClientRect().height) + 'px');
+        }
         if (this.matches(managed) && !matchMedia('(pointer: coarse)').matches) {
             $(this).find('input, textarea, select').filter(':visible:enabled')
                 .not('[readonly], [type=hidden], [type=radio], [type=checkbox]').first().trigger('focus');
@@ -17510,6 +17548,7 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
             if (entry.parent.contains(focus) && focus.isConnected) focus.focus();
             else entry.parent.focus();
         }
+        this.querySelector('.modal-content')?.style.removeProperty('--account-open-height');
         $(this).removeData('izzyBaseline');
     }).on('izzy:form-baseline', '.modal', function () { baseline(this); });
 

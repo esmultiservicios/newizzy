@@ -589,12 +589,7 @@ WHERE EXISTS (
 )
 AND NOT EXISTS (SELECT 1 FROM `config` WHERE `config_id`=5);
 
-CALL izzy_exec_if_table(
-    'correo',
-    "UPDATE `correo`
-     SET `correo`='izzycloud@esmultiservicios.com',
-         `graph_user`='izzycloud@esmultiservicios.com'"
-);
+-- Los remitentes y credenciales se administran por instalación. Conservar la configuración de correo.
 
 -- ============================================================================
 -- 2026-06-07 | COTIZACIÓN / ISV
@@ -1743,4 +1738,18 @@ CREATE TABLE IF NOT EXISTS user_two_factor_audit (
     target_user INT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_2fa_audit_target (target_db, target_user, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- IZZY v023. Enlaces de establecimiento y recuperación en la base principal.
+CREATE TABLE IF NOT EXISTS izzy_password_links (
+    selector CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    password_revision CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    users_id INT NOT NULL,
+    purpose VARCHAR(12) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    PRIMARY KEY (selector),
+    KEY ix_izzy_password_user (users_id,purpose,created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1212,15 +1212,12 @@ function confirmarResetUsuario(id) {
         closeOnClickOutside: false
     }).then(function (confirmado) {
         if (confirmado) {
-            resetearContra(
-                usuario.users_id,
-                usuario.server_customers_id
-            );
+            resetearContra(usuario.users_id);
         }
     });
 }
 
-function resetearContra(users_id, server_customers_id) {
+function resetearContra(users_id) {
     if (typeof showLoading === 'function') {
         showLoading('Reseteando contraseña...');
     }
@@ -1230,7 +1227,7 @@ function resetearContra(users_id, server_customers_id) {
         url: '<?php echo SERVERURL; ?>ajax/resetearContrasenaAjax.php',
         data: {
             users_id: users_id,
-            server_customers_id: server_customers_id
+            csrf: $('#izzyTwoFactorModal input[name=csrf]').first().val()
         },
         dataType: 'json'
     })

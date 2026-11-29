@@ -3245,3 +3245,17 @@ CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `v_promos_vigentes_producto
 SET SESSION foreign_key_checks = @IZZY_OLD_FK;
 
 SET SESSION sql_mode = @IZZY_OLD_MODE;
+
+-- IZZY v023. Enlaces de establecimiento y recuperación en la base principal.
+CREATE TABLE IF NOT EXISTS izzy_password_links (
+    selector CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    password_revision CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    users_id INT NOT NULL,
+    purpose VARCHAR(12) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    PRIMARY KEY (selector),
+    KEY ix_izzy_password_user (users_id,purpose,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

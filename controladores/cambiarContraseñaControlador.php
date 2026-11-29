@@ -150,45 +150,13 @@
 
 						$bccDestinatarios = [];
 
-						$asunto = "¡Cambio de Contraseña Exitoso!";
+						$asunto = "Contraseña actualizada";
+                        $mensaje = emailTemplates::title($asunto, 'Cambio confirmado', 'success')
+                            .emailTemplates::card(['Cuenta afectada'=>$correo_usuario])
+                            .emailTemplates::notice('¿No reconoce este cambio?', 'Contacte con soporte para proteger su cuenta.', 'warning')
+                            .emailTemplates::action('Revisar mi cuenta', emailTemplates::origin().'/login/', true);
 
-						$mensaje = '
-							<div style="padding: 20px;">
-								<p style="margin-bottom: 10px;">
-									¡Hola '.$colaborador_nombre.'!
-								</p>
-								
-								<p style="margin-bottom: 10px;">
-									Esperamos que se encuentre bien. Queremos informarle que se ha realizado con éxito el cambio de contraseña en el sistema IZZY.
-								</p>								
-								
-								<p style="margin-bottom: 10px;">
-									Si usted no realizó esta acción, le recomendamos ingresar al sistema y cambiar nuevamente su contraseña desde la configuración de su cuenta.
-								</p>					
-								
-								<p style="margin-bottom: 10px;">
-									<a href="'.SERVERURL.'">Clic para Acceder a IZZY</a>
-								</p>
-								
-								<p style="margin-bottom: 10px;">
-									La seguridad de su cuenta es muy importante para nosotros.
-								</p>
-																						
-								<p style="margin-bottom: 10px;">
-									Agradecemos su confianza en '.$empresa_nombre.'.
-								</p>
-								
-								<p style="margin-bottom: 10px;">
-									Saludos cordiales,
-								</p>
-								
-								<p>
-									<b>El Equipo de '.$empresa_nombre.'</b>
-								</p>                
-							</div>
-						';
-
-						$archivos_adjuntos = [];
+                        $archivos_adjuntos = [];
 
 						$sendEmail->enviarCorreo(
 							$destinatarios,
@@ -197,7 +165,8 @@
 							$mensaje,
 							$correo_tipo_id,
 							$empresa_id_sesion,
-							$archivos_adjuntos
+							$archivos_adjuntos,
+							'success'
 						);
 
 					} catch (Exception $e) {
@@ -229,371 +198,89 @@
 			return mainModel::sweetAlert($alert);
 		}
 
-		public function resetear_contraseña_controlador(){
-			$validacion = mainModel::validarSesion();
+        public function resetear_contraseña_controlador(){
+            $result = static function (bool $ok, string $message): string {
+                return json_encode(['status'=>$ok ? 'success' : 'error',
+                    'title'=>$ok ? 'Enlace solicitado' : 'No se pudo enviar el enlace',
+                    'message'=>$message], JSON_UNESCAPED_UNICODE);
+            };
+            $csrf = $_POST['csrf'] ?? null;
+            if (IZZY_PUBLIC_DEMO || !empty(mainModel::validarSesion()['error']) || !is_string($csrf)
+                || empty($_SESSION['izzy_2fa_csrf']) || !hash_equals($_SESSION['izzy_2fa_csrf'], $csrf)) {
+                return $result(false, 'La operación no está disponible para esta sesión.');
+            }
+            $targetId = filter_var($_POST['users_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if (!$targetId) return $result(false, 'Seleccione un usuario válido.');
 
-			if($validacion['error']) {
-				return mainModel::showNotification([
-					"title" => "Error de sesión",
-					"text" => $validacion['mensaje'],
-					"type" => "error",
-					"funcion" => "window.location.href = '".$validacion['redireccion']."'"
-				]);
-			}
+            try {
+                $db = $this->connection();
+                $type = (int)($_SESSION['tipo_user_id_sd'] ?? 0);
+                $stmt = $db->prepare("SELECT 1 FROM permisos WHERE tipo_user_id=? AND tipo_permiso='actualizar' AND estado=1 LIMIT 1");
+                $stmt->bind_param('i', $type);
+                $stmt->execute();
+                $authorized = $stmt->get_result()->num_rows === 1;
+                $stmt->close();
+                if (!$authorized) return $result(false, 'La sesión no tiene permiso para actualizar usuarios.');
 
-			$database = new Database();
-			
-			$contraseña = cambiarContraseñaModelo::generar_pass_complejo();
-			$users_id = $_POST['users_id'];
-			$server_customers_id = $_POST['server_customers_id'];
-			$contraseña_encriptada = mainModel::encryption($contraseña);
+                $stmt = $db->prepare('SELECT email, server_customers_id FROM users WHERE users_id=? AND estado=1');
+                $stmt->bind_param('i', $targetId);
+                $stmt->execute();
+                $target = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$target || !filter_var($target['email'], FILTER_VALIDATE_EMAIL)) {
+                    return $result(false, 'El usuario debe tener un correo válido.');
+                }
 
-			$datos = [
-				"users_id" => $users_id,
-				"contraseña" => $contraseña_encriptada
-			];
-
-			/* =========================================================
-			   OBTENER NOMBRE DEL COLABORADOR
-			   OJO: La tabla colaboradores NO tiene apellido
-			========================================================= */
-
-			$respuesta = 0;
-
-			$tablColaborador = "colaboradores";
-			$camposColaborador = ["nombre"];
-			$condicionesColaborador = ["colaboradores_id" => $users_id];
-			$orderBy = "";
-			$tablaJoin = "";
-			$condicionesJoin = [];
-
-			$resultadoColaborador = $database->consultarTabla(
-				$tablColaborador,
-				$camposColaborador,
-				$condicionesColaborador,
-				$orderBy,
-				$tablaJoin,
-				$condicionesJoin
-			);
-
-			$colaborador_nombre = "";
-
-			if (!empty($resultadoColaborador)) {
-				$colaborador_nombre = trim($resultadoColaborador[0]['nombre']);
-			}
-
-			if ($colaborador_nombre == "") {
-				$colaborador_nombre = "Usuario";
-			}
-
-			/* =========================================================
-			   OBTENER CORREO DEL USUARIO
-			========================================================= */
-
-			$tablaUsuario = "users";
-			$camposUsuario = ["email"];
-			$condicionesUsuario = ["users_id" => $users_id];
-			$orderBy = "";
-			$tablaJoin = "";
-			$condicionesJoin = [];
-
-			$resultadoUsuario = $database->consultarTabla(
-				$tablaUsuario,
-				$camposUsuario,
-				$condicionesUsuario,
-				$orderBy,
-				$tablaJoin,
-				$condicionesJoin
-			);
-
-			$correo_usuario = "";
-
-			if (!empty($resultadoUsuario)) {
-				$correo_usuario = trim($resultadoUsuario[0]['email']);
-			}
-
-			$query = cambiarContraseñaModelo::edit_contraseña_modelo($datos);
-
-			if($GLOBALS['db'] !== $GLOBALS['DB_MAIN']) {
-				$updateDBMainUsers = "UPDATE users 
-					SET password = '$contraseña_encriptada' 
-					WHERE email = '$correo_usuario' 
-					  AND server_customers_id = '$server_customers_id'";
-				
-				mainModel::connectionLogin()->query($updateDBMainUsers);
-			}
-
-			/* =========================================================
-			   OBTENER NOMBRE DE LA EMPRESA
-			========================================================= */
-
-			$empresa_id_sesion = $_SESSION['empresa_id_sd'];
-
-			$tablaEmpresa = "empresa";
-			$camposEmpresa = ["nombre"];
-			$condicionesEmpresa = ["empresa_id" => $empresa_id_sesion];
-			$orderBy = "";
-			$tablaJoin = "";
-			$condicionesJoin = [];
-
-			$resultadoEmpresa = $database->consultarTabla(
-				$tablaEmpresa,
-				$camposEmpresa,
-				$condicionesEmpresa,
-				$orderBy,
-				$tablaJoin,
-				$condicionesJoin
-			);
-		
-			$empresa_nombre = "";
-		
-			if (!empty($resultadoEmpresa)) {
-				$empresa_nombre = strtoupper(trim($resultadoEmpresa[0]['nombre']));
-			}
-
-			if ($empresa_nombre == "") {
-				$empresa_nombre = "IZZY";
-			}
-
-			if($query && $correo_usuario != "" && filter_var($correo_usuario, FILTER_VALIDATE_EMAIL)) {
-				try {
-					$sendEmail = new sendEmail();
-
-					$correo_tipo_id = "1";
-
-					$destinatarios = [
-						$correo_usuario => $colaborador_nombre
-					];
-
-					$bccDestinatarios = [];
-
-					$asunto = "¡Cambio de Contraseña Exitoso!";
-
-					$mensaje = '
-						<div style="padding: 20px;">
-							<p style="margin-bottom: 10px;">
-								¡Hola '.$colaborador_nombre.'!
-							</p>
-							
-							<p style="margin-bottom: 10px;">
-								Esperamos que se encuentre bien. Queremos informarle que se ha realizado con éxito el cambio de contraseña en el sistema IZZY.
-							</p>								
-							
-							<p style="margin-bottom: 10px;">
-								Su nueva contraseña temporal es: <b>'.$contraseña.'</b>
-							</p>	
-
-							<p style="margin-bottom: 10px;">
-								Le recomendamos iniciar sesión usando esta contraseña temporal y luego cambiarla por una de su elección.
-							</p>											
-							
-							<p style="margin-bottom: 10px;">
-								<a href="'.SERVERURL.'">Clic para Acceder a IZZY</a>
-							</p>
-							
-							<p style="margin-bottom: 10px;">
-								La seguridad de su cuenta es muy importante para nosotros.
-							</p>
-																			
-							<p style="margin-bottom: 10px;">
-								Agradecemos su confianza en '.$empresa_nombre.'.
-							</p>
-							
-							<p style="margin-bottom: 10px;">
-								Saludos cordiales,
-							</p>
-							
-							<p>
-								<b>El Equipo de '.$empresa_nombre.'</b>
-							</p>                
-						</div>
-					';
-					
-					$archivos_adjuntos = [];
-
-					$respuesta = $sendEmail->enviarCorreo(
-						$destinatarios,
-						$bccDestinatarios,
-						$asunto,
-						$mensaje,
-						$correo_tipo_id,
-						$empresa_id_sesion,
-						$archivos_adjuntos
-					);
-
-				} catch (Exception $e) {
-					$respuesta = 1;
-				} catch (Error $e) {
-					$respuesta = 1;
-				}
-			}else{
-				$respuesta = 0;
-			}
-			
-			return $respuesta;
-		}
+                require_once __DIR__.'/../core/IzzyPasswordLinks.php';
+                $links = new IzzyPasswordLinks($this->connectionDBLocal(DB_MAIN));
+                $account = $links->account($target['email'], (int)$target['server_customers_id']);
+                if (!$account || (!empty($account['db']) && $account['db'] !== $_SESSION['db_cliente'] && $_SESSION['db_cliente'] !== DB_MAIN)) {
+                    return $result(false, 'No se encontró una cuenta autorizada para este usuario.');
+                }
+                $url = $links->issue($account, 'admin_reset', emailTemplates::origin());
+                if (!$url) return $result(false, 'No se pudo generar un enlace para esta cuenta.');
+                $body = emailTemplates::title('Establezca su nueva contraseña', 'Restablecimiento administrativo', 'warning')
+                    .emailTemplates::card(['Cuenta afectada'=>$account['email']])
+                    .emailTemplates::notice('Enlace de un solo uso', 'Caduca en 30 minutos. Si no reconoce esta operación, contacte con soporte.', 'warning')
+                    .emailTemplates::action('Establecer mi contraseña', $url);
+                ob_start();
+                try {
+                    $sent = (new sendEmail())->enviarCorreo([$account['email']=>$account['name']], [],
+                        'IZZY | Establezca su nueva contraseña', $body, 1, (int)$_SESSION['empresa_id_sd'], [], 'warning');
+                } finally { ob_end_clean(); }
+                return (int)$sent === 1 ? $result(true, 'El proveedor aceptó el correo para el usuario.')
+                    : $result(false, 'El proveedor de correo no aceptó el mensaje. Inténtelo de nuevo.');
+            } catch (Throwable $error) {
+                error_log('IZZY contraseña: no se pudo enviar el enlace administrativo.');
+                return $result(false, 'La solicitud no pudo completarse.');
+            }
+        }
 
 		public function resetear_contraseña_login_controlador(){
-			$database = new Database();
-
-			$respuesta = 0;
-			$contraseña = cambiarContraseñaModelo::generar_pass_complejo();
-			$usu_forgot = $_POST['usu_forgot'];
-			$contraseña_encriptada = mainModel::encryption($contraseña);
-
-			/* =========================================================
-			   CONSULTAR LA DB DEL USUARIO
-			   OJO: colaboradores NO tiene apellido
-			========================================================= */
-
-			$query = "SELECT 
-					u.users_id,
-					u.server_customers_id,
-					c.nombre AS colaborador_nombre,
-					s.db
-				FROM users AS u
-				INNER JOIN colaboradores AS c
-					ON u.colaboradores_id = c.colaboradores_id
-				LEFT JOIN server_customers AS s
-					ON u.server_customers_id = s.server_customers_id
-				WHERE u.email = '$usu_forgot'";
-
-			$resultUser = mainModel::connectionLogin()->query($query);
-
-			if($resultUser && $resultUser->num_rows > 0){
-				$ConsultaDBPrincipal = $resultUser->fetch_assoc();
-
-				$db_cosulta = $ConsultaDBPrincipal['db'];
-				$colaborador_nombre = $ConsultaDBPrincipal['colaborador_nombre'];
-				$server_customers_id = $ConsultaDBPrincipal['server_customers_id'];
-
-				if ($colaborador_nombre == "") {
-					$colaborador_nombre = "Usuario";
-				}
-
-				$query = "SELECT 
-						u.users_id,
-						e.empresa_id,
-						e.nombre AS empresa_nombre
-					FROM users AS u
-					INNER JOIN empresa AS e
-						ON u.empresa_id = e.empresa_id
-					WHERE u.email = '$usu_forgot' 
-					  AND u.server_customers_id = '$server_customers_id'";
-
-				$resultQuery = mainModel::connectionDBLocal($db_cosulta)->query($query);
-
-				if($resultQuery && $resultQuery->num_rows > 0){
-					$ConsultaQuery = $resultQuery->fetch_assoc();
-
-					$users_id = $ConsultaQuery['users_id'];
-					$empresa_id = $ConsultaQuery['empresa_id'];
-					$empresa_nombre = strtoupper(trim($ConsultaQuery['empresa_nombre']));
-						
-					$update = "UPDATE users 
-						SET password = '$contraseña_encriptada' 
-						WHERE users_id = '$users_id'";
-
-					mainModel::connectionDBLocal($db_cosulta)->query($update);
-
-					if($db_cosulta !== $GLOBALS['DB_MAIN']) {
-						$updateDBMainUsers = "UPDATE users 
-							SET password = '$contraseña_encriptada' 
-							WHERE email = '$usu_forgot' 
-							  AND server_customers_id = '$server_customers_id'";
-						
-						mainModel::connectionLogin()->query($updateDBMainUsers);
-					}
-
-					if ($empresa_nombre == "") {
-						$empresa_nombre = "IZZY";
-					}
-
-					if($usu_forgot != "" && filter_var($usu_forgot, FILTER_VALIDATE_EMAIL)) {
-						try {
-							$sendEmail = new sendEmail();
-
-							$correo_tipo_id = "1";
-
-							$destinatarios = [
-								$usu_forgot => $colaborador_nombre
-							];
-
-							$bccDestinatarios = [];
-
-							$asunto = "¡Cambio de Contraseña Exitoso!";
-
-							$mensaje = '
-								<div style="padding: 20px;">
-									<p style="margin-bottom: 10px;">
-										¡Hola '.$colaborador_nombre.'!
-									</p>
-									
-									<p style="margin-bottom: 10px;">
-										Esperamos que se encuentre bien. Queremos informarle que se ha realizado con éxito el cambio de contraseña en el sistema IZZY.
-									</p>								
-									
-									<p style="margin-bottom: 10px;">
-										Su nueva contraseña temporal es: <b>'.$contraseña.'</b>
-									</p>	
-
-									<p style="margin-bottom: 10px;">
-										Le recomendamos iniciar sesión usando esta contraseña temporal y luego cambiarla por una de su elección.
-									</p>											
-									
-									<p style="margin-bottom: 10px;">
-										<a href="'.SERVERURL.'">Clic para Acceder a IZZY</a>
-									</p>
-									
-									<p style="margin-bottom: 10px;">
-										La seguridad de su cuenta es muy importante para nosotros.
-									</p>
-																						
-									<p style="margin-bottom: 10px;">
-										Agradecemos su confianza en '.$empresa_nombre.'.
-									</p>
-									
-									<p style="margin-bottom: 10px;">
-										Saludos cordiales,
-									</p>
-									
-									<p>
-										<b>El Equipo de '.$empresa_nombre.'</b>
-									</p>                
-								</div>
-							';
-
-							$archivos_adjuntos = [];
-
-							$respuesta = $sendEmail->enviarCorreo(
-								$destinatarios,
-								$bccDestinatarios,
-								$asunto,
-								$mensaje,
-								$correo_tipo_id,
-								$empresa_id,
-								$archivos_adjuntos
-							);
-
-						} catch (Exception $e) {
-							$respuesta = 1;
-						} catch (Error $e) {
-							$respuesta = 1;
-						}
-					}else{
-						$respuesta = 1;
-					}
-
-				}else{
-					$respuesta = 3;
-				}
-
-			}else{
-				$respuesta = 3;
-			}
-
-			$result_valid_user = cambiarContraseñaModelo::valid_user($usu_forgot);
-			
-			return $respuesta;
-		}
-	}
+            if (IZZY_PUBLIC_DEMO || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') return 0;
+            $email = $_POST['usu_forgot'] ?? '';
+            if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) return 1;
+            try {
+                require_once __DIR__.'/../core/IzzyPasswordLinks.php';
+                $links = new IzzyPasswordLinks($this->connectionDBLocal(DB_MAIN));
+                $account = $links->account(trim($email));
+                if (!$account) return 1;
+                $url = $links->issue($account, 'recovery', emailTemplates::origin());
+                if (!$url) return 1;
+                $body = emailTemplates::title('Restablecer contraseña', 'Seguridad de su cuenta', 'warning')
+                    .'<p>Hola, <strong>'.emailTemplates::esc($account['name']).'</strong>.</p>'
+                    .'<p>Hemos recibido una solicitud para restablecer su contraseña.</p>'
+                    .emailTemplates::card(['Cuenta asociada'=>$account['email']])
+                    .emailTemplates::action('Restablecer mi contraseña', $url)
+                    .emailTemplates::notice('Aviso importante', 'El enlace dura 30 minutos y es de un solo uso. Si no solicitó el cambio, ignore este mensaje.', 'warning');
+                ob_start();
+                try {
+                    (new sendEmail(DB_MAIN))->enviarCorreo([$account['email']=>$account['name']], [],
+                        'IZZY | Restablecer contraseña', $body, 1, 1, [], 'warning');
+                } finally { ob_end_clean(); }
+            } catch (Throwable $error) {
+                error_log('IZZY recuperación: error interno al solicitar un enlace.');
+            }
+            return 1;
+        }
+    }

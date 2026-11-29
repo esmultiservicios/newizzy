@@ -232,6 +232,12 @@ function initConfig()
         return;
     }
 
+    if (IZZY_PUBLIC_DEMO && !empty($_SESSION['user_sd'])
+        && ((int)$_SESSION['user_sd'] !== 1 || (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) !== DB_MAIN)) {
+        $_SESSION = ['user_sd'=>null];
+        session_regenerate_id(true);
+    }
+
     if (session_status() === PHP_SESSION_ACTIVE) {
         if (
             isset($_SESSION['db_cliente']) &&

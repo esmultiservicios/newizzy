@@ -38,6 +38,36 @@ try {
         WHERE sc.sistema_id=1 AND sc.estado=1 AND sc.db_imported=1
         AND sc.db <> ? AND sc.db REGEXP '^[a-zA-Z0-9_]{1,64}$'";
     $mainName = DB_MAIN;
+    $notifyChange = static function (bool $active) use ($model, $database, $id): void {
+        register_shutdown_function(static function () use ($model, $database, $id, $active): void {
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+            ob_start();
+            try {
+                $account = $model->connectionDBLocal($database);
+                $stmt = $account->prepare("SELECT email, username, empresa_id FROM users WHERE users_id=? AND estado=1");
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                $user = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$user || !filter_var($user['email'], FILTER_VALIDATE_EMAIL)) return;
+                require_once __DIR__.'/correo/sendEmail.php';
+                $tone = $active ? 'success' : 'warning';
+                $body = emailTemplates::title($active ? 'Su cuenta está más protegida' : 'Verificación desactivada',
+                    $active ? 'Verificación en dos pasos activa' : 'Cambio de seguridad', $tone)
+                    .emailTemplates::card(['Cuenta asociada'=>$user['email']], 'Aplicación autenticadora')
+                    .emailTemplates::notice('Protección de su cuenta', $active
+                        ? 'En sus próximos inicios de sesión deberá ingresar el código de su autenticador.'
+                        : 'Puede volver a configurar un autenticador desde Seguridad de la cuenta.', $tone)
+                    .emailTemplates::notice('¿No reconoce esta actividad?', 'Contacte a soporte para proteger su cuenta.', 'warning')
+                    .emailTemplates::action('Revisar mi cuenta', emailTemplates::origin().'/login/', true);
+                (new sendEmail($database))->enviarCorreo([$user['email']=>$user['username']], [],
+                    $active ? 'IZZY | Verificación en dos pasos activada' : 'IZZY | Verificación en dos pasos desactivada',
+                    $body, 1, (int)$user['empresa_id'], [], $tone);
+            } catch (Throwable $error) {
+                error_log('IZZY 2FA: no se pudo emitir la notificación de cambio.');
+            } finally { ob_end_clean(); }
+        });
+    };
     if ($action === 'status') {
         $context = null;
         if ($database !== DB_MAIN && (int)($_SESSION['privilegio_sd'] ?? 0) === 2) {
@@ -64,13 +94,13 @@ try {
         if (!$identity) $send(['message'=>'Cuenta inactiva.'], 403);
         $before = max(0, (int)($_POST['before'] ?? 0));
         $stmt = $account->prepare('SELECT historial_acceso_id id, fecha, acceso FROM historial_acceso
-            WHERE colaboradores_id=? AND (?=0 OR historial_acceso_id<?) ORDER BY historial_acceso_id DESC LIMIT 11');
+            WHERE colaboradores_id=? AND (?=0 OR historial_acceso_id<?) ORDER BY historial_acceso_id DESC LIMIT 6');
         $stmt->bind_param('iii', $identity['colaboradores_id'], $before, $before);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
-        $activity = array_slice($rows, 0, 10);
-        $next = count($rows)>10 ? (int)$activity[9]['id'] : null;
+        $activity = array_slice($rows, 0, 5);
+        $next = count($rows)>5 ? (int)$activity[4]['id'] : null;
         $stmt = $main->prepare('SELECT COUNT(DISTINCT family_id) total FROM api_auth_refresh_tokens
             WHERE db_cliente=? AND users_id=? AND rotated_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()');
         $stmt->bind_param('si', $database, $id);
@@ -96,6 +126,7 @@ try {
         $stmt->execute();
         $stmt->close();
         unset($_SESSION['izzy_2fa_pending']);
+        $notifyChange(true);
         $send(['enabled'=>true,'message'=>'Verificación en dos pasos activada.']);
     }
 
@@ -289,16 +320,22 @@ try {
         }
 
         if ($changed && filter_var($target['email'], FILTER_VALIDATE_EMAIL)) {
-            register_shutdown_function(static function () use ($targetDb, $target) {
+            register_shutdown_function(static function () use ($target) {
+                if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+                ob_start();
                 try {
-                    require_once __DIR__.'/correo/NotificationService.php';
-                    (new NotificationService())->notifyUser($targetDb, (int)$target['empresa_id'],
-                        $target['email'], $target['text'], 'IZZY · Restablecimiento de verificación en dos pasos',
-                        'Un administrador restableció tu autenticador. Ingresa a Seguridad de la cuenta para configurarlo nuevamente.',
-                        [], [], 'security');
+                    require_once __DIR__.'/correo/sendEmail.php';
+                    $title = 'Restablecimiento de verificación en dos pasos';
+                    $body = emailTemplates::title($title, 'Cambio administrativo', 'warning')
+                        .emailTemplates::card(['Cuenta afectada'=>$target['email']])
+                        .emailTemplates::notice('Configure nuevamente su autenticador',
+                            'Un administrador retiró la vinculación anterior y cerró las sesiones móviles registradas.', 'warning')
+                        .emailTemplates::action('Revisar mi cuenta', emailTemplates::origin().'/login/', true);
+                    (new sendEmail())->enviarCorreo([$target['email']=>$target['text']], [], 'IZZY | '.$title,
+                        $body, 1, (int)($_SESSION['empresa_id_sd'] ?? 0), [], 'warning');
                 } catch (Throwable $error) {
                     error_log('IZZY 2FA: no se pudo emitir la notificación de restablecimiento.');
-                }
+                } finally { ob_end_clean(); }
             });
         }
         $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required']),
@@ -310,6 +347,7 @@ try {
     $stmt->execute();
     $stmt->close();
     unset($_SESSION['izzy_2fa_pending']);
+    if ($state) $notifyChange(false);
     $send(['enabled'=>false,'mobile'=>false,'message'=>'Verificación en dos pasos desactivada.']);
 } catch (Throwable $error) {
     error_log('IZZY 2FA: fallo en configuración ('.get_class($error).' '.$error->getCode().')');

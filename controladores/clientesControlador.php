@@ -400,7 +400,7 @@ class clientesControlador extends clientesModelo {
 
                 }
 
-                if ($password === '') $password = bin2hex(random_bytes(16));
+                $password = bin2hex(random_bytes(32));
 
             } elseif ($password !== ($_POST['user_repeatpass'] ?? null)) {
 
@@ -553,30 +553,17 @@ class clientesControlador extends clientesModelo {
             $faseRegistro = 'registro_cuenta';
             $account = $this->registrarServerCustomer($clientesId, random_int(10000000, 99999999), $database, $validar, $planId, $sistema, $cn, $accountId);
             $customerCode = (int)$account['codigo_cliente'];
-            $safeName = htmlspecialchars($nombre, ENT_QUOTES, 'UTF-8');
-
-            $safeCompany = htmlspecialchars($empresa, ENT_QUOTES, 'UTF-8');
-
-            $safePlan = htmlspecialchars($planName, ENT_QUOTES, 'UTF-8');
-            $safeEmail = htmlspecialchars($correo, ENT_QUOTES, 'UTF-8');
-            $origin = $publicRegistration ? 'Registro público' : 'Alta desde Clientes';
+            require_once __DIR__.'/../core/correo/emailTemplates.php';
+            $origin = $publicRegistration ? 'Registro público' : 'Creación administrativa';
             $faseRegistro = 'cola_correo';
-
-            $this->encolarCorreoRegistro('registro_user_'.$accountId, [$correo => $nombre],
-
-                'IZZY | Confirmación de registro',
-
-                "<p>Hola, <strong>{$safeName}</strong>.</p><p>Recibimos el registro de <strong>{$safeCompany}</strong> en el <strong>plan {$safePlan} de IZZY</strong>.</p><p><strong>Código de cliente {$customerCode}</strong>. Guárdelo como referencia para soporte.</p>"
-                . '<p><span style="display:inline-block;border-radius:20px;background:#e6f3fb;color:#13466b;padding:5px 12px;font-weight:bold">En preparación</span></p>'
-                . '<p>Estamos configurando el espacio de trabajo y la cuenta de acceso. Normalmente toma alrededor de dos minutos. El tiempo puede variar. Cuando esté listo, recibirá un correo con las instrucciones para ingresar.</p>'
-                . ($publicRegistration ? '<p>Puede cerrar el formulario y guardar la contraseña que eligió.</p>' : '<p>El siguiente correo le indicará cómo establecer su contraseña.</p>')
-                . '<p><strong>Equipo de IZZY · ES MULTISERVICIOS</strong><br><a href="https://izzycloud.app">Visita nuestra web de IZZY</a></p>', $cn);
-
+            $confirmation = $publicRegistration ? 'IZZY | Confirmación de registro' : 'IZZY | Confirmación de creación de cuenta';
+            $this->encolarCorreoRegistro('registro_user_'.$accountId, [$correo=>$nombre], $confirmation,
+                emailTemplates::registration($nombre, $empresa, $planName, (string)$customerCode, !$publicRegistration), $cn);
             $this->encolarCorreoRegistro('registro_admin_'.$accountId, $this->destinatariosRegistro($cn),
-
-                'IZZY | Nuevo cliente registrado',
-
-                "<p><strong>En preparación</strong> · {$origin}</p><p><strong>Empresa:</strong> <strong>{$safeCompany}</strong><br><strong>Titular:</strong> {$safeName}<br><strong>Correo:</strong> {$safeEmail}<br><strong>Plan:</strong> {$safePlan}<br><strong>Código:</strong> {$customerCode}<br><strong>Cuenta:</strong> {$accountId}</p><p>La empresa se activará al terminar la importación.</p>", $cn);
+                'IZZY | Nuevo cliente registrado', emailTemplates::admin([
+                    'Empresa'=>$empresa, 'Titular'=>$nombre, 'Correo'=>$correo, 'Plan'=>$planName,
+                    'Código de cliente'=>$customerCode, 'Cuenta'=>$accountId, 'Origen'=>$origin,
+                ], emailTemplates::origin().'/clientes/', false), $cn);
 
             $faseRegistro = 'cola_importacion';
 
@@ -1592,7 +1579,7 @@ class clientesControlador extends clientesModelo {
 
                 'rtn' => $rtn,
 
-                'login_url' => SERVERURL . 'login/',
+                'login_url' => emailTemplates::origin() . '/login/',
                 'managed_registration' => (int)($_POST['clientes_id'] ?? 0) > 0,
                 'eslogan' => mb_substr(trim($_POST['eslogan'] ?? ''), 0, 50),
                 'otra_informacion' => mb_substr(trim($_POST['otra_informacion'] ?? ''), 0, 50),

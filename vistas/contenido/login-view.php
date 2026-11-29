@@ -11,6 +11,7 @@
     $enableDemoSignupForTesting = !IZZY_PUBLIC_DEMO;
     $showSignup = !$isDemoLogin || $enableDemoSignupForTesting;
     $showRememberLogin = !$isDemoLogin;
+    $showRecovery = !$isDemoLogin || IZZY_DEMO_2FA_TEST;
 
     // Evita que el navegador reutilice una vista antigua del login después de publicar cambios.
     if (!headers_sent()) {
@@ -183,7 +184,7 @@
                                 <i class="fas fa-sign-in-alt" aria-hidden="true"></i><span>Iniciar sesión</span>
                             </button>
                         </div>
-                        <?php if (!$isDemoLogin): ?>
+                        <?php if ($showRecovery): ?>
                         <div class="auth-link-row">
                             <a href="#" id="forgot_pswd" tabindex="6" class="auth-forgot-link">
                                 <span class="auth-forgot-icon"><i class="fas fa-key" aria-hidden="true"></i></span>
@@ -210,7 +211,8 @@
                     <p class="auth-account-block">Entra con los datos de demostración para recorrer el panel y los módulos de IZZY.</p>
                     <?php endif; ?>
 
-                    <div class="auth-extra-actions">
+                    <div class="auth-extra-actions<?= IZZY_DEMO_SITE ? ' auth-extra-single' : '' ?>">
+                        <?php if (!IZZY_DEMO_SITE): ?>
                         <a class="auth-extra-card demo" href="https://demo.izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-play" aria-hidden="true"></i></span>
                             <span>
@@ -219,6 +221,7 @@
                             </span>
                             <i class="fas fa-arrow-right auth-extra-arrow" aria-hidden="true"></i>
                         </a>
+                        <?php endif; ?>
 
                         <a class="auth-extra-card website" href="https://izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-globe-americas" aria-hidden="true"></i></span>
@@ -262,7 +265,7 @@
                 </form>
 
                 <!-- RECUPERACIÓN -->
-                <?php if (!$isDemoLogin): ?>
+                <?php if ($showRecovery): ?>
 <form class="form-reset auth-view" id="forgot_form" novalidate autocomplete="off">
                     <div class="auth-view-symbol" aria-hidden="true">
                         <span><i class="fas fa-unlock-alt"></i></span>
@@ -300,6 +303,7 @@
                     </div>
                     <div class="auth-explore-intro"><i class="fas fa-compass" aria-hidden="true"></i><span><strong>Mientras recuperas tu acceso</strong><small>También puedes conocer <strong class="izzy-word">IZZY</strong> y explorar la experiencia demo.</small></span></div>
                     <div class="auth-extra-actions auth-extra-actions-compact">
+                        <?php if (!IZZY_DEMO_SITE): ?>
                         <a class="auth-extra-card demo" href="https://demo.izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-play" aria-hidden="true"></i></span>
                             <span>
@@ -308,6 +312,7 @@
                             </span>
                             <i class="fas fa-arrow-right auth-extra-arrow" aria-hidden="true"></i>
                         </a>
+                        <?php endif; ?>
 
                         <a class="auth-extra-card website" href="https://izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-globe-americas" aria-hidden="true"></i></span>
@@ -417,6 +422,7 @@
                         </button>
                     </div>
                     <div class="auth-extra-actions auth-extra-actions-compact">
+                        <?php if (!IZZY_DEMO_SITE): ?>
                         <a class="auth-extra-card demo" href="https://demo.izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-play" aria-hidden="true"></i></span>
                             <span>
@@ -425,6 +431,7 @@
                             </span>
                             <i class="fas fa-arrow-right auth-extra-arrow" aria-hidden="true"></i>
                         </a>
+                        <?php endif; ?>
 
                         <a class="auth-extra-card website" href="https://izzycloud.app/" target="_blank" rel="noopener">
                             <span class="auth-extra-icon"><i class="fas fa-globe-americas" aria-hidden="true"></i></span>

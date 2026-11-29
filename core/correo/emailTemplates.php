@@ -1,147 +1,126 @@
 <?php
-// core/correo/emailTemplates.php
 
-require_once __DIR__ . '/../configGenerales.php';
-require_once __DIR__ . '/../configAPP.php';
+class emailTemplates
+{
+    public const LOGO_CID = 'izzy-institucional';
+    private const NAVY = '#112B40';
+    private const BLUE = '#0878B5';
+    private const PALETTE = [
+        'info'=>['#0878B5','#E8F3FA','#174363','ℹ'],
+        'success'=>['#159447','#DEF6E8','#17613A','✓'],
+        'warning'=>['#C08000','#FFF2D9','#77490A','!'],
+        'critical'=>['#DC3545','#FFE9EC','#962438','!'],
+    ];
 
-class emailTemplates {
-    public function __construct() {}
-
-    private function esc($value) {
-        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+    public static function logoBytes(): string
+    {
+        static $bytes;
+        return $bytes ??= (string)@file_get_contents(dirname(__DIR__, 2).'/vistas/plantilla/img/izzy-logo-correo.png');
     }
 
-    private function safeUrl($value) {
-        $value = trim((string)$value);
-        return filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
+    public static function origin(string $host = ''): string
+    {
+        return strtolower($host ?: ($_SERVER['SERVER_NAME'] ?? '')) === 'demo.izzycloud.app'
+            ? 'https://demo.izzycloud.app' : 'https://sistema.izzycloud.app';
     }
 
-    private function plantillaBase($titulo, $contenido, $datosEmpresa, $tipo = 'info') {
-        $year = date('Y');
-        $nombreEmpresa = trim((string)($datosEmpresa['nombre'] ?? $datosEmpresa['empresa'] ?? 'ES MULTISERVICIOS'));
-        $eslogan = 'Más que servicio, construimos soluciones';
-        $ubicacion = trim((string)($datosEmpresa['ubicacion'] ?? ''));
-        $telefono = trim((string)($datosEmpresa['telefono'] ?? ''));
-        $celular = trim((string)($datosEmpresa['celular'] ?? ''));
-        $correo = trim((string)($datosEmpresa['correo'] ?? ''));
-        $sitioweb = $this->safeUrl($datosEmpresa['sitioweb'] ?? '');
-        $urlLogo = $this->safeUrl($datosEmpresa['url_logo'] ?? '');
+    public static function esc($value): string
+    {
+        return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
 
-        $nombreEmpresaHtml = $this->esc($nombreEmpresa);
-        $tituloHtml = $this->esc($titulo);
-        $esloganHtml = $this->esc($eslogan);
-        $ubicacionHtml = $this->esc($ubicacion);
-        $telefonoHtml = $this->esc($telefono);
-        $celularHtml = $this->esc($celular);
-        $correoHtml = $this->esc($correo);
-        $sitioHtml = $this->esc($sitioweb);
+    private static function colors(string $type): array
+    {
+        return self::PALETTE[$type] ?? self::PALETTE['info'];
+    }
 
-        $tipo = strtolower(trim((string)$tipo));
-        $accent = '#0EA5A8';
-        $badge = 'Información';
-        if ($tipo === 'success') { $accent = '#14804A'; $badge = 'Confirmación'; }
-        elseif ($tipo === 'warning') { $accent = '#B26A00'; $badge = 'Importante'; }
-        elseif ($tipo === 'security') { $accent = '#17324D'; $badge = 'Seguridad'; }
-        elseif ($tipo === 'billing') { $accent = '#0EA5A8'; $badge = 'Facturación'; }
-        elseif ($tipo === 'audit') { $accent = '#5E6C84'; $badge = 'Auditoría'; }
+    public static function title(string $title, string $badge = '', string $type = 'info', string $symbol = ''): string
+    {
+        [, $soft,$ink,$icon] = self::colors($type);
+        return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 16px"><tr>'
+            .'<td width="54" valign="top"><span aria-hidden="true" style="display:inline-block;text-align:center;width:40px;line-height:40px;border-radius:10px;background:'.$soft.';color:'.$ink.';font-size:22px;font-weight:bold">'.self::esc($symbol ?: $icon).'</span></td>'
+            .'<td valign="middle"><h1 style="margin:0;color:'.self::NAVY.';font-size:21px;line-height:1.25">'.self::esc($title).'</h1>'
+            .($badge === '' ? '' : '<span style="display:inline-block;margin-top:5px;padding:2px 8px;border-radius:12px;background:'.$soft.';color:'.$ink.';font-size:11px;font-weight:bold">'.self::esc($badge).'</span>')
+            .'</td></tr></table>';
+    }
 
-        $logoHtml = '';
-        if ($urlLogo !== '') {
-            $logoHtml = '<img src="'.$this->esc($urlLogo).'" alt="'.$nombreEmpresaHtml.'" width="104" style="display:block;width:104px;max-width:104px;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;">';
-        } else {
-            $logoHtml = '<div style="font-family:Arial Black,Arial,Helvetica,sans-serif;font-size:30px;line-height:1.1;font-weight:900;letter-spacing:-2px;color:#1477EF;text-align:center;">IZZY.</div>';
+    public static function card(array $fields, string $title = ''): string
+    {
+        $rows = $title === '' ? '' : '<tr><td style="padding:10px 14px;color:'.self::NAVY.';background:#DCEEF9;font-weight:bold">'.self::esc($title).'</td></tr>';
+        foreach ($fields as $label=>$value) {
+            if ($value === null || $value === '') continue;
+            $rows .= '<tr><td style="padding:10px 14px;border-top:1px solid #D7E4ED;overflow-wrap:anywhere"><span style="font-size:12px;color:#40576A">'.self::esc($label).'</span><br><strong style="color:'.self::NAVY.'">'.self::esc($value).'</strong></td></tr>';
         }
-
-        $contactos = array();
-        if ($telefonoHtml !== '') $contactos[] = 'Tel. '.$telefonoHtml;
-        if ($celularHtml !== '') $contactos[] = 'Cel. '.$celularHtml;
-        if ($correoHtml !== '') $contactos[] = $correoHtml;
-        $contactoHtml = implode('<br>', $contactos);
-
-        $webHtml = $sitioweb !== ''
-            ? '<a href="'.$this->esc($sitioweb).'" style="color:#0EA5A8;text-decoration:none;font-weight:700;">'.$sitioHtml.'</a>'
-            : '';
-
-        $footerMeta = array_filter(array($ubicacionHtml, $contactoHtml, $webHtml));
-        $footerMetaHtml = implode('<br>', $footerMeta);
-
-        return '<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="color-scheme" content="light">
-<title>'.$tituloHtml.' | '.$nombreEmpresaHtml.'</title>
-<style>
-@media only screen and (max-width: 620px) {
-  .izzy-shell { width:100% !important; max-width:100% !important; }
-  .izzy-pad { padding-left:14px !important; padding-right:14px !important; }
-  .izzy-title { font-size:21px !important; line-height:1.3 !important; }
-  .izzy-body { font-size:14px !important; line-height:1.55 !important; }
-  .izzy-logo-wrap { padding-top:14px !important; padding-bottom:12px !important; }
-  .izzy-card { padding:12px !important; }
-  .izzy-body img { max-width:100% !important; height:auto !important; }
-  .izzy-body a { overflow-wrap:anywhere !important; word-wrap:break-word !important; }
-  .izzy-numeric { white-space:nowrap !important; word-break:normal !important; overflow-wrap:normal !important; }
-  .izzy-detail-label, .izzy-detail-value { width:auto !important; display:block !important; }
-}
-</style>
-</head>
-<body style="margin:0;padding:0;background:#F7F9FC;font-family:Arial,Helvetica,sans-serif;color:#172B4D;-webkit-text-size-adjust:100%;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F7F9FC;"><tr><td align="center" style="padding:12px 8px;">
-<!--[if mso]><table role="presentation" width="560" align="center"><tr><td><![endif]-->
-<table role="presentation" class="izzy-shell" cellspacing="0" cellpadding="0" align="center" width="100%" style="width:100%;max-width:560px;table-layout:fixed;background:#FFFFFF;border:1px solid #DDE3EA;"><tr><td align="left">
-<div class="izzy-logo-wrap" style="padding:16px 14px 14px;text-align:center;border-bottom:1px solid #DDE3EA;">'.$logoHtml.'</div>
-<div style="height:4px;background:'.$accent.';font-size:0;line-height:0;">&nbsp;</div>
-<div class="izzy-pad" style="padding:16px 16px 5px;box-sizing:border-box;">
-<span style="display:inline-block;padding:6px 10px;background:#F7F9FC;border:1px solid #DDE3EA;border-radius:999px;color:'.$accent.';font-size:11px;line-height:1.2;font-weight:800;letter-spacing:.7px;text-transform:uppercase;">'.$this->esc($badge).'</span>
-<h1 class="izzy-title" style="margin:9px 0 0;font-size:23px;line-height:1.28;color:#17324D;font-weight:800;overflow-wrap:break-word;">'.$tituloHtml.'</h1>
-'.($esloganHtml !== '' ? '<p style="margin:7px 0 0;font-size:13px;line-height:1.5;color:#5E6C84;">'.$esloganHtml.'</p>' : '').'
-</div>
-<div class="izzy-pad izzy-body" style="padding:10px 16px 20px;box-sizing:border-box;max-width:100%;font-size:16px;line-height:1.6;color:#253858;overflow-wrap:anywhere;word-wrap:break-word;">'.$contenido.'</div>
-<div style="padding:0 16px;"><div style="height:1px;background:#DDE3EA;font-size:0;line-height:0;">&nbsp;</div></div>
-<div class="izzy-pad" style="padding:14px 16px 18px;box-sizing:border-box;background:#F7F9FC;color:#5E6C84;font-size:12px;line-height:1.6;text-align:center;overflow-wrap:anywhere;">
-<div style="font-weight:800;color:#17324D;">'.$nombreEmpresaHtml.'</div>
-'.($footerMetaHtml !== '' ? '<div style="margin-top:6px;">'.$footerMetaHtml.'</div>' : '').'
-<div style="margin-top:12px;color:#6B778C;">Este es un mensaje automático. Por favor, no responda directamente a este correo.</div>
-<div style="margin-top:8px;color:#6B778C;">© '.$year.' '.$nombreEmpresaHtml.' · Todos los derechos reservados</div>
-</div>
-</td></tr></table>
-<!--[if mso]></td></tr></table><![endif]-->
-</td></tr></table>
-</body>
-</html>';
+        return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #D7E4ED;border-radius:9px;background:#EFF6FB;margin:12px 0;table-layout:fixed">'.$rows.'</table>';
     }
 
-    public function plantillaContenido($titulo, $contenidoHtml, $datosEmpresa, $tipo = 'info') {
-        return $this->plantillaBase($titulo, $contenidoHtml, $datosEmpresa, $tipo);
+    public static function notice(string $title, string $body, string $type = 'info'): string
+    {
+        [, $soft,$ink,$icon] = self::colors($type);
+        return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:'.$soft.';border-radius:8px;margin:12px 0"><tr><td style="padding:11px 14px;color:'.$ink.'">'
+            .'<strong>'.$icon.' '.self::esc($title).'</strong><br>'.self::esc($body).'</td></tr></table>';
     }
 
-    public function plantillaBienvenida($datosUsuario, $datosEmpresa) {
-        $loginUrl = rtrim(SERVERURL, '/') . '/login/';
-        $nombre = $this->esc($datosUsuario['nombre'] ?? 'Usuario');
-        $empresa = $this->esc($datosUsuario['empresa'] ?? '');
-        $email = $this->esc($datosUsuario['email'] ?? '');
-        $password = $this->esc($datosUsuario['password'] ?? '');
-
-        $contenido = '<p style="margin:0 0 16px;">Hola <strong>'.$nombre.'</strong>,</p>
-<p style="margin:0 0 18px;">Tu cuenta en IZZY fue creada correctamente. Estas credenciales son personales y fueron enviadas únicamente a tu correo.</p>
-<div class="izzy-card" style="padding:18px;background:#F7F9FC;border:1px solid #DDE3EA;border-left:4px solid #0EA5A8;border-radius:8px;">
-<div style="margin-bottom:10px;"><strong style="color:#17324D;">Empresa</strong><br>'.$empresa.'</div>
-<div style="margin-bottom:10px;"><strong style="color:#17324D;">Usuario</strong><br>'.$email.'</div>
-<div><strong style="color:#17324D;">Contraseña temporal</strong><br><span style="font-family:Consolas,Monaco,monospace;font-weight:700;">'.$password.'</span></div>
-</div>
-<p style="margin:18px 0 0;">Por seguridad, cambia tu contraseña después del primer acceso.</p>
-<p style="margin:22px 0 0;text-align:center;"><a href="'.$this->esc($loginUrl).'" style="display:inline-block;padding:12px 22px;background:#17324D;color:#FFFFFF;text-decoration:none;border-radius:7px;font-weight:800;">Ingresar a IZZY</a></p>';
-
-        return $this->plantillaBase('Bienvenido a IZZY', $contenido, $datosEmpresa, 'security');
+    public static function action(string $label, string $url, bool $secondary = false): string
+    {
+        if (!filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') return '';
+        $safe = self::esc($url);
+        return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0 8px"><tr><td align="center" bgcolor="'.($secondary ? self::NAVY : self::BLUE).'" style="border-radius:7px">'
+            .'<a href="'.$safe.'" style="display:block;padding:11px;color:#fff;text-decoration:none;font-weight:bold">↗ '.self::esc($label).'</a></td></tr></table>'
+            .'<p style="margin:0 0 12px;font-size:12px;color:#40576A;overflow-wrap:anywhere;word-break:break-word">Si el botón no funciona, copie y pegue el siguiente enlace en su navegador.<br>'
+            .'<a href="'.$safe.'" style="color:#086DA3;overflow-wrap:anywhere;word-break:break-all">'.$safe.'</a></p>';
     }
 
-    public function plantillaGenerica($titulo, $mensaje, $datosEmpresa, $accion = null, $tipo = 'info') {
-        $contenido = $mensaje;
-        if ($accion && !empty($accion['url']) && !empty($accion['texto'])) {
-            $contenido .= '<p style="margin:22px 0 0;text-align:center;"><a href="'.$this->esc($accion['url']).'" style="display:inline-block;padding:12px 22px;background:#17324D;color:#FFFFFF;text-decoration:none;border-radius:7px;font-weight:800;">'.$this->esc($accion['texto']).'</a></p>';
-        }
-        return $this->plantillaBase($titulo, $contenido, $datosEmpresa, $tipo);
+    public static function registration(string $name, string $company, string $plan, string $code, bool $managed): string
+    {
+        return self::title($managed ? 'Cuenta creada' : '¡Registro recibido!', 'En preparación', 'info', '▤')
+            .'<p>Hola, <strong>'.self::esc($name).'</strong>.</p><p>'.($managed
+                ? 'Hemos creado su cuenta de IZZY. Estamos preparando su espacio de trabajo y le notificaremos cuando esté disponible.'
+                : 'Hemos recibido su registro y estamos preparando su espacio de trabajo.').'</p>'
+            .self::card(['Empresa'=>$company,'Plan'=>$plan,'Código de cliente'=>$code])
+            .'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:12px 0;text-align:center;font-size:12px"><tr><td width="33%" style="color:#17613A">✓ Registro</td><td width="34%" style="color:#0878B5">● Preparación</td><td width="33%" style="color:#506275">○ Activación</td></tr></table>'
+            .self::notice('¿Qué sucede ahora?', 'Le enviaremos otro correo cuando su cuenta esté lista para ingresar.');
+    }
+
+    public static function access(string $name, array $details, string $login, string $setup = ''): string
+    {
+        return self::title('¡Bienvenido a IZZY!', 'Acceso habilitado', 'success')
+            .'<p>Hola, <strong>'.self::esc($name).'</strong>.</p><p>Su espacio de trabajo está listo.</p>'
+            .self::card($details, 'Información de su cuenta')
+            .($setup === '' ? '<p>Inicie sesión con su correo y la contraseña que eligió al registrarse.</p>'
+                : self::notice('Proteja su cuenta', 'Establezca su contraseña mediante el enlace individual antes de iniciar sesión. El enlace caduca y es de un solo uso.', 'warning')
+                .self::action('Establecer mi contraseña', $setup))
+            .self::action('Iniciar sesión en IZZY', $login, $setup !== '');
+    }
+
+    public static function admin(array $details, string $url, bool $ready): string
+    {
+        $type = $ready ? 'success' : 'info';
+        return self::title($ready ? 'Nuevo acceso habilitado' : 'Nuevo cliente registrado', (string)($details['Origen'] ?? ''), $type)
+            .self::card($details, 'Cuenta del cliente')
+            .self::notice($ready ? 'Acceso habilitado' : 'Aprovisionamiento en proceso', $ready
+                ? 'La base de datos se importó y la cuenta está activa.' : 'La cuenta se habilitará cuando termine la importación.', $ready ? 'success' : 'warning')
+            .self::action('Administrar clientes', $url);
+    }
+
+    public function plantillaContenido($titulo, $contenidoHtml, $datosEmpresa, $tipo = 'info'): string
+    {
+        $type = match ($tipo) {'success'=>'success','warning','security'=>'warning','critical','danger','error'=>'critical',default=>'info'};
+        [$accent] = self::colors($type);
+        $title = self::esc($titulo);
+        $logo = self::logoBytes() !== ''
+            ? '<img src="cid:'.self::LOGO_CID.'" width="102" alt="IZZY" style="display:inline-block;background:#fff;border-radius:5px;padding:4px 8px;border:0;width:102px;height:auto;color:#112B40">'
+            : '<strong style="font-size:23px">IZZY</strong>';
+        $company = trim((string)($datosEmpresa['nombre'] ?? ''));
+        $company = $company !== '' && !in_array(strtoupper($company), ['IZZY','ES MULTISERVICIOS'], true) ? '<br>'.self::esc($company) : '';
+        if (!str_contains($contenidoHtml, '<h1')) $contenidoHtml = self::title($titulo, '', $type).$contenidoHtml;
+        return '<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            .'<title>'.$title.'</title><style>@media(max-width:640px){.izzy-pad{padding-left:14px!important;padding-right:14px!important}.izzy-email img{max-width:100%!important;height:auto}}</style></head>'
+            .'<body style="margin:0;background:#F1F5F8;color:#183047;font:15px/1.55 Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:12px 8px">'
+            .'<!--[if mso]><table role="presentation" width="620"><tr><td><![endif]--><table role="presentation" class="izzy-email" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;table-layout:fixed;border-radius:12px;background:white;overflow:hidden;border:1px solid #D8E3EC">'
+            .'<tr><td align="center" bgcolor="'.self::NAVY.'" style="padding:18px;color:#fff;border-bottom:3px solid '.$accent.'">'.$logo.'<br><span style="font-size:12px;color:#DCEEF9">Más que servicio, construimos soluciones</span></td></tr>'
+            .'<tr><td class="izzy-pad" style="padding:20px;overflow-wrap:anywhere;word-wrap:break-word">'.$contenidoHtml.'</td></tr>'
+            .'<tr><td align="center" bgcolor="'.self::NAVY.'" style="padding:16px;color:#EDF6FF;font-size:12px"><strong>IZZY · ES MULTISERVICIOS</strong>'.$company.'<br><a href="https://izzycloud.app/" style="color:#C1E6FA">www.izzycloud.app</a><br>Este es un mensaje automático.</td></tr></table>'
+            .'<!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
     }
 }

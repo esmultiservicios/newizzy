@@ -4110,3 +4110,5 @@ body,
 @media(max-width:480px) {
     .auth-dialog-body {padding:.85rem;}
 }
+
+.auth-extra-actions.auth-extra-single {grid-template-columns:minmax(0,1fr)!important;}

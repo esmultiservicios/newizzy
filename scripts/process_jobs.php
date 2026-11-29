@@ -410,41 +410,30 @@ class JobProcessor {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) throw new Exception('Correo del cliente inválido.');
         $name = (string)($data['colaborador_data']['nombre'] ?? 'Cliente');
         $internal = $this->internalRecipients();
-        $url = (string)($data['login_url'] ?? SERVERURL.'login/');
-        $company = (string)($data['empresa_nombre'] ?? '');
+        $origin = emailTemplates::origin((string)parse_url((string)($data['login_url'] ?? ''), PHP_URL_HOST));
         $stmt = $this->conexion->prepare('SELECT p.nombre FROM planes p JOIN server_customers sc USING (planes_id) WHERE sc.server_customers_id=?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
-        $plan = (string)($stmt->get_result()->fetch_row()[0] ?? 'Gratis');
+        $plan = (string)($stmt->get_result()->fetch_row()[0] ?? '');
         $stmt->close();
-        $code = $this->getCodigoCliente($id);
-        $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
-        $html = '<p>Hola, <strong>'.$escape($name).'</strong>.</p>'
-          .'<p>Su espacio de trabajo <strong>'.$escape($company).'</strong> ya está listo en el <strong>plan '.$escape($plan).' de IZZY</strong>.</p>'
-          .'<p>Antes: <span style="display:inline-block;border-radius:20px;background:#e6f3fb;color:#13466b;padding:5px 12px;font-weight:bold">En preparación</span>'
-          .' &nbsp; Ahora: <span style="display:inline-block;border-radius:20px;background:#e6f6ed;color:#146443;padding:5px 12px;font-weight:bold">Acceso habilitado</span></p>'
-          .'<p><strong>Correo de acceso:</strong> '.$escape($to).'</p><p><strong>Código de cliente '.$escape($code).'</strong>. Guárdelo como referencia para soporte.</p>'
-          .(!empty($data['managed_registration'])
-            ? '<p>Use «Recuperar contraseña» en la pantalla de acceso para establecer su contraseña con el correo indicado.</p>'
-            : '<p>Inicie sesión con el correo y la contraseña que eligió en el registro. Si necesita cambiarla, utilice «Recuperar contraseña».</p>')
-          .'<p><a href="'.$escape($url).'">Iniciar sesión en IZZY</a></p>'
-          .'<p>Bienvenido a IZZY.<br><strong>Equipo de IZZY · ES MULTISERVICIOS</strong><br><a href="https://izzycloud.app">Visita nuestra web de IZZY</a></p>';
-        $this->enqueueEmail('access_email','access_user_'.$id,[$to=>$name], 'IZZY | Acceso habilitado', $html);
+        $details = ['Empresa'=>(string)($data['empresa_nombre'] ?? ''),'Plan contratado'=>$plan,
+            'Correo de acceso'=>$to,'Código de cliente'=>$this->getCodigoCliente($id)];
+        $managed = !empty($data['managed_registration']);
+        $this->enqueueEmail('access_email','access_user_'.$id,[$to=>$name], 'IZZY | Acceso habilitado', '',
+            ['customer'=>$id,'name'=>$name,'email'=>$to,'origin'=>$origin,'details'=>$details,'managed'=>$managed], 'success');
         if ($internal) {
-            $internalHtml = '<p><strong>Acceso habilitado</strong>. Se importó la base y se activó la cuenta.</p>'
-                .'<p><strong>Empresa:</strong> <strong>'.$escape($company).'</strong><br><strong>Titular:</strong> '.$escape($name)
-                .'<br><strong>Correo:</strong> '.$escape($to).'<br><strong>Plan:</strong> '.$escape($plan).'<br><strong>Código:</strong> '.$escape($code)
-                .'<br><strong>Cuenta:</strong> '.$id.'</p>';
-            $this->enqueueEmail('access_email','access_admin_'.$id,$internal,'IZZY | Nuevo acceso habilitado',$internalHtml);
+            $admin = $details+['Titular'=>$name,'Cuenta'=>$id,'Origen'=>$managed ? 'Creación administrativa' : 'Registro público'];
+            $this->enqueueEmail('access_email','access_admin_'.$id,$internal,'IZZY | Nuevo acceso habilitado',
+                emailTemplates::admin($admin,$origin.'/clientes/',true), [], 'success');
         }
     }
 
-    private function enqueueEmail(string $type,string $key,array $recipients,string $subject,string $html): void {
+    private function enqueueEmail(string $type,string $key,array $recipients,string $subject,string $html,array $access = [], string $tone = 'info'): void {
         $like = '%"notification_key":"'.$key.'"%';
         $stmt=$this->conexion->prepare('SELECT id FROM jobs_queue WHERE job_type=? AND data LIKE ? LIMIT 1');
         $stmt->bind_param('ss',$type,$like);$stmt->execute();$existing=$stmt->get_result()->num_rows;$stmt->close();
         if ($existing) return;
-        $json=json_encode(['notification_key'=>$key,'recipients'=>$recipients,'subject'=>$subject,'html'=>$html],JSON_UNESCAPED_UNICODE);
+        $json=json_encode(['notification_key'=>$key,'recipients'=>$recipients,'subject'=>$subject,'html'=>$html,'access'=>$access,'tone'=>$tone],JSON_UNESCAPED_UNICODE);
         if ($json===false) throw new Exception('No se pudo preparar correo pendiente.');
         $stmt=$this->conexion->prepare("INSERT INTO jobs_queue(job_type,data,status,attempts,max_attempts) VALUES(?,?,'pending',0,10)");
         if (!$stmt) throw new Exception('Error guardando correo pendiente.');
@@ -455,6 +444,19 @@ class JobProcessor {
 
     private function processEmailJob(array $job): bool {
         $data=$job['data'];
+        if (!empty($data['sent_at'])) return true;
+        $body = (string)($data['html'] ?? '');
+        if ($access = ($data['access'] ?? [])) {
+            $setup = '';
+            if ($access['managed']) {
+                require_once APP_ROOT.'/core/IzzyPasswordLinks.php';
+                $links = new IzzyPasswordLinks($this->conexion);
+                $account = $links->account($access['email'], (int)$access['customer']);
+                $setup = $account ? $links->issue($account, 'initial', $access['origin']) : null;
+                if (!$setup) throw new RuntimeException('No se pudo crear el enlace de establecimiento para la cuenta activa.');
+            }
+            $body = emailTemplates::access($access['name'], $access['details'], $access['origin'].'/login/', $setup);
+        }
         $recipients=$data['recipients'] ?? [];
         if (!$recipients || !is_array($recipients)) throw new Exception('Correo sin destinatarios.');
         $mailer = new sendEmail(DB_MAIN);
@@ -462,7 +464,7 @@ class JobProcessor {
         ob_start();
         try {
             $result = $mailer->enviarCorreo($recipients, [], (string)($data['subject'] ?? ''),
-                (string)($data['html'] ?? ''), 1, 1, [], 'info', $failureCode);
+                $body, 1, 1, [], (string)($data['tone'] ?? 'info'), $failureCode);
         } finally {
             ob_end_clean();
         }
@@ -471,6 +473,7 @@ class JobProcessor {
         }
         // Conserva los metadatos del trabajo y descarta el cuerpo tras el envío.
         $data['html']='';
+        $data['sent_at']=gmdate(DATE_ATOM);
         $json=json_encode($data,JSON_UNESCAPED_UNICODE);
         $stmt=$this->conexion->prepare('UPDATE jobs_queue SET data=? WHERE id=?');
         $id=(int)$job['id'];$stmt->bind_param('si',$json,$id);$stmt->execute();$stmt->close();

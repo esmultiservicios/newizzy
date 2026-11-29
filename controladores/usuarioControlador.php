@@ -137,7 +137,6 @@ class usuarioControlador extends usuarioModelo{
             ]);
         }
 
-        $sendEmail = new sendEmail();
 
         $users_id = isset($_SESSION['users_id_sd']) ? (int)$_SESSION['users_id_sd'] : 0;
         $empresa_id_sesion = isset($_SESSION['empresa_id_sd']) ? (int)$_SESSION['empresa_id_sd'] : 0;
@@ -249,8 +248,7 @@ class usuarioControlador extends usuarioModelo{
         
         // Datos del usuario
         $privilegio_id = isset($_POST['privilegio_id']) ? mainModel::cleanString($_POST['privilegio_id']) : "";            
-        $pass = mainModel::generar_password_complejo();
-        $contraseña_generada = mainModel::encryption($pass);    
+        $contraseña_generada = mainModel::encryption(bin2hex(random_bytes(32)));    
         $correo_usuario = isset($_POST['correo_usuario']) ? mainModel::cleanStringStrtolower($_POST['correo_usuario']) : "";
         $empresa = isset($_POST['empresa_usuario']) ? mainModel::cleanString($_POST['empresa_usuario']) : $empresa_id_sesion;
         $tipo_user = isset($_POST['tipo_user']) ? mainModel::cleanString($_POST['tipo_user']) : "";            
@@ -349,22 +347,14 @@ class usuarioControlador extends usuarioModelo{
                 $this->guardarUsuarioEnDBPrincipal($colaborador_id, $correo_usuario, $contraseña_generada, $server_customers_id);
             }
             
-            // Enviar correo de bienvenida al usuario creado
-            $this->enviarCorreoBienvenida(
-                $correo_usuario,
-                $pass,
-                $privilegio_id,
-                $empresa_id_sesion,
-                $users_id,
-                $sendEmail,
-                $colaborador_id
-            );
+            $sent = (int)$estado === 1 && $this->enviarCorreoBienvenida($correo_usuario, (int)$server_customers_id,
+                (int)$privilegio_id, (int)$empresa, (int)$empresa_id_sesion);
 
             $colaboradorDataNoti = usuarioModelo::get_colaborador_info($colaborador_id);
             $nombreNuevoUsuario = trim((string)($colaboradorDataNoti['nombre'] ?? 'Usuario'));
             $this->notificarAuditoriaUsuario(
                 'Nuevo usuario creado',
-                'Se creó un nuevo usuario y las credenciales fueron enviadas únicamente al usuario correspondiente.',
+                $sent ? 'Se creó un nuevo usuario y el proveedor aceptó el correo con su enlace personal.' : 'Se creó un nuevo usuario.',
                 [
                     'Usuario'=>$correo_usuario,
                     'Nombre'=>$nombreNuevoUsuario,
@@ -380,7 +370,8 @@ class usuarioControlador extends usuarioModelo{
             return mainModel::showNotification([
                 "type" => "success",
                 "title" => "Registro exitoso",
-                "text" => "Usuario registrado correctamente",
+                "text" => $sent ? "Usuario registrado. El proveedor aceptó el correo de acceso."
+                    : ((int)$estado === 1 ? "Usuario registrado. Utiliza Restablecer contraseña para enviarle un enlace." : "Usuario registrado como inactivo."),
                 "form" => "formUsers",
                 "funcion" => "listar_usuarios();"
             ]);
@@ -633,94 +624,6 @@ class usuarioControlador extends usuarioModelo{
         }
     }
 
-    /*----------- Controlador para resetear contraseña -----------*/
-    public function resetear_contrasena_controlador() {
-
-        // Validar sesión primero
-        $validacion = mainModel::validarSesion();
-
-        if($validacion['error']) {
-            return json_encode([
-                "status" => "error",
-                "title" => "Error de sesión",
-                "message" => $validacion['mensaje']
-            ]);
-        }
-
-        $users_id = isset($_POST['users_id']) ? mainModel::cleanString($_POST['users_id']) : "";
-        $server_customers_id = isset($_POST['server_customers_id']) ? mainModel::cleanString($_POST['server_customers_id']) : "";
-        
-        if ($users_id == "") {
-            return json_encode([
-                "status" => "error",
-                "title" => "Error",
-                "message" => "No se recibió el usuario para restablecer contraseña."
-            ]);
-        }
-
-        // Generar nueva contraseña
-        $nueva_pass = mainModel::generar_password_complejo();
-        $pass_encriptada = mainModel::encryption($nueva_pass);
-        
-        // Actualizar contraseña
-        if(usuarioModelo::resetear_password_modelo($users_id, $pass_encriptada)) {
-
-            // Obtener información del usuario para enviar correo y sincronizar el espejo.
-            $info_usuario = $this->obtenerInfoUsuarioParaCorreo($users_id);
-
-            // Actualizar en la base de datos principal si es necesario.
-            // Se identifica por correo + cliente porque el users_id local puede ser distinto al de DB_MAIN.
-            if($GLOBALS['db'] !== $GLOBALS['DB_MAIN'] && $info_usuario && !empty($info_usuario['email'])) {
-                $conexionMain = mainModel::connectionLogin();
-                $stmtMain = $conexionMain->prepare("
-                    UPDATE users
-                    SET password = ?
-                    WHERE email = ?
-                      AND server_customers_id = ?
-                ");
-                if ($stmtMain) {
-                    $serverMain = (int)$server_customers_id;
-                    $correoMain = mainModel::cleanStringStrtolower($info_usuario['email']);
-                    $stmtMain->bind_param("ssi", $pass_encriptada, $correoMain, $serverMain);
-                    $stmtMain->execute();
-                    $stmtMain->close();
-                }
-            }
-
-            // Enviar la nueva credencial únicamente al usuario afectado.
-            if($info_usuario && !empty($info_usuario['email'])) {
-                $sendEmail = new sendEmail();
-
-                $this->enviarCorreoResetPassword(
-                    $info_usuario['email'],
-                    $nueva_pass,
-                    $info_usuario['nombre'],
-                    $sendEmail
-                );
-                $this->notificarAuditoriaUsuario(
-                    'Contraseña de usuario restablecida',
-                    'Se restableció la contraseña de un usuario. La nueva credencial fue enviada únicamente al usuario correspondiente.',
-                    ['Usuario'=>$info_usuario['email'], 'Nombre'=>$info_usuario['nombre'] ?? ''],
-                    [],
-                    'security'
-                );
-            }
-            
-            return json_encode([
-                "status" => "success",
-                "title" => "Contraseña restablecida",
-                "message" => "La contraseña ha sido restablecida correctamente"
-            ]);
-
-        } else {
-            return json_encode([
-                "status" => "error",
-                "title" => "Error",
-                "message" => "No se pudo restablecer la contraseña"
-            ]);
-        }
-    }
-
     /*----------- Funciones privadas auxiliares -----------*/
     private function guardarUsuarioEnDBPrincipal($colaborador_id, $correo, $password, $server_customers_id){
 
@@ -816,51 +719,26 @@ class usuarioControlador extends usuarioModelo{
         }
     }
     
-    private function enviarCorreoBienvenida($correo_usuario, $pass, $privilegio_id, $empresa_id, $users_id, $sendEmail, $colaborador_id){
-        $colaboradorData = usuarioModelo::get_colaborador_info($colaborador_id);
-        $colaborador_nombre = $colaboradorData ? trim((string)$colaboradorData['nombre']) : "Usuario";
-        $privilegioData = usuarioModelo::get_privilegio_info($privilegio_id);
-        $privilegio_nombre = $privilegioData ? trim((string)$privilegioData['nombre']) : "";
-        $empresaData = usuarioModelo::get_empresa_info($empresa_id);
-        $empresa_nombre = $empresaData ? trim((string)$empresaData['nombre']) : "Empresa";
-
-        return $this->notificarUsuarioDirecto(
-            $correo_usuario,
-            $colaborador_nombre,
-            'Tu usuario IZZY fue creado',
-            'Tu cuenta fue creada correctamente. Utiliza estas credenciales para ingresar al sistema.',
-            [
-                'Usuario'=>$correo_usuario,
-                'Contraseña temporal'=>$pass,
-                'Privilegio'=>$privilegio_nombre,
-                'Empresa'=>$empresa_nombre
-            ],
-            [],
-            'security',
-            true,
-            'Por seguridad, cambia tu contraseña después del primer inicio de sesión y no compartas tus credenciales.'
-        );
+    private function enviarCorreoBienvenida(string $email, int $customer, int $privilege, int $company, int $senderCompany): bool {
+        try {
+            require_once __DIR__.'/../core/IzzyPasswordLinks.php';
+            $links = new IzzyPasswordLinks($this->connectionDBLocal(DB_MAIN));
+            $account = $links->account($email, $customer);
+            $origin = emailTemplates::origin();
+            $url = $account ? $links->issue($account, 'initial', $origin) : null;
+            if (!$url) return false;
+            $enterprise = usuarioModelo::get_empresa_info($company);
+            $role = usuarioModelo::get_privilegio_info($privilege);
+            $body = emailTemplates::access($account['name'], ['Empresa'=>$enterprise['nombre'] ?? '',
+                'Privilegio'=>$role['nombre'] ?? '', 'Correo de acceso'=>$email], $origin.'/login/', $url);
+            ob_start();
+            try {
+                return (int)(new sendEmail())->enviarCorreo([$email=>$account['name']], [],
+                    'IZZY | Tu usuario está listo', $body, 1, $senderCompany, [], 'success') === 1;
+            } finally { ob_end_clean(); }
+        } catch (Throwable $error) {
+            error_log('IZZY usuario: no se pudo enviar el enlace inicial.');
+            return false;
+        }
     }
-
-    private function enviarCorreoResetPassword($correo, $nueva_pass, $nombre_usuario, $sendEmail) {
-        return $this->notificarUsuarioDirecto(
-            $correo,
-            $nombre_usuario,
-            'Restablecimiento de contraseña',
-            'Tu contraseña de IZZY fue restablecida correctamente.',
-            [
-                'Usuario'=>$correo,
-                'Contraseña temporal'=>$nueva_pass
-            ],
-            [],
-            'security',
-            true,
-            'Por seguridad, cambia esta contraseña después de iniciar sesión y no la compartas con nadie.'
-        );
-    }
-
-    private function obtenerInfoUsuarioParaCorreo($users_id) {
-        return usuarioModelo::get_usuario_info($users_id);
-    }
-    
 }

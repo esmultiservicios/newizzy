@@ -69,7 +69,6 @@ function enviarCorreoFacturaRecurrente($facturasId, $empresaId, bool $enviarInte
     $nombreCliente = htmlspecialchars((string)$factura['cliente'], ENT_QUOTES, 'UTF-8');
     $nombreEmpresa = htmlspecialchars(strtoupper((string)$factura['empresa']), ENT_QUOTES, 'UTF-8');
     $numeroHtml = htmlspecialchars($numeroDocumento, ENT_QUOTES, 'UTF-8');
-    $urlHtml = htmlspecialchars($urlFactura, ENT_QUOTES, 'UTF-8');
 
     // La facturación usa exclusivamente la configuración de correo tipo 3.
     // El cliente debe tenerla activa en su propia base; no usar credenciales de otra base.
@@ -102,9 +101,8 @@ function enviarCorreoFacturaRecurrente($facturasId, $empresaId, bool $enviarInte
         $mensajeCliente = '<div style="padding:20px;font-family:Arial,Helvetica,sans-serif;color:#2d3748">'
             .'<p>¡Hola '.$nombreCliente.'!</p>'
             .'<p>Su factura recurrente <b>'.$numeroHtml.'</b> fue generada correctamente y ya está disponible.</p>'
-            .'<div style="text-align:center;margin:25px 0">'
-            .'<a href="'.$urlHtml.'" target="_blank" style="display:inline-block;background:#0b1f52;color:#fff;padding:13px 24px;text-decoration:none;border-radius:8px">Ver factura</a>'
-            .'</div><p>Gracias por su confianza.</p><p><b>El Equipo de '.$nombreEmpresa.'</b></p></div>';
+            .emailTemplates::action('Ver factura', $urlFactura)
+            .'<p>Gracias por su confianza.</p><p><b>El equipo de '.$nombreEmpresa.'</b></p></div>';
 
         try {
             ob_start();

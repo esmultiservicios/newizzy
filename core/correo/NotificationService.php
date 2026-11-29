@@ -114,7 +114,6 @@ class NotificationService {
         return 0;
     }
 
-    private function esc($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
     private function isSensitiveKey($key) {
         $key = strtolower((string)$key);
@@ -144,41 +143,20 @@ class NotificationService {
     }
 
     public function renderEventBody($greeting, $summary, array $details = [], array $changes = [], $note = '') {
-        $html = '';
-        if (trim((string)$greeting) !== '') {
-            $html .= '<p style="margin:0 0 14px;">Hola <strong>'.$this->esc($greeting).'</strong>,</p>';
-        }
-        $html .= '<p style="margin:0 0 12px;">'.$this->esc($summary).'</p>';
-
+        $body = $greeting !== '' ? '<p>'.nl2br(emailTemplates::esc($greeting)).'</p>' : '';
+        $body .= '<p>'.nl2br(emailTemplates::esc($summary)).'</p>';
+        if ($details) $body .= emailTemplates::card($details, 'Detalles');
         if ($changes) {
-            $html .= '<div style="margin:0 0 14px;padding:12px;background:#F7F9FC;border:1px solid #DDE3EA;border-left:4px solid #0EA5A8;border-radius:8px;">';
-            $html .= '<div style="margin-bottom:10px;font-weight:800;color:#17324D;">Cambios realizados</div>';
+            $rows = [];
             foreach ($changes as $label => $pair) {
                 $old = is_array($pair) ? ($pair['anterior'] ?? $pair[0] ?? '') : '';
                 $new = is_array($pair) ? ($pair['nuevo'] ?? $pair[1] ?? '') : $pair;
-                $html .= '<div style="padding:9px 0;border-bottom:1px solid #DDE3EA;">'
-                    .'<div style="font-size:12px;font-weight:800;color:#5E6C84;text-transform:uppercase;letter-spacing:.4px;">'.$this->esc($label).'</div>'
-                    .'<div style="margin-top:3px;color:#253858;"><span style="color:#6B778C;">'.$this->esc($old !== '' ? $old : '—').'</span> &rarr; <strong style="color:#17324D;">'.$this->esc($new !== '' ? $new : '—').'</strong></div>'
-                    .'</div>';
+                $rows[$label] = ($old === '' ? '—' : $old).' → '.($new === '' ? '—' : $new);
             }
-            $html .= '</div>';
+            $body .= emailTemplates::card($rows, 'Cambios');
         }
-
-        if ($details) {
-            $html .= '<div style="width:100%;box-sizing:border-box;border:1px solid #DDE3EA;background:#FFFFFF;margin:0 0 12px;border-radius:8px;overflow:hidden;">';
-            foreach ($details as $label => $value) {
-                $html .= '<div style="padding:10px 12px;border-bottom:1px solid #DDE3EA;box-sizing:border-box;max-width:100%;">'
-                    .'<div style="font-size:12px;font-weight:800;color:#5E6C84;line-height:1.5;overflow-wrap:anywhere;">'.$this->esc($label).'</div>'
-                    .'<div style="font-size:14px;color:#253858;line-height:1.6;overflow-wrap:anywhere;word-wrap:break-word;">'.$this->esc($value).'</div>'
-                    .'</div>';
-            }
-            $html .= '</div>';
-        }
-
-        if (trim((string)$note) !== '') {
-            $html .= '<div style="padding:11px 12px;background:#F7F9FC;border-left:4px solid #17324D;color:#44546A;font-size:13px;line-height:1.55;">'.$this->esc($note).'</div>';
-        }
-        return $html;
+        if (trim((string)$note) !== '') $body .= emailTemplates::notice('Información adicional', $note);
+        return $body;
     }
 
     public function sendToRecipients($dbName, $empresaId, array $recipients, $subject, $summary, array $details = [], array $changes = [], $type = 'info', $greeting = '', $allowSensitive = false, $note = '') {

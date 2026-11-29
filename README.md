@@ -678,3 +678,11 @@ Restaure juntos los archivos PHP y JavaScript de la publicación anterior. Si es
 - scripts/validar_configuracion.php
 - vistas/plantilla/modulos/DynamicNavbar.php
 - vistas/plantilla/plantilla.php
+
+## Correo y credenciales iniciales · v023
+
+- Aplica DB_Cambios.sql en DB_MAIN antes de subir los archivos PHP. La plantilla de instalaciones nuevas incluye la misma tabla de enlaces. Conserva las filas de correo por empresa, tipo y transporte. Si una versión anterior sustituyó sus valores, recupéralos de una copia válida o de la configuración aprobada de cada cuenta.
+- Para Clientes → Generar, el correo de acceso se emite después de importar la base y contiene un enlace individual de 48 horas. El usuario establece su propia contraseña antes del primer acceso. La recuperación emite un enlace de 30 minutos. Ambos se consumen una sola vez. El alta desde login conserva la contraseña elegida durante el registro.
+- Valida registro e importación en jobs_queue y distingue aceptación del proveedor de entrega en bandeja. Verifica cada remitente configurado, Graph y SMTP con destinatarios de prueba autorizados. Los dos transportes insertan el PNG oficial mediante Content-ID.
+- En producción usa la configuración existente. En Demo privado usa Directory Privacy y IZZY_PUBLIC_DEMO=0, IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el nombre exacto del operador HTTP autenticado por el servidor. El acceso Cliente / PIN se gestiona en producción dentro de la sesión, desde Mi cuenta → Cambiar al perfil de un cliente, con contraseña vigente y los TOTP activos del operador y de la cuenta de soporte.
+- Solo con la orden **ACTIVAR MODO DEMO PÚBLICO**, desactiva antes el 2FA de la cuenta compartida desde el Demo privado, sal y confirma un acceso normal. Con Directory Privacy aún activa, pon IZZY_PUBLIC_DEMO=1, pon IZZY_DEMO_2FA_TEST=0 y retira IZZY_DEMO_2FA_OPERATOR. Comprueba el login, Mi perfil, la ocultación de registros y modalidades y los bloqueos del servidor. Después desactiva Password protect this directory en cPanel para el document root de Demo, elimina el operador HTTP temporal y verifica el acceso en una ventana privada.

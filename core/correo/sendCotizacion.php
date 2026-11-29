@@ -222,37 +222,7 @@ $mensaje = '
             Puede visualizarla directamente desde el siguiente enlace:
         </p>
 
-        <div style="text-align: center; margin: 16px 0;">
-            <a href="'.$urlCotizacion.'" target="_blank"
-                style="
-                    display: inline-block;
-                    background: #0d6efd;
-                    color: #ffffff;
-                    padding: 11px 15px;
-                    text-decoration: none;
-                    border-radius: 8px;
-                    font-weight: bold;
-                    font-size: 15px;
-                ">
-                Ver Cotización '.$numero_documento.'
-            </a>
-        </div>
-
-        <p style="margin-bottom: 12px;">
-            Si el botón anterior no abre correctamente, también puede copiar y pegar este enlace en su navegador:
-        </p>
-
-        <p style="
-            background: #f4f6f8;
-            padding: 12px;
-            border-radius: 8px;
-            overflow-wrap:anywhere;word-break:break-word;
-            font-size: 13px;
-        ">
-            <a href="'.$urlCotizacion.'" target="_blank" style="color: #0d6efd;">
-                '.$urlCotizacion.'
-            </a>
-        </p>
+        '.emailTemplates::action('Ver cotización '.$numero_documento, $urlCotizacion).'
 
         <p style="margin-bottom: 12px;">
             Si requiere aclaraciones adicionales respecto a la cotización o cualquier otra consulta, no dude en contactarnos.

@@ -751,6 +751,15 @@ class sendEmail {
         return 0;
     }
 
+    private function prepararCuerpoSMTP(PHPMailer $mail, string $htmlMensaje): void {
+        $mail->Body = $htmlMensaje;
+        $plainBody = preg_replace('~<head\b.*?</head>~is', '', $htmlMensaje);
+        $mail->AltBody = html_entity_decode(strip_tags(preg_replace('~</(?:p|tr|h1)>|<br\s*/?>~i', "\n", $plainBody)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if (($logo = emailTemplates::logoBytes()) !== '') {
+            $mail->addStringEmbeddedImage($logo, emailTemplates::LOGO_CID, 'izzy.png', 'base64', 'image/png');
+        }
+    }
+
     private function enviarCorreoSMTP($configCorreo, $destinatarios, $bccDestinatarios, $asunto, $htmlMensaje, $datos_empresa, $archivos_adjuntos = []) {
         $mail = new PHPMailer(true);
 
@@ -823,7 +832,7 @@ class sendEmail {
             }
 
             $mail->Subject = $asunto;
-            $mail->Body = $htmlMensaje;
+            $this->prepararCuerpoSMTP($mail, $htmlMensaje);
 
             foreach ($archivos_adjuntos as $archivo) {
                 if (!empty($archivo) && file_exists($archivo) && is_readable($archivo)) {
@@ -1113,6 +1122,13 @@ class sendEmail {
         }
 
         $adjuntos = $this->prepararAdjuntosGraph($archivos_adjuntos);
+        if (($logo = emailTemplates::logoBytes()) !== '') {
+            $adjuntos[] = [
+                '@odata.type'=>'#microsoft.graph.fileAttachment', 'name'=>'izzy.png', 'contentType'=>'image/png',
+                'contentId'=>emailTemplates::LOGO_CID, 'isInline'=>true,
+                'contentBytes'=>base64_encode($logo),
+            ];
+        }
 
         if (!empty($adjuntos)) {
             $message["attachments"] = $adjuntos;
@@ -1201,10 +1217,10 @@ class sendEmail {
             $mail->setFrom($correo, "Prueba SMTP");
             $mail->addAddress($correo, "Prueba SMTP");
             $mail->Subject = "Prueba de correo SMTP";
-            $mail->Body = "
-                <p>Esta es una prueba de envío SMTP.</p>
-                <p>Si recibió este mensaje, la configuración SMTP funciona correctamente.</p>
-            ";
+            $html = $this->getCorreoPlantilla($mail->Subject,
+                emailTemplates::notice('Prueba de transporte', 'La recepción de este mensaje confirma la entrega mediante SMTP.'),
+                []);
+            $this->prepararCuerpoSMTP($mail, $html);
 
             if ($mail->send()) {
                 return "1";
@@ -1349,22 +1365,10 @@ class sendEmail {
     
         $asunto = "Prueba Microsoft Graph API";
     
-        $htmlMensaje = '
-            <html>
-                <head>
-                    <title>Prueba Microsoft Graph API</title>
-                    <meta charset="UTF-8">
-                </head>
-                <body>
-                    <div style="padding: 20px;">
-                        <h2>Prueba Microsoft Graph API</h2>
-                        <p>Esta es una prueba de envío usando Microsoft Graph API con OAuth.</p>
-                        <p>Si recibió este correo, la configuración funciona correctamente.</p>
-                    </div>
-                </body>
-            </html>
-        ';
-    
+        $htmlMensaje = $this->getCorreoPlantilla($asunto,
+            emailTemplates::notice('Prueba de transporte', 'La recepción de este mensaje confirma la entrega mediante Microsoft Graph.'),
+            []);
+
         $resultado = $this->enviarCorreoGraph(
             $configCorreo,
             $destinatarios,
@@ -1491,73 +1495,6 @@ class sendEmail {
     }
 
     public function getCorreoPlantilla($asunto, $mensaje, $datos_empresa, $tipo = 'info') {
-        $nombreEmpresa = isset($datos_empresa['empresa']) && trim((string)$datos_empresa['empresa']) !== ''
-            ? trim((string)$datos_empresa['empresa'])
-            : 'ES MULTISERVICIOS';
-
-        $logotipoEmpresa = isset($datos_empresa['logotipo']) && trim((string)$datos_empresa['logotipo']) !== ''
-            ? basename(trim((string)$datos_empresa['logotipo']))
-            : '';
-
-        /*
-         * El logo se toma directamente de empresa.logotipo y de la misma ruta
-         * utilizada por el módulo de Empresas:
-         * /vistas/plantilla/img/enterprise/
-         *
-         * Solo se envía la etiqueta <img> cuando el archivo realmente existe y
-         * es legible. Si la BD está vacía, tiene image_preview.png o apunta a un
-         * archivo que ya no existe, el encabezado usa la marca IZZY. en texto.
-         */
-        $urlLogoEmpresa = '';
-
-        // Un cliente de correo no puede cargar imágenes desde localhost, *.test,
-        // *.local o *.localhost. En esos entornos se fuerza el fallback textual
-        // de IZZY para evitar el ícono de imagen rota en Outlook/Gmail.
-        $hostPlantilla = '';
-        if (defined('SERVERURL')) {
-            $hostPlantilla = strtolower((string)(parse_url((string)SERVERURL, PHP_URL_HOST) ?: ''));
-        }
-        $hostNoPublico = (
-            $hostPlantilla === 'localhost' ||
-            $hostPlantilla === '127.0.0.1' ||
-            str_ends_with($hostPlantilla, '.test') ||
-            str_ends_with($hostPlantilla, '.local') ||
-            str_ends_with($hostPlantilla, '.localhost')
-        );
-
-        if (!$hostNoPublico && $logotipoEmpresa !== '' && $logotipoEmpresa !== 'image_preview.png') {
-            $raizProyecto = dirname(__DIR__, 2);
-            $rutaLogoEmpresa = $raizProyecto
-                . '/vistas/plantilla/img/enterprise/'
-                . $logotipoEmpresa;
-
-            if (is_file($rutaLogoEmpresa) && is_readable($rutaLogoEmpresa)) {
-                $urlLogoEmpresa = rtrim(SERVERURL, '/')
-                    . '/vistas/plantilla/img/enterprise/'
-                    . rawurlencode($logotipoEmpresa);
-            }
-        }
-
-        $demoLogoPath = 'vistas/plantilla/img/izzy-logo-correo.png';
-        if ($urlLogoEmpresa === '' && $hostPlantilla === 'demo.izzycloud.app'
-            && is_readable(dirname(__DIR__, 2).'/'.$demoLogoPath)) {
-            $urlLogoEmpresa = rtrim(SERVERURL, '/').'/'.$demoLogoPath;
-        }
-
-        $datosPlantilla = [
-            'nombre' => $nombreEmpresa,
-            'empresa' => $nombreEmpresa,
-            'url_logo' => $urlLogoEmpresa,
-            'ubicacion' => $datos_empresa['ubicacion'] ?? '',
-            'telefono' => $datos_empresa['telefono'] ?? '',
-            'celular' => $datos_empresa['celular'] ?? '',
-            'correo' => $datos_empresa['correo'] ?? '',
-            'sitioweb' => $datos_empresa['sitioweb'] ?? '',
-            'eslogan' => $datos_empresa['eslogan'] ?? ''
-        ];
-
-        $template = new emailTemplates();
-        return $template->plantillaContenido($asunto, $mensaje, $datosPlantilla, $tipo);
+        return (new emailTemplates())->plantillaContenido($asunto, $mensaje, ['nombre'=>$datos_empresa['empresa'] ?? ''], $tipo);
     }
-
 }

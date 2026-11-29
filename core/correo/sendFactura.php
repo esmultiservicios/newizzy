@@ -240,37 +240,7 @@ $mensaje = '
             Puede visualizarla directamente desde el siguiente enlace:
         </p>
 
-        <div style="text-align: center; margin: 16px 0;">
-            <a href="'.$urlFactura.'" target="_blank"
-                style="
-                    display: inline-block;
-                    background: #198754;
-                    color: #ffffff;
-                    padding: 11px 15px;
-                    text-decoration: none;
-                    border-radius: 8px;
-                    font-weight: bold;
-                    font-size: 15px;
-                ">
-                Ver Factura '.$numero_documento.'
-            </a>
-        </div>
-
-        <p style="margin-bottom: 12px;">
-            Si el botón anterior no abre correctamente, también puede copiar y pegar este enlace en su navegador:
-        </p>
-
-        <p style="
-            background: #f4f6f8;
-            padding: 12px;
-            border-radius: 8px;
-            overflow-wrap:anywhere;word-break:break-word;
-            font-size: 13px;
-        ">
-            <a href="'.$urlFactura.'" target="_blank" style="color: #0d6efd;">
-                '.$urlFactura.'
-            </a>
-        </p>
+        '.emailTemplates::action('Ver factura '.$numero_documento, $urlFactura).'
 
         <p style="margin-bottom: 12px;">
             Si requiere aclaraciones adicionales respecto a la factura o cualquier otra consulta, no dude en contactarnos.

@@ -133,6 +133,9 @@ class loginControlador extends loginModel{
                 if ($result && $result->num_rows != 0) {
                     $row = $result->fetch_assoc();
 
+                    if (IZZY_PUBLIC_DEMO && ($GLOBALS['db'] !== DB_MAIN || (int)$row['users_id'] !== 1)) {
+                        return json_encode(['', 'ErrorS']);
+                    }
                     $factorError = $this->verifyLoginFactors($row, $operator, $inputCliente, $inputPin);
                     if ($factorError !== null) return json_encode(['', $factorError]);
 
@@ -536,35 +539,15 @@ class loginControlador extends loginModel{
             elseif (stripos($navegador, 'Mac OS') !== false) $dispositivo = 'macOS';
             elseif (stripos($navegador, 'Linux') !== false) $dispositivo = 'Linux';
 
-            $escaparCorreo = static function ($valor) {
-                return htmlspecialchars((string)$valor, ENT_QUOTES, 'UTF-8');
-            };
-            $detalleCorreo = static function ($etiqueta, $valor) use ($escaparCorreo) {
-                return '<div style="padding:8px 0;border-bottom:1px solid #e1e7f0;box-sizing:border-box;max-width:100%;">'
-                    .'<div style="font-size:12px;line-height:1.4;font-weight:700;color:#64748b;">'.$escaparCorreo($etiqueta).'</div>'
-                    .'<div style="font-size:14px;line-height:1.5;color:#20334e;overflow-wrap:anywhere;word-wrap:break-word;">'.$escaparCorreo($valor).'</div>'
-                    .'</div>';
-            };
-            $detalles = $detalleCorreo('Sistema', $sistemaNombre)
-                . $detalleCorreo('Empresa', $empresaNombre)
-                . $detalleCorreo('Usuario', $correoUsuario)
-                . $detalleCorreo('Fecha y hora', $fechaHora)
-                . $detalleCorreo('IP', $ip);
-            if (trim((string)$codigoCliente) !== '' && (int)$codigoCliente > 0) {
-                $detalles .= $detalleCorreo('Código de cliente', $codigoCliente);
-            }
-            $detalles .= $detalleCorreo('Dispositivo / Navegador', $dispositivo . ' · ' . $navegadorResumen);
-
-            $asunto = "Nuevo inicio de sesión en " . $sistemaNombre;
-            $mensaje = '<div style="width:100%;max-width:100%;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;color:#253858;">'
-                .'<p style="margin:0 0 12px;font-size:15px;line-height:1.5;">Hola <strong>'.$escaparCorreo($nombreUsuario).'</strong>,</p>'
-                .'<p style="margin:0 0 14px;font-size:15px;line-height:1.55;">Se detectó un nuevo inicio de sesión en su cuenta de <strong>'.$escaparCorreo($sistemaNombre).'</strong>.</p>'
-                .'<div style="padding:12px 14px;box-sizing:border-box;max-width:100%;background:#f7f9fc;border-left:4px solid #1477ef;border-radius:8px;">'
-                .'<div style="margin:0 0 4px;font-size:15px;font-weight:800;color:#17324d;">Detalles del acceso</div>'
-                .$detalles.'</div>'
-                .'<p style="margin:14px 0 8px;font-size:14px;line-height:1.55;">Si reconoce este acceso, no necesita realizar ninguna acción.</p>'
-                .'<p style="margin:0;font-size:14px;line-height:1.55;">Si no lo reconoce, cambie su contraseña y contacte a soporte.</p>'
-                .'</div>';
+            $details = ['Sistema'=>$sistemaNombre,'Empresa'=>$empresaNombre,'Usuario'=>$correoUsuario,
+                'Fecha y hora'=>$fechaHora,'IP'=>$ip,'Dispositivo / Navegador'=>$dispositivo.' · '.$navegadorResumen];
+            if ((int)$codigoCliente > 0) $details['Código de cliente'] = $codigoCliente;
+            $asunto = 'Nuevo inicio de sesión en '.$sistemaNombre;
+            $mensaje = emailTemplates::title($asunto)
+                .'<p>Hola, <strong>'.emailTemplates::esc($nombreUsuario).'</strong>.</p>'
+                .emailTemplates::card($details, 'Detalles del acceso')
+                .emailTemplates::notice('¿No reconoce este acceso?', 'Cambie su contraseña y contacte a soporte.', 'warning')
+                .emailTemplates::action('Revisar mi cuenta', emailTemplates::origin().'/login/', true);
 
             $destinatarios = [
                 $correoUsuario => $nombreUsuario

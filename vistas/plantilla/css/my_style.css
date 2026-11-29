@@ -16731,3 +16731,8 @@ label.required::after {content:" *";color:var(--izzy-danger,#c63442);font-weight
 .account-search > i {left:.7rem;pointer-events:none;}
 .account-search button {right:.35rem;border:0;border-radius:.35rem;background:#e1eaf3;padding:.2rem .5rem;}
 .account-search button[hidden] {display:none;}
+
+/* A nested Bootstrap modal shares the root backdrop and paints its own scrim. */
+.modal.izzy-stacked-modal {background-color:rgba(16, 30, 45, .28);}
+.modal.izzy-stacked-modal.fade {opacity:0;}
+.modal.izzy-stacked-modal.fade.show {opacity:1;}

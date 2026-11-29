@@ -7,6 +7,11 @@ require_once "configGenerales.php";
 require_once "mainModel.php";
 
 header('Content-Type: application/json');
+if (IZZY_PUBLIC_DEMO) {
+    http_response_code(403);
+    echo json_encode(['success'=>false, 'error'=>'Esta operación no está disponible en Demo.']);
+    exit;
+}
 
 $insMainModel = new mainModel();
 

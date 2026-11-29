@@ -3936,6 +3936,7 @@ $('#formAsistencia #asistencia_empleado').on('change', function() {
 
 // Función para cargar código de cliente y PIN - Versión Final
 async function cargarDatosCliente() {
+    if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
     try {
         const response = await $.ajax({
             url: '<?php echo SERVERURL; ?>core/getCodigoCliente.php',
@@ -4144,6 +4145,7 @@ async function generatePin(generateNew) {
 
 // CONSULTAR CÓDIGO DE CLIENTE - Versión Final
 async function getCodigoCliente() {
+    if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
     try {
         const response = await $.ajax({
             url: '<?php echo SERVERURL; ?>core/getCodigoCliente.php',
@@ -7376,7 +7378,7 @@ function clientesUIAcciones(row) {
       '<button type="button" class="btn btn-sm btn-acciones clientes-acciones-toggle" aria-haspopup="true" aria-expanded="false"><i class="fas fa-cog"></i><span>Acciones</span></button>'+
       '<div class="dropdown-menu acciones-menu">'+generar+
       '<button type="button" class="dropdown-item accion-item accion-editar table_editar ocultar clientes-editar-action"><span class="accion-icon accion-icon-editar"><i class="fas fa-edit"></i></span><span class="accion-label">Editar</span></button>'+
-      (consumidorFinal ? '<span class="dropdown-item-text text-muted">Cliente predeterminado</span>' : '<button type="button" class="dropdown-item accion-item accion-eliminar table_eliminar ocultar clientes-eliminar-action"><span class="accion-icon accion-icon-eliminar"><i class="fas fa-trash-alt"></i></span><span class="accion-label">Eliminar</span></button>')+
+      (consumidorFinal ? '<div class="clientes-protected-note"><span class="clientes-protected-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><strong>Cliente predeterminado</strong><span>Registro protegido del sistema</span></div></div>' : '<button type="button" class="dropdown-item accion-item accion-eliminar table_eliminar ocultar clientes-eliminar-action"><span class="accion-icon accion-icon-eliminar"><i class="fas fa-trash-alt"></i></span><span class="accion-label">Eliminar</span></button>')+
       '</div></div>';
 }
 
@@ -17129,7 +17131,8 @@ function esc(v) {
                 $('#izzyTwoFactorKey').empty();
             }
             const detail = error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.';
-            showNotify('error', 'Seguridad de la cuenta', detail);
+            if (action === 'status') $('#izzyTwoFactorStatus').text('Configuración no disponible');
+            showNotify(error.status === 403 ? 'warning' : 'error', 'Seguridad de la cuenta', detail);
         } finally {
             if (requestGeneration === generation) {
                 busy = false;
@@ -17192,18 +17195,29 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         if (!instance || event.isDefaultPrevented()) return;
         const parent = top();
         const entry = {modal: this, focus: event.relatedTarget || document.activeElement, z: this.style.zIndex, zPriority: this.style.getPropertyPriority('z-index'), instance};
-        if (parent && !parent.modal.contains(this)) {
-            const z = Math.max(2010, (parseInt(getComputedStyle(parent.modal).zIndex, 10) || 2000) + 20);
-            this.style.setProperty('z-index', String(z), 'important');
-            parent.modal.inert = true;
+        instance._config.backdrop = 'static';
+        if (parent) {
+            const z = (parseInt(getComputedStyle(parent.modal).zIndex, 10) || 2000) + 20;
             entry.parent = parent.modal;
+            entry.parentInert = parent.modal.inert;
+            entry.backdrop = instance._config.backdrop;
             entry.setScrollbar = instance._setScrollbar;
             entry.resetScrollbar = instance._resetScrollbar;
+            if (parent.modal.contains(this)) {
+                entry.anchor = document.createComment('izzy-modal');
+                this.before(entry.anchor);
+                document.body.append(this);
+            }
+            this.style.setProperty('z-index', String(z), 'important');
+            this.classList.add('izzy-stacked-modal');
+            parent.modal.inert = true;
+            $(document).off('focusin.bs.modal');
+            // The child paints its overlay in its own transition at the correct level.
+            instance._config.backdrop = false;
             instance._setScrollbar = () => {};
-            instance._resetScrollbar = () => {};
+            instance._resetScrollbar = () => document.body.classList.add('modal-open');
         }
         stack.push(entry);
-        instance._config.backdrop = 'static';
         if (this.matches(managed)) {
             instance._config.keyboard = true;
             baseline(this);
@@ -17211,8 +17225,6 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     }).on('shown.bs.modal.izzyStandard', '.modal', function () {
         const entry = top();
         if (entry?.modal !== this) return;
-        const backdrop = entry.instance._backdrop;
-        if (entry.parent && backdrop) backdrop.style.setProperty('z-index', String(Number(this.style.zIndex) - 1), 'important');
         if (this.matches(managed) && !matchMedia('(pointer: coarse)').matches) {
             $(this).find('input, textarea, select').filter(':visible:enabled')
                 .not('[readonly], [type=hidden], [type=radio], [type=checkbox]').first().trigger('focus');
@@ -17227,9 +17239,13 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         if (entry.parent) {
             entry.instance._setScrollbar = entry.setScrollbar;
             entry.instance._resetScrollbar = entry.resetScrollbar;
-            entry.parent.inert = false;
-            document.body.classList.add('modal-open');
-            top().instance._enforceFocus();
+            entry.instance._config.backdrop = entry.backdrop;
+            this.classList.remove('izzy-stacked-modal');
+            if (entry.anchor?.isConnected) entry.anchor.replaceWith(this);
+            entry.parent.inert = entry.parentInert;
+            const previous = top().instance;
+            previous._setResizeEvent();
+            if (previous._config.focus) previous._enforceFocus();
             const focus = entry.focus;
             if (entry.parent.contains(focus) && focus.isConnected) focus.focus();
             else entry.parent.focus();
@@ -17265,8 +17281,18 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         if (modal && modal === top()?.modal) confirmClose(event, modal);
     }, true);
     document.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || $('.swal-overlay--show-modal').length || $('.select2-container--open').length) return;
+        if (event.key !== 'Escape') return;
         const modal = top()?.modal;
+        if ($('.swal-overlay--show-modal').length) return;
+        const select = modal && $(modal).find('select.select2-hidden-accessible').filter(function () {
+            return $(this).data('select2')?.isOpen();
+        }).first();
+        if (select?.length) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            select.select2('close');
+            return;
+        }
         if (!modal || !top().instance._config.keyboard) return;
         if (modal.matches(managed) && $(modal).data('izzyBaseline') !== values(modal)) {
             confirmClose(event, modal);

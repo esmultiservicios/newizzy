@@ -24,17 +24,17 @@ try {
     $database = (string)($_SESSION['db_cliente'] ?: DB_MAIN);
     $id = (int)$_SESSION['user_sd'];
     $privilege = (int)($_SESSION['privilegio_sd'] ?? 0);
+    $action = (string)($_POST['action'] ?? 'status');
+    if (!in_array($action, ['status','start','confirm','disable','reset','scope','users'], true)) $send(['message'=>'Acción inválida.'], 400);
+
+    if (IZZY_PUBLIC_DEMO || (IZZY_DEMO_SITE && $database === DB_MAIN && $id === 1)) {
+        $send(['message'=>IZZY_PUBLIC_DEMO ? 'Esta operación no está disponible en Demo.'
+            : 'Esta sesión usa la cuenta pública de Demo. Cierra sesión e ingresa con el correo y la contraseña de una cuenta privada registrada en Demo.'], 403);
+    }
+
     $main = $model->connectionDBLocal(DB_MAIN);
     $state = IzzyTwoFactor::state($main, $database, $id);
-    $action = (string)($_POST['action'] ?? 'status');
     if ($action === 'status') $send(['enabled'=>!!$state,'mobile'=>!empty($state['mobile_required'])]);
-    if (!in_array($action, ['start','confirm','disable','reset','scope','users'], true)) $send(['message'=>'Acción inválida.'], 400);
-
-    $demo = strtolower((string)parse_url(SERVERURL, PHP_URL_HOST)) === 'demo.izzycloud.app';
-    if (IZZY_PUBLIC_DEMO || ($demo && $database === DB_MAIN && $id === 1)) {
-        $send(['message'=>IZZY_PUBLIC_DEMO ? 'Esta operación no está disponible en Demo.'
-            : 'Inicia sesión con tu cuenta privada de pruebas para administrar la verificación en dos pasos.'], 403);
-    }
 
     if ($action === 'confirm') {
         $pending = $_SESSION['izzy_2fa_pending'] ?? [];

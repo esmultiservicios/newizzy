@@ -8064,7 +8064,11 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <div hidden data-revoke-code><label for="revokeMobileCode" class="required">Código de tu autenticador</label><input class="form-control" id="revokeMobileCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
                     <button class="btn btn-danger mt-2"><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></form>
                 </section>
-                <section class="account-center-panel"><h5><i class="fas fa-history"></i> Actividad reciente</h5><ul class="account-activity-timeline" data-security-activity></ul><button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history"></i> Ver accesos anteriores</button></section></div>
+                <section class="account-center-panel account-activity-panel" aria-labelledby="izzyRecentActivity">
+                    <div class="account-activity-heading"><h5 id="izzyRecentActivity"><i class="fas fa-history" aria-hidden="true"></i> Actividad reciente</h5><span data-activity-count role="status" aria-live="polite"></span></div>
+                    <div class="account-activity-scroll" tabindex="0" role="region" aria-labelledby="izzyRecentActivity"><ul class="account-activity-timeline" data-security-activity></ul></div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history" aria-hidden="true"></i> Ver accesos anteriores</button>
+                </section></div>
             </section></div><p class="account-context account-center-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Revisa tus accesos y cierra las sesiones móviles que no reconozcas.</p></div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Cerrar</button></div>
     </div></div>

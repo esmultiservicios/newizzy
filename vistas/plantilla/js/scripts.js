@@ -4,24 +4,6 @@
  * Licensed under MIT (https://github.com/StartBootstrap/startbootstrap-sb-admin/blob/master/LICENSE)
  */
 
-(function($) {
-    "use strict";
-
-    // Add active state to sidebar nav links
-    var path = window.location.href;
-    $("#layoutSidenav_nav .sb-sidenav a.nav-link").each(function() {
-        if (this.href === path) {
-            $(this).addClass("active");
-        }
-    });
-
-    // Toggle the side navigation (modo clásico)
-    $("#sidebarToggle").on("click", function(e) {
-        e.preventDefault();
-        $("body").toggleClass("sb-sidenav-toggled");
-    });
-})(jQuery);
-
 // ===== Pantalla completa =====
 function toggleFullscreen() {
     const elem = document.documentElement;
@@ -91,106 +73,86 @@ $(function() {
     try { updateFullscreenButton(); } catch(e){}
 });
 
-// ===== Barra lateral / overlay =====
-document.addEventListener('DOMContentLoaded', function() {
-    const sidebar       = document.querySelector('.sb-sidenav');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    let overlay         = document.querySelector('.sb-content-overlay'); // opcional
+document.addEventListener('DOMContentLoaded', function () {
+    const sidebar = document.getElementById('sidenavAccordion');
+    const toggle = document.getElementById('sidebarToggle');
+    if (!sidebar || !toggle) return;
 
-    // Si quieres generar overlay si no existe, descomenta:
-    // if (!overlay) {
-    //     overlay = document.createElement('div');
-    //     overlay.className = 'sb-content-overlay';
-    //     document.body.appendChild(overlay);
-    // }
+    const desktop = window.matchMedia('(min-width: 992px)');
+    const body = document.body;
+    const path = value => value.replace(/\/+$/, '');
+    const controls = Array.from(sidebar.querySelectorAll('a[data-toggle="collapse"]'));
+    let mobileOpen = false;
+    let compact = false;
 
-    function toggleSidebar() {
-        if (!sidebar) return;
-
-        if (window.innerWidth <= 992) {
-            // Móvil
-            sidebar.classList.toggle('show-mobile');
-            if (overlay) overlay.classList.toggle('active');
-            document.body.style.overflow = sidebar.classList.contains('show-mobile') ? 'hidden' : '';
-        } else {
-            // Desktop
-            sidebar.classList.toggle('collapsed');
-            updateTopbarPosition();
-        }
-    }
-
-    function updateTopbarPosition() {
-        if (!sidebar) return;
-        if (window.innerWidth > 992) {
-            const isCollapsed = sidebar.classList.contains('collapsed');
-            document.body.classList.toggle('sidebar-collapsed', isCollapsed);
-            document.body.classList.toggle('sidebar-open', !isCollapsed);
-        }
-    }
-
-    // Botón toggle
-    if (sidebarToggle) {
-        sidebarToggle.addEventListener('click', function(e) {
-            e.stopPropagation();
-            toggleSidebar();
-        });
-    }
-
-    // Cerrar con overlay (solo si existe)
-    if (overlay) {
-        overlay.addEventListener('click', function() {
-            if (!sidebar) return;
-            if (window.innerWidth <= 992) {
-                sidebar.classList.remove('show-mobile');
-                overlay.classList.remove('active');
-                document.body.style.overflow = '';
-            }
-        });
-    }
-
-    // Cerrar al hacer clic fuera
-    document.addEventListener('click', function(e) {
-        if (!sidebar) return;
-
-        if (window.innerWidth <= 992 &&
-            sidebar.classList.contains('show-mobile') &&
-            !sidebar.contains(e.target) &&
-            e.target !== sidebarToggle) {
-            sidebar.classList.remove('show-mobile');
-            if (overlay) overlay.classList.remove('active');
-            document.body.style.overflow = '';
+    sidebar.querySelectorAll('a.nav-link').forEach(link => {
+        const label = link.querySelector('.menu-text')?.textContent.trim();
+        if (label) link.setAttribute('aria-label', label);
+        if (link.hasAttribute('data-toggle') || link.origin !== location.origin || path(link.pathname) !== path(location.pathname)) return;
+        link.classList.add('active');
+        link.setAttribute('aria-current', 'page');
+        for (let group = link.closest('.collapse'); group && sidebar.contains(group); group = group.parentElement.closest('.collapse')) {
+            const parent = controls.find(control => control.getAttribute('aria-controls') === group.id);
+            if (!parent || parent.style.display === 'none') continue;
+            group.classList.add('show');
+            parent.classList.remove('collapsed');
+            parent.classList.add('is-current-section');
+            parent.setAttribute('aria-expanded', 'true');
         }
     });
 
-    function handleResponsive() {
-        if (!sidebar) return;
-
-        if (window.innerWidth <= 992) {
-            sidebar.classList.remove('collapsed');
-            document.body.classList.remove('sidebar-open', 'sidebar-collapsed');
-
-            if (sidebar.classList.contains('show-mobile')) {
-                sidebar.classList.remove('show-mobile');
-                if (overlay) overlay.classList.remove('active');
-                document.body.style.overflow = '';
-            }
-        } else {
-            sidebar.classList.remove('show-mobile');
-            if (overlay) overlay.classList.remove('active');
-            document.body.style.overflow = '';
-            updateTopbarPosition();
-        }
+    function render() {
+        const drawer = !desktop.matches && mobileOpen;
+        const rail = desktop.matches && compact;
+        sidebar.classList.toggle('show-mobile', drawer);
+        sidebar.classList.toggle('collapsed', rail);
+        sidebar.inert = !desktop.matches && !drawer;
+        body.classList.toggle('sb-sidenav-toggled', drawer);
+        body.classList.toggle('izzy-sidebar-drawer', drawer);
+        body.classList.toggle('izzy-sidebar-compact', rail);
+        toggle.setAttribute('aria-expanded', String(desktop.matches ? !compact : drawer));
     }
 
-    // Inicializar
-    handleResponsive();
+    function closeDrawer(restoreFocus) {
+        if (!mobileOpen) return;
+        mobileOpen = false;
+        render();
+        if (restoreFocus) toggle.focus();
+    }
 
-    // Resize con debounce
-    let resizeTimeout;
-    window.addEventListener('resize', function() {
-        clearTimeout(resizeTimeout);
-        resizeTimeout = setTimeout(handleResponsive, 100);
+    toggle.addEventListener('click', function () {
+        if (desktop.matches) compact = !compact;
+        else mobileOpen = !mobileOpen;
+        render();
+        if (mobileOpen) {
+            const selected = sidebar.querySelector('.nav-link[aria-current="page"]');
+            const first = Array.from(sidebar.querySelectorAll('.nav-link')).find(link => link.getClientRects().length);
+            (selected?.getClientRects().length ? selected : first)?.focus();
+        }
     });
+
+    sidebar.addEventListener('click', function (event) {
+        const control = event.target.closest('a[data-toggle="collapse"]');
+        if (!desktop.matches || !compact || !control) return;
+        compact = false;
+        render();
+        const group = document.getElementById(control.getAttribute('aria-controls'));
+        if (group?.classList.contains('show')) event.stopPropagation();
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!sidebar.contains(event.target) && !toggle.contains(event.target) && !document.querySelector('.modal.show, .swal-overlay--show-modal')) closeDrawer(true);
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.modal.show, .swal-overlay--show-modal')) closeDrawer(true);
+    });
+
+    desktop.addEventListener('change', function () {
+        mobileOpen = false;
+        render();
+    });
+    render();
 });
 
 // === Botón "Menú principal" para el topnav (sin tocar tu HTML) ===

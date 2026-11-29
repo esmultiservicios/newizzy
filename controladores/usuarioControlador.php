@@ -248,7 +248,7 @@ class usuarioControlador extends usuarioModelo{
         
         // Datos del usuario
         $privilegio_id = isset($_POST['privilegio_id']) ? mainModel::cleanString($_POST['privilegio_id']) : "";            
-        $contraseña_generada = mainModel::encryption(bin2hex(random_bytes(32)));    
+        $contraseña_generada = mainModel::encryption(bin2hex(random_bytes(32)));
         $correo_usuario = isset($_POST['correo_usuario']) ? mainModel::cleanStringStrtolower($_POST['correo_usuario']) : "";
         $empresa = isset($_POST['empresa_usuario']) ? mainModel::cleanString($_POST['empresa_usuario']) : $empresa_id_sesion;
         $tipo_user = isset($_POST['tipo_user']) ? mainModel::cleanString($_POST['tipo_user']) : "";            

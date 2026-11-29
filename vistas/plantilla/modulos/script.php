@@ -49,7 +49,7 @@
 <!-- 12. main.js y scripts.js (dependen de jQuery?) -->
 <script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/izzy_notify_premium.js"></script>
 <script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/main.js" crossorigin="anonymous"></script>
-<script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/js/scripts.js" crossorigin="anonymous"></script>
+<script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/js/scripts.js?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/js/scripts.js')); ?>" crossorigin="anonymous"></script>
 
 <!-- IZZY | UI premium específica de Cotización (no-op fuera de #view_quote) -->
 <script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/cotizacion_ui_premium.js" crossorigin="anonymous"></script>

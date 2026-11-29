@@ -17255,6 +17255,7 @@ function esc(v) {
             data: {action, csrf: $form.find('[name="csrf"]').val(), ...fields}});
     }
     const $older = $('#izzyOlderAccess');
+    const activityDate = new Intl.DateTimeFormat('es-HN', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
     function renderActivity(result) {
         const list = $center.find('[data-security-activity]');
         result.activity.forEach(row => {
@@ -17270,10 +17271,20 @@ function esc(v) {
             else if (/facturas|cotizaciones|compras/.test(text)) icon = 'file-invoice';
             else if (/cajas/.test(text)) icon = 'cash-register';
             else if (/modulo/.test(text)) icon = 'th-large';
+            const parts = String(row.fecha || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
+            const date = parts ? new Date(parts[1] + 'T00:00:00Z') : null;
+            const when = $('<time>').text(parts ? parts[2] : row.fecha);
+            const label = $('<div class="account-activity-label">').append($('<strong>').text(title));
+            if (date && !Number.isNaN(date.getTime())) {
+                label.append($('<span>').text(activityDate.format(date)));
+                when.attr('datetime', parts[1] + 'T' + parts[2]);
+            }
             $('<li>').addClass('is-' + tone)
-                .append($('<i class="fas account-event-icon" aria-hidden="true">').addClass('fa-' + icon), $('<strong>').text(title), $('<time>').text(row.fecha)).appendTo(list);
+                .append($('<i class="fas account-event-icon" aria-hidden="true">').addClass('fa-' + icon), label, when).appendTo(list);
         });
-        if (!list.children().length) $('<li>').append($('<i class="fas fa-inbox" aria-hidden="true">'), document.createTextNode('Sin accesos registrados.')).appendTo(list);
+        const count = list.children(':not(.account-activity-empty)').length;
+        $center.find('[data-activity-count]').text(count + (count === 1 ? ' registro' : ' registros'));
+        if (!count && !list.children().length) $('<li class="account-activity-empty">').append($('<i class="fas fa-inbox" aria-hidden="true">'), document.createTextNode('Sin accesos registrados.')).appendTo(list);
         $older.data('before', result.next).prop('hidden', !result.next);
     }
     $older.on('click', async function () {
@@ -17281,7 +17292,10 @@ function esc(v) {
         $older.prop('disabled', true);
         try {
             const result = await securityPost('overview', {before: $older.data('before')});
-            if (version === centerGeneration) renderActivity(result);
+            if (version === centerGeneration) {
+                renderActivity(result);
+                if ($older.prop('hidden')) $center.find('.account-activity-scroll').trigger('focus');
+            }
         } catch {
             if (version === centerGeneration) showNotify('error', 'Seguridad', 'No se pudo cargar el historial.');
         } finally { $older.prop('disabled', false); }
@@ -17289,6 +17303,8 @@ function esc(v) {
     async function loadCenter() {
         const version = ++centerGeneration;
         $older.prop('hidden', true);
+        $center.find('[data-activity-count]').text('');
+        $center.find('[data-security-activity]').empty();
         $center.find('[data-security-status]').removeClass('account-pill is-enabled').text('Consultando seguridad…');
         showRevocation(false);
         $showRevoke.prop('hidden', true);
@@ -17308,7 +17324,6 @@ function esc(v) {
             $center.find('[data-security-status]').addClass('account-pill').toggleClass('is-enabled', result.enabled).text(result.enabled ? 'Activa' : 'Desactivada');
             $center.find('[data-security-protection]').prop('hidden', false).toggleClass('is-enabled', result.enabled)
                 .text(result.enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador');
-            $center.find('[data-security-activity]').empty();
             $center.find('[data-mobile-count]').text('Sesiones móviles activas: ' + result.mobileSessions);
             $showRevoke.prop('hidden', !result.mobileSessions);
             $revoke.find('[data-revoke-code]').prop('hidden', !result.enabled);

@@ -112,7 +112,7 @@ class DynamicNavbar {
     
     // Generar el HTML del navbar dinámicamente
     public function generarNavbar() {
-        $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion">
+        $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion" aria-label="Menú lateral">
             <div class="sb-sidenav-menu">
                 <div class="nav">';
 
@@ -146,7 +146,7 @@ class DynamicNavbar {
                     <span class="menu-text">' . ucfirst($menu_descripcion) . '</span>
                     <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
                 </a>
-                <div class="collapse" id="collapse' . ucfirst($menu_name) . '" aria-labelledby="headingOne" data-parent="#sidenavAccordion">
+                <div class="collapse" id="collapse' . ucfirst($menu_name) . '" aria-labelledby="' . $menu_name . '" data-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav' . ($menu_name == 'reportes' ? ' accordion" id="sidenavAccordionPages"' : '"') . '>';
                 
                 foreach ($submenus as $submenu) {
@@ -174,8 +174,7 @@ class DynamicNavbar {
                             <span class="menu-text">' . ucfirst(str_replace('_', ' ', $submenu_descripcion)) . '</span>
                             <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down fa-lg"></i></div>
                         </a>
-                        <div class="collapse" id="' . $submenu_name . 'Collapse" aria-labelledby="headingOne"
-                            data-parent="' . ($menu_name == 'reportes' ? '#sidenavAccordionPages' : '#sidenavAccordion') . '">
+                        <div class="collapse" id="' . $submenu_name . 'Collapse" aria-labelledby="' . $submenu_name . '">
                             <nav class="sb-sidenav-menu-nested nav">';
                         
                         foreach ($submenus1 as $submenu1) {

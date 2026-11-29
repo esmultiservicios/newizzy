@@ -13,7 +13,7 @@ if($peticionAjax){
 
 class loginControlador extends loginModel{
     
-    public function iniciar_sesion_controlador() {
+    public function iniciar_sesion_controlador(?int $supportOperator = null) {
         $username = isset($_POST['inputEmail']) ? mainModel::cleanString($_POST['inputEmail']) : "";
         $password = isset($_POST['inputPassword']) ? mainModel::encryption($_POST['inputPassword']) : "";
         $inputCliente = isset($_POST['inputCliente']) ? mainModel::cleanString($_POST['inputCliente']) : "";
@@ -23,8 +23,21 @@ class loginControlador extends loginModel{
             $GLOBALS['db'] = $GLOBALS['DB_MAIN'];
         }
 
-        if (IZZY_PUBLIC_DEMO && ($inputCliente !== '' || $inputPin !== '')) {
-            return json_encode(['', 'ErrorPinInvalido']);
+        $operator = null;
+        if ($inputCliente !== '' || $inputPin !== '') {
+            require_once __DIR__.'/../core/IzzySupportAccess.php';
+            if ($supportOperator === null || $supportOperator !== IzzySupportAccess::operatorId() || $password === '') {
+                return json_encode(['', 'SupportDenied']);
+            }
+
+            $main = $this->connectionDBLocal(DB_MAIN);
+            $stmt = $main->prepare('SELECT users_id FROM users WHERE users_id=? AND estado=1
+                AND privilegio_id=1 AND empresa_id=1 AND BINARY password=?');
+            $stmt->bind_param('is', $supportOperator, $password);
+            $stmt->execute();
+            $operator = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$operator) return json_encode(['', 'SupportDenied']);
         }
 
         $respuesta = false;
@@ -37,7 +50,7 @@ class loginControlador extends loginModel{
 
         if ($inputCliente !== "" && $inputPin !== "") {
 
-            if (!is_numeric($inputCliente) || !is_numeric($inputPin)) {
+            if (!preg_match('/^[0-9]{1,8}$/D', $inputCliente) || !preg_match('/^[0-9]{1,6}$/D', $inputPin)) {
                 $pingInvalido = true;
                 $respuesta = false;
 
@@ -120,24 +133,8 @@ class loginControlador extends loginModel{
                 if ($result && $result->num_rows != 0) {
                     $row = $result->fetch_assoc();
 
-                    if (!$Consultacliente) {
-                        require_once __DIR__.'/../core/IzzyTwoFactor.php';
-                        try {
-                            $authMain = $this->connectionDBLocal(DB_MAIN);
-                            $authDb = (string)$GLOBALS['db'];
-                            $authId = (int)$row['users_id'];
-                            if (IzzyTwoFactor::state($authMain, $authDb, $authId)) {
-                                $otp = $_POST['izzy_otp'] ?? '';
-                                if (!is_string($otp) || $otp === '') return json_encode(['', 'TwoFactorRequired']);
-                                if (!IzzyTwoFactor::verify($authMain, $authDb, $authId, $otp)) {
-                                    return json_encode(['', 'TwoFactorInvalid']);
-                                }
-                            }
-                        } catch (Throwable $error) {
-                            error_log('IZZY 2FA: fallo al comprobar acceso ('.get_class($error).' '.$error->getCode().')');
-                            return json_encode(['', 'TwoFactorUnavailable']);
-                        }
-                    }
+                    $factorError = $this->verifyLoginFactors($row, $operator, $inputCliente, $inputPin);
+                    if ($factorError !== null) return json_encode(['', $factorError]);
 
                     $fechaActual = date("Y-m-d");
                     $añoActual = date("Y");
@@ -162,6 +159,7 @@ class loginControlador extends loginModel{
                     $insertarBitacora = mainModel::guardar_bitacora($datosBitacora);
 
                     if ($insertarBitacora && session_regenerate_id(true)) {
+                        if ($Consultacliente) $_SESSION = [];
                         $_SESSION['izzy_session_rotated_at'] = time();
                         $_SESSION['users_id_sd'] = $row['users_id'];
                         $_SESSION['user_sd'] = $row['users_id'];
@@ -303,6 +301,54 @@ class loginControlador extends loginModel{
         }
 
         return json_encode($datos);
+    }
+
+    private function verifyLoginFactors(array $account, ?array $operator, string $client, string $pin): ?string
+    {
+        require_once __DIR__.'/../core/IzzyTwoFactor.php';
+
+        try {
+            $main = $this->connectionDBLocal(DB_MAIN);
+            $database = (string)$GLOBALS['db'];
+            $target = (int)$account['users_id'];
+            $targetEnabled = IzzyTwoFactor::state($main, $database, $target) !== null;
+            $actor = $operator ? (int)$operator['users_id'] : null;
+
+            if ($actor === null || ($database === DB_MAIN && $actor === $target)) {
+                unset($_SESSION['izzy_support_factor']);
+                return $targetEnabled ? $this->checkLoginCode($main, $database, $target, 'izzy_otp', 'TwoFactor') : null;
+            }
+
+            $actorEnabled = IzzyTwoFactor::state($main, DB_MAIN, $actor) !== null;
+            $scope = hash_hmac('sha256', json_encode([$actor, $database, $target, $client, $pin]), SECRET_KEY);
+            $grant = $_SESSION['izzy_support_factor'] ?? [];
+            $hasGrant = ($grant['expires'] ?? 0) > time() && hash_equals($scope, $grant['scope'] ?? '');
+
+            if ($actorEnabled && !$hasGrant) {
+                unset($_SESSION['izzy_support_factor']);
+                $status = $this->checkLoginCode($main, DB_MAIN, $actor, 'izzy_otp', 'TwoFactor');
+                if ($status !== null) return $status;
+                if ($targetEnabled) $_SESSION['izzy_support_factor'] = ['scope'=>$scope, 'expires'=>time()+90];
+            }
+            if ($targetEnabled) {
+                $status = $this->checkLoginCode($main, $database, $target, 'izzy_support_otp', 'SupportFactor');
+                if ($status !== null) return $status;
+            }
+
+            unset($_SESSION['izzy_support_factor']);
+            return null;
+        } catch (Throwable $error) {
+            unset($_SESSION['izzy_support_factor']);
+            error_log('IZZY 2FA: fallo al comprobar acceso ('.get_class($error).' '.$error->getCode().')');
+            return 'TwoFactorUnavailable';
+        }
+    }
+
+    private function checkLoginCode(mysqli $main, string $database, int $user, string $field, string $status): ?string
+    {
+        $code = $_POST[$field] ?? '';
+        if (!is_string($code) || $code === '') return $status.'Required';
+        return IzzyTwoFactor::verify($main, $database, $user, $code) ? null : $status.'Invalid';
     }
 
     private function validarPinSoporteClienteModelo($codigoCliente, $pin) {

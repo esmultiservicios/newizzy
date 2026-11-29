@@ -4075,3 +4075,38 @@ body,
 #loginform .auth-client-option { align-self:end!important; }
 #logreg-forms .auth-control.izzy-field-invalid > .auth-input,
 #logreg-forms .auth-control.izzy-field-valid > .auth-input { box-sizing:border-box; }
+
+/* Reto de acceso. El diálogo vive en la capa superior del navegador. */
+#loginform .auth-password-row {grid-template-columns:minmax(0,1fr)!important;}
+.auth-submit-actions {display:flex;align-items:stretch;gap:.65rem;}
+.auth-submit-actions > .auth-button {flex:1 1 auto;min-width:0;}
+.auth-access-dialog {position:fixed;inset:0;width:min(38rem,calc(100% - 1.25rem));max-width:none;max-height:calc(100dvh - 1.25rem);margin:auto;padding:0;border:1px solid #cbddeb;border-radius:1rem;background:#fff;color:#122b40;box-shadow:0 24px 65px #122b4050;overflow:hidden;}
+.auth-access-dialog[open] {display:flex;flex-direction:column;}
+#loginOtpModal {width:min(45rem,calc(100% - 1.25rem));}
+.auth-access-dialog::backdrop {background:#132b4266;}
+.auth-dialog-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem;padding:1rem;background:#122a40;color:#fff;border-bottom:3px solid #159bd8;}
+.auth-dialog-heading h2 {color:inherit;font-size:1.15rem;margin:0;line-height:1.3;}
+.auth-dialog-heading p {margin:.2rem 0 0;color:#dce8f5;font-size:.83rem;}
+.auth-dialog-icon,.auth-otp-icon {display:grid;place-items:center;width:2.35rem;height:2.35rem;border-radius:.55rem;background:#245174;color:#eef7ff;}
+.auth-dialog-close {display:grid;place-items:center;width:2rem;height:2rem;border:0;border-radius:.4rem;background:transparent;color:#fff;}
+.auth-dialog-close:is(:hover,:focus-visible) {background:#285472;}
+.auth-dialog-body {min-height:0;overflow:auto;padding:1rem 1.25rem;overscroll-behavior:contain;}
+.auth-dialog-note {font-size:.88rem;color:#476177;margin:0 0 .75rem;}
+.auth-dialog-note i {color:#0874b3;}
+.auth-dialog-error {margin:.65rem 0 0;color:#9d242b;font-size:.85rem;}
+.auth-dialog-error:empty {display:none;}
+.auth-dialog-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;padding:.8rem 1rem;background:#eff5fa;border-top:1px solid #dae7f1;}
+.auth-dialog-actions .auth-button,.auth-dialog-secondary {width:auto!important;flex:0 1 auto;min-height:2.75rem;padding:.5rem .95rem;border-radius:.58rem;font-size:.85rem;font-weight:750;}
+.auth-dialog-secondary {border:1px solid #29485f;background:#29485f;color:#fff;}
+.auth-dialog-secondary:is(:hover,:focus-visible) {background:#1a364c;}
+.auth-otp-body {text-align:center;}
+.auth-otp-label {display:block;font-size:1.08rem;font-weight:750;margin:0 0 .45rem;}
+.auth-otp-icon {width:3.2rem;height:3.2rem;margin:0 auto .65rem;border-radius:50%;background:#e6f3fc;color:#126da6;font-size:1.2rem;}
+.auth-code-field {position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.38rem;max-width:17.5rem;margin:.85rem auto;}
+.auth-code-field input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:text;}
+.auth-code-field span {display:grid;place-items:center;min-height:2.85rem;border:1px solid #aabfd3;border-radius:.5rem;background:#fcfdff;color:#132c46;font-size:1.3rem;font-weight:750;}
+.auth-code-field:focus-within span:empty:not(span:empty ~ span:empty) {border-color:#137fbd;box-shadow:0 0 0 2px #d0eafb;}
+.auth-code-field:focus-within:not(:has(span:empty)) span:last-child {border-color:#137fbd;box-shadow:0 0 0 2px #d0eafb;}
+@media(max-width:480px) {
+    .auth-dialog-body {padding:.85rem;}
+}

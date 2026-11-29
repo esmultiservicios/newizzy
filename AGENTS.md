@@ -52,3 +52,8 @@ Los dos indicadores valen 0 por defecto y el operador queda vacío. Se cargan de
 ## Cuenta y seguridad
 
 Usa account-card, account-context, account-section-heading, account-avatar y account-data-list para mantener la misma jerarquía de paneles, mensajes y metadatos en los seis diálogos. Los cuerpos tienen altura intrínseca hasta el límite del viewport y comparten el gestor de modales anidados. La confirmación institucional identifica el alcance real de la operación. El centro de seguridad muestra el historial disponible, la sesión web actual y las familias móviles vigentes. La fecha de cambio de contraseña y la administración de otras sesiones web requieren registros que la aplicación aún no ofrece.
+
+## Modalidades de acceso y etiquetas del autenticador
+
+- Cliente / PIN se usa en producción desde Mi cuenta → Cambiar al perfil de un cliente. El servidor requiere una sesión autorizada de DB_MAIN, la contraseña actual y los TOTP activos para el operador y la cuenta de soporte del cliente. Este acceso cambia la sesión al perfil de soporte. Para volver al administrador, cierra sesión e inicia de nuevo.
+- Las altas TOTP usan IZZY como emisor. La etiqueta toma el correo o nombre de usuario y añade (Demo) en ese entorno. Una cuenta cliente incorpora su referencia empresarial para distinguir cuentas que comparten correo. Las entradas vinculadas anteriormente pueden conservar su etiqueta local. No hace falta desactivar ni volver a vincular el autenticador.

@@ -87,6 +87,10 @@
         <a class="dropdown-item izzy-account-action" href="#" id="cambiar_contraseña_usuarios_sistema"><i class="fas fa-key izzy-account-icon izzy-account-icon-key"></i> Modificar Contraseña</a>
         <a href="#izzyAccountSecurity" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>
         <a class="dropdown-item izzy-account-action" href="#" id="modificar_perfil_usuario_sistema"><i class="fas fa-id-card izzy-account-icon izzy-account-icon-profile"></i> Mi Perfil<?php if (!IZZY_PUBLIC_DEMO): ?><span id="badge-codigo-cliente" class="badge bg-primary ml-2"></span><?php endif; ?></a>
+        <?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
+        <?php if (IzzySupportAccess::operatorId() !== null): ?>
+        <button type="button" class="dropdown-item izzy-account-action" data-toggle="modal" data-target="#izzySupportAccessModal"><i class="fas fa-user-shield izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Cambiar al perfil de un cliente</button>
+        <?php endif; ?>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-mi-cuenta-api" style="display:none"><i class="fas fa-plug izzy-account-icon izzy-account-icon-api"></i> Integraciones API</a>
         <?php if (!IZZY_PUBLIC_DEMO): ?>
         <a class="dropdown-item izzy-account-action" href="#" id="ver-pin-usuario" data-toggle="popover"><i class="fas fa-lock izzy-account-icon izzy-account-icon-pin"></i> Ver mi PIN<span id="badge-pin-cliente" class="badge bg-info ml-2"></span></a>

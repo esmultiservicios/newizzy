@@ -100,7 +100,8 @@ try {
     }
 
     $account = $model->connectionDBLocal($database);
-    $stmt = $account->prepare('SELECT password, empresa_id, privilegio_id FROM users WHERE users_id=? AND estado=1');
+    $stmt = $account->prepare('SELECT u.password, u.empresa_id, u.privilegio_id, u.email, u.username, c.nombre display_name
+        FROM users u LEFT JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id WHERE u.users_id=? AND u.estado=1');
     $stmt->bind_param('i', $id);
     $stmt->execute();
     $user = $stmt->get_result()->fetch_assoc();
@@ -116,7 +117,31 @@ try {
         $key = random_bytes(20);
         $_SESSION['izzy_2fa_pending'] = ['key'=>$key,'expires'=>time()+300,'attempts'=>0,'database'=>$database,'user'=>$id];
         $secret = IzzyTwoFactor::base32($key);
-        $uri = 'otpauth://totp/IZZY:Cuenta-'.$id.'?secret='.$secret.'&issuer=IZZY';
+        $identity = filter_var(trim($user['email']), FILTER_VALIDATE_EMAIL) ? trim($user['email']) : trim($user['username']);
+        if ($identity === '') $identity = trim($user['display_name'] ?? '') ?: 'Acceso '.$id;
+        $company = '';
+        $companyCode = '';
+        if ($database !== DB_MAIN) {
+            $stmt = $main->prepare("SELECT sc.codigo_cliente, $displayName name $registry AND sc.db=? ORDER BY sc.server_customers_id LIMIT 1");
+            $stmt->bind_param('ss', $mainName, $database);
+            $stmt->execute();
+            $record = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $company = (string)($record['name'] ?? '');
+            $companyCode = !empty($record['codigo_cliente']) ? '#'.$record['codigo_cliente'] : substr(hash('sha256', $database), 0, 8);
+        }
+        if ($database === DB_MAIN && $user['email'] !== '') {
+            $stmt = $account->prepare('SELECT e.nombre FROM empresa e WHERE e.empresa_id=?
+                AND EXISTS (SELECT 1 FROM users u WHERE BINARY u.email=? AND u.empresa_id<>e.empresa_id)');
+            $stmt->bind_param('is', $user['empresa_id'], $user['email']);
+            $stmt->execute();
+            if ($record = $stmt->get_result()->fetch_assoc()) {
+                $company = $record['nombre'];
+                $companyCode = '#'.$user['empresa_id'];
+            }
+            $stmt->close();
+        }
+        $uri = IzzyTwoFactor::provisioningUri($secret, $identity, $company, IZZY_DEMO_SITE, $companyCode);
         $send(['key'=>$secret,'qr'=>IzzyAuthenticatorQr::dataUrl($uri)]);
     }
     if (!in_array($action, ['users','companies'], true) && $state && !IzzyTwoFactor::verify($main, $database, $id, (string)($_POST['code'] ?? ''))) {

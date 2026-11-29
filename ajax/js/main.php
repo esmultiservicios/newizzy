@@ -17374,6 +17374,62 @@ function esc(v) {
 </script>
 
 <script>
+(() => {
+    const $form = $('#izzySupportAccessForm');
+    if (!$form.length) return;
+    const $modal = $('#izzySupportAccessModal');
+    const $code = $('#supportFactorCode');
+    const $message = $('#supportAccessMessage');
+    const $submit = $('[form="izzySupportAccessForm"]');
+    let busy = false;
+    let challenged = false;
+    const messages = {
+        SupportDenied: 'Verifica tu contraseña y que tu cuenta tenga permisos de soporte.',
+        ErrorPinInvalido: 'El código o el PIN del cliente no coincide o ya venció.',
+        ErrorVacio: 'Completa el código del cliente, el PIN y tu contraseña.',
+        ErrorS: 'La cuenta de soporte del cliente no está disponible.',
+        TwoFactorUnavailable: 'No se pudo comprobar el autenticador.'
+    };
+
+    $modal.on('hide.bs.modal', event => { if (busy) event.preventDefault(); })
+        .on('hidden.bs.modal', () => {
+            if (challenged) $.post($form.attr('action'), {action:'cancel', csrf:$form.find('[name=csrf]').val()});
+            challenged = false;
+            $form[0].reset();
+            $code.prop({disabled:true, required:false}).removeAttr('name');
+            $('#supportFactorGroup').prop('hidden', true);
+            $message.empty();
+        });
+    $form.on('submit', async event => {
+        event.preventDefault();
+        if (busy || !$form[0].reportValidity()) return;
+        busy = true;
+        $submit.prop('disabled', true);
+        $message.empty();
+        try {
+            const [url, status] = await $.ajax({url:$form.attr('action'), method:'POST', dataType:'json', data:$form.serialize()});
+            if (url) return window.location.assign(url);
+            if (/^(TwoFactor|SupportFactor)(Required|Invalid)$/.test(status)) {
+                challenged = true;
+                const target = status.startsWith('SupportFactor');
+                $('#supportFactorLabel').text(target ? 'Código del autenticador de la cuenta de soporte' : 'Código de tu autenticador');
+                $('#supportFactorGroup').prop('hidden', false);
+                $code.val('').attr('name', target ? 'izzy_support_otp' : 'izzy_otp').prop({disabled:false, required:true}).trigger('focus');
+                if (status.endsWith('Invalid')) $message.text('El código no es válido. Usa un código vigente.');
+            } else {
+                $message.text(messages[status] || 'No se pudo abrir el perfil del cliente.');
+            }
+        } catch (error) {
+            $message.text(error.status === 403 ? messages.SupportDenied : 'No se pudo verificar el acceso. Inténtalo de nuevo.');
+        } finally {
+            busy = false;
+            $submit.prop('disabled', false);
+        }
+    });
+})();
+</script>
+
+<script>
 function confirmarAccionCuenta(title, text, action = 'Descartar') {
     return swal({title, text, icon: 'warning', dangerMode: true, closeOnClickOutside: false,
         buttons: {cancel: {text: 'Volver', visible: true}, confirm: {text: action}}});

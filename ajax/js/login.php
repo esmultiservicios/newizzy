@@ -17,7 +17,6 @@ window.addEventListener('pageshow', function(event) {
 });
 
 $(document).ready(function() {
-    if (window.izzySyncClientAccess) { window.izzySyncClientAccess(false); }
 
     // Recordar únicamente el correo en LOCAL y PRODUCCIÓN.
     // En DEMO la opción no se renderiza y nunca se persiste información.
@@ -100,76 +99,37 @@ $(document).ready(function() {
     });
 
 
-    // Validación inmediata de email/password
-    $("#inputEmail, #inputPassword").on("input blur", function() {
-        var email = $("#inputEmail").val();
-        var password = $("#inputPassword").val();
-
-        if (email && password) {
-            $.ajax({
-                type: 'POST',
-                url: '<?php echo SERVERURL; ?>core/getValidUserSesion.php',
-                data: { 
-                    email: email, 
-                    pass: password 
-                },
-                dataType: 'json',
-                success: function(resp) {
-                    $(".RespuestaAjax").hide();
-
-                    if (resp.is_test) {
-                        if (window.izzySyncClientAccess) { window.izzySyncClientAccess(false); }
-                    } else if (resp.success && resp.show_db) {
-                        if (window.izzySyncClientAccess) { window.izzySyncClientAccess(true); }
-                    } else {
-                        if (window.izzySyncClientAccess) { window.izzySyncClientAccess(false); }
-                        $("#inputCliente, #inputPin").val("");
-                    }
-                },
-                error: function(xhr, status, error) {
-                    if (window.izzySyncClientAccess) { window.izzySyncClientAccess(false); }
-                    $("#inputCliente, #inputPin").val("");
-                    $(".RespuestaAjax").hide().empty();
-                    if (typeof showNotify === "function") {
-                        showNotify('error', 'Conexión', 'No fue posible validar el acceso en este momento.');
-                    }
-                }
-            });
-        } else {
-            if (window.izzySyncClientAccess) { window.izzySyncClientAccess(false); }
-            if (!email) $("#inputCliente").val("");
-            if (!password) $("#inputPin").val("");
-        }
-    });
-
     $("#loginform").submit(function(e) {
         e.preventDefault();
 
         if (!izzyValidateForm($('#loginform'), true)) return false;
 
+        if (izzyLoginAccess.busy) return false;
         var url = '<?php echo SERVERURL; ?>ajax/iniciarSesionAjax.php';
+        izzyLoginAccess.setBusy(true);
 
         $.ajax({
             type: 'POST',
             url: url,
             data: $('#loginform').serialize(),
             complete: function() {
+                izzyLoginAccess.setBusy(false);
                 if (window.izzyNotifyPremium) {
                     window.izzyNotifyPremium.dismissLoading();
                 }
             },
             beforeSend: function() {
-                showLoading("Por favor espere...");
+                if (!izzyLoginAccess.dialogOpen()) showLoading("Por favor espere...");
                 $("#loginform #acceso").show();
             },
             success: function(resp) {
                 let datos;
                 try { datos = typeof resp === 'string' ? JSON.parse(resp) : resp; } catch (_) { datos = ['', 'Error']; }
-                if (datos[1] === 'TwoFactorRequired' || datos[1] === 'TwoFactorInvalid') {
-                    $('#izzy-login-otp').prop('hidden', false).find('input').prop('disabled', false).val('').trigger('focus');
-                    if (datos[1] === 'TwoFactorInvalid') showNotify('error', 'Código incorrecto', 'Usa un código nuevo. Tras varios intentos, espera cinco minutos.');
+                if (/^TwoFactor(Required|Invalid)$/.test(datos[1])) {
+                    izzyLoginAccess.challenge(datos[1]);
                     return;
                 }
+                izzyLoginAccess.reset();
                 if (datos[1] === 'TwoFactorUnavailable') {
                     showNotify('error', 'Verificación no disponible', 'Intente más tarde o contacte a soporte.');
                     return;
@@ -362,6 +322,8 @@ $(document).ready(function() {
                 }
             },
             error: function() {
+                if (izzyLoginAccess.reportConnectionError()) return;
+                izzyLoginAccess.reset();
                 swal({
                     content: {
                         element: "div",
@@ -491,11 +453,8 @@ function izzyResetAuthValidation() {
     });
     if ($remember.length) $remember.prop('checked', !!shouldRemember);
     if (shouldRemember) $('#inputEmail').val(savedEmail);
-    $('#inputCliente, #inputPin').val('');
-    $('#clientPinModal input').removeClass('is-invalid is-valid').removeAttr('aria-invalid');
-    $('#clientPinModal .auth-control').removeClass('izzy-field-invalid izzy-field-valid');
-    $('#user-pass, #user-repeatpass, #inputPassword, #inputPin').attr('type', 'password');
-    $('#show_password #icon, #show_client_pin #icon_client_pin').removeClass('fa-eye').addClass('fa-eye-slash');
+    $('#user-pass, #user-repeatpass, #inputPassword').attr('type', 'password');
+    $('#show_password #icon').removeClass('fa-eye').addClass('fa-eye-slash');
 }
 
 // Limpiar antes del cambio de vista, preservando únicamente el correo recordado.
@@ -676,34 +635,6 @@ function procesarRegistroIzzy() {
         }, 80);
     }
 
-    function syncClientAccess(show) {
-        const $form = $('#loginform');
-        const $group = $('#groupDB');
-        const $button = $('#clientAccessTrigger');
-        const $state = $('#clientAccessState');
-        const isDemo = $form.attr('data-demo') === '1';
-
-        if (isDemo) {
-            $group.hide();
-            $button.prop('disabled', true).attr('aria-disabled', 'true').removeClass('is-enabled');
-            $('#inputCliente, #inputPin').val('');
-            closeClientPinModal();
-            return;
-        }
-
-        $group.css('display', 'flex');
-        $button.prop('disabled', !show).attr('aria-disabled', show ? 'false' : 'true');
-        $button.toggleClass('is-enabled', !!show);
-        $state.text(show ? 'Acceso administrativo disponible' : 'Validá tus credenciales');
-
-        if (!show) {
-            $('#inputCliente, #inputPin').val('');
-            closeClientPinModal();
-        }
-    }
-
-    window.izzySyncClientAccess = syncClientAccess;
-
     $('#cancel_signup, #cancel_reset')
         .off('click.izzyAuthReturn')
         .on('click.izzyAuthReturn', function (e) {
@@ -741,10 +672,7 @@ function procesarRegistroIzzy() {
                 $icon.toggleClass('fa-eye-slash', !reveal);
                 $icon.toggleClass('fa-eye', reveal);
 
-                $(this).attr(
-                    'aria-label',
-                    reveal ? 'Ocultar contraseña' : 'Mostrar contraseña'
-                );
+                $(this).attr('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
 
                 $input.trigger('focus');
             });
@@ -753,81 +681,68 @@ function procesarRegistroIzzy() {
     bindPasswordToggle('#show_password', '#inputPassword', '#icon');
     bindPasswordToggle('#show_password1', '#user-pass', '#icon1');
     bindPasswordToggle('#show_password2', '#user-repeatpass', '#icon2');
-    bindPasswordToggle('#show_client_pin', '#inputPin', '#icon_client_pin');
 
-    function openClientPinModal() {
-        const $modal = $('#clientPinModal');
-        $modal.addClass('is-open').attr('aria-hidden', 'false');
-        $('body').addClass('izzy-modal-open');
-
-        window.setTimeout(function () {
-            $('#inputCliente').trigger('focus');
-        }, 80);
-    }
-
-    function closeClientPinModal() {
-        const $modal = $('#clientPinModal');
-        $modal.removeClass('is-open').attr('aria-hidden', 'true');
-        $('body').removeClass('izzy-modal-open');
-    }
-
-    window.closeClientPinModal = closeClientPinModal;
-
-    $('#clientAccessTrigger')
-        .off('click.izzyClientModal')
-        .on('click.izzyClientModal', function (e) {
-            e.preventDefault();
-            if ($(this).prop('disabled')) return;
-            openClientPinModal();
-        });
-
-    $('[data-client-modal-close]')
-        .off('click.izzyClientModal')
-        .on('click.izzyClientModal', function (e) {
-            e.preventDefault();
-            closeClientPinModal();
-        });
-
-    $(document)
-        .off('keydown.izzyClientModal')
-        .on('keydown.izzyClientModal', function (e) {
-            if (e.key === 'Escape' && $('#clientPinModal').hasClass('is-open')) {
-                closeClientPinModal();
-            }
-        });
-
-    $('#inputCliente').off('input.izzyClientPin').on('input.izzyClientPin', function () {
-        if ($(this).val().length >= 8) {
-            $('#inputPin').trigger('focus');
-        }
-    });
-
-    $('#validateClientPin')
-        .off('click.izzyClientPin')
-        .on('click.izzyClientPin', function (e) {
-            e.preventDefault();
-
-            const cliente = $.trim($('#inputCliente').val());
-            const pin = $.trim($('#inputPin').val());
-
-            if (!cliente || !pin) {
-                if (typeof showNotify === 'function') {
-                    showNotify('warning', 'Datos requeridos', 'Ingresa el cliente y el PIN para continuar.');
-                }
-                if (!cliente) {
-                    $('#inputCliente').trigger('focus');
-                } else {
-                    $('#inputPin').trigger('focus');
-                }
-                return;
-            }
-
-            closeClientPinModal();
-            $('#loginform').trigger('submit');
-        });
 })();
 
+const izzyLoginAccess = (() => {
+    const form = $('#loginform');
+    const otp = document.getElementById('loginOtpModal');
+    const code = $('#izzyLoginCode');
+    const button = $('#verifyLoginOtp');
+    let busy = false;
+    let returnFocus;
 
+    function paintCode() {
+        const digits = String(code.val() || '').replace(/\D/g, '').slice(0, 6);
+        if (code.val() !== digits) code.val(digits);
+        code.siblings('span').each(function (index) { this.textContent = digits[index] || ''; });
+        button.prop('disabled', busy || digits.length !== 6);
+    }
 
+    function reset() {
+        if (otp?.open) otp.close();
+        code.val('').removeAttr('name');
+        $('#loginOtpError').empty();
+        paintCode();
+        if (returnFocus?.isConnected) returnFocus.focus();
+        returnFocus = null;
+    }
 
+    $('[data-otp-close]').on('click', reset);
+    otp?.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (!busy) reset();
+    });
+    code.on('input', paintCode);
+    button.on('click', () => { if (!button.prop('disabled')) form.trigger('submit'); });
+    $(otp).on('keydown', event => {
+        if (event.key === 'Enter' && event.target === code[0]) {
+            event.preventDefault();
+            button.trigger('click');
+        }
+    });
+    return {
+        get busy() { return busy; },
+        dialogOpen: () => otp?.open,
+        reportConnectionError() {
+            if (!otp?.open) return false;
+            $('#loginOtpError').text('No se pudo verificar el código. Inténtalo nuevamente.');
+            return true;
+        },
+        setBusy(value) {
+            busy = value;
+            $('#enviar, [data-otp-close]').prop('disabled', value);
+            paintCode();
+        },
+        challenge(status) {
+            if (!returnFocus) returnFocus = document.activeElement || document.getElementById('enviar');
+            code.attr('name', 'izzy_otp').val('');
+            $('#loginOtpError').text(status.endsWith('Invalid') ? 'Código incorrecto. Prueba con un código nuevo.' : '');
+            if (!otp.open) otp.showModal();
+            paintCode();
+            code.trigger('focus');
+        },
+        reset
+    };
+})();
 </script>

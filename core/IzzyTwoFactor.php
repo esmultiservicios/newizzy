@@ -15,6 +15,31 @@ final class IzzyTwoFactor {
         return $result;
     }
 
+    public static function provisioningUri(string $secret, string $identity, string $company, bool $demo, string $companyCode = ''): string
+    {
+        $identity = str_replace(':', ' ', trim($identity));
+        $company = str_replace(':', ' ', trim($company));
+        $context = implode(' ', array_filter([$company, $companyCode]));
+        $environment = $demo ? ' (Demo)' : '';
+        $uri = static function (string $name, string $context) use ($environment, $secret): string {
+            $label = $name.($context !== '' ? ' · '.$context : '').$environment;
+            return 'otpauth://totp/IZZY:'.rawurlencode($label).'?secret='.$secret.'&issuer=IZZY';
+        };
+        $result = $uri($identity, $context);
+        if (strlen($result) <= 271) return $result;
+        $result = $uri($identity, $companyCode);
+        if (strlen($result) <= 271) return $result;
+
+        $suffix = ' · '.substr(hash('sha256', $identity), 0, 8);
+        preg_match_all('/./us', $identity, $characters);
+        $prefix = '';
+        foreach ($characters[0] as $character) {
+            if (strlen($uri($prefix.$character.$suffix, $companyCode)) > 271) break;
+            $prefix .= $character;
+        }
+        return $uri($prefix.$suffix, $companyCode);
+    }
+
     private static function encryptionKey(): string {
         return hash_hkdf('sha256', SECRET_KEY, 32, 'IZZY TOTP v1');
     }

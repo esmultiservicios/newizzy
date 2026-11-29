@@ -8005,6 +8005,41 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
     </div>
 </div>
 
+<?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
+<?php if (IzzySupportAccess::operatorId() !== null): ?>
+<?php $_SESSION['izzy_support_csrf'] ??= bin2hex(random_bytes(32)); ?>
+<div class="modal fade izzy-standard-modal izzy-standard-modal-md" id="izzySupportAccessModal" tabindex="-1" aria-labelledby="izzySupportAccessTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span>
+                    <div><h4 class="modal-title" id="izzySupportAccessTitle">Cambiar al perfil de un cliente</h4>
+                    <p class="izzy-standard-subtitle">Acceso de soporte con autorización del cliente.</p></div>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Ingresa el código y el PIN que te compartió el cliente. Al confirmar, la sesión pasará al perfil de soporte del cliente.</p>
+                <form id="izzySupportAccessForm" method="post" autocomplete="off" action="<?= htmlspecialchars(SERVERURL.'ajax/cambiarPerfilClienteAjax.php', ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_support_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="form-row">
+                        <div class="form-group col-sm-6"><label class="required" for="supportClientCode">Código del cliente</label><input id="supportClientCode" class="form-control" name="inputCliente" inputmode="numeric" maxlength="8" pattern="[0-9]{1,8}" required></div>
+                        <div class="form-group col-sm-6"><label class="required" for="supportClientPin">PIN temporal</label><input id="supportClientPin" class="form-control" name="inputPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" required></div>
+                    </div>
+                    <div class="form-group"><label class="required" for="supportCurrentPassword">Tu contraseña actual</label><input id="supportCurrentPassword" class="form-control" name="inputPassword" type="password" autocomplete="current-password" required></div>
+                    <div class="form-group" id="supportFactorGroup" hidden><label class="required" for="supportFactorCode" id="supportFactorLabel">Código de tu autenticador</label><input id="supportFactorCode" class="form-control" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled></div>
+                    <p id="supportAccessMessage" class="mb-0 text-danger" role="status"></p>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cancelar</button>
+                <button type="submit" form="izzySupportAccessForm" class="btn btn-primary"><i class="fas fa-exchange-alt mr-1" aria-hidden="true"></i> Cambiar perfil</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php $_SESSION['izzy_2fa_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <div class="modal fade izzy-standard-modal" id="izzyAccountSecurity" tabindex="-1" aria-labelledby="izzySecurityTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">

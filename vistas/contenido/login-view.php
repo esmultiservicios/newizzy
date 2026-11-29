@@ -163,15 +163,6 @@
                                 </span>
                             </label>
 
-                            <div class="auth-client-option" id="groupDB">
-                                <button type="button" class="auth-client-inline" id="clientAccessTrigger" tabindex="3" aria-label="Agregar cliente y PIN" disabled aria-disabled="true">
-                                    <span class="auth-client-inline-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span>
-                                    <span class="auth-client-inline-copy">
-                                        <small id="clientAccessState">Validá tus credenciales</small>
-                                        <strong>Cliente / PIN</strong>
-                                    </span>
-                                </button>
-                            </div>
                         </div>
 
                         <?php if ($showRememberLogin): ?>
@@ -187,15 +178,11 @@
 
                         <div class="RespuestaAjax" aria-live="polite"></div>
 
-                        <button class="auth-button auth-button-primary" type="submit" id="enviar" tabindex="5">
-                            <i class="fas fa-sign-in-alt" aria-hidden="true"></i>
-                            <span>Iniciar sesión</span>
-                        </button>
-
-                        <label class="auth-control" id="izzy-login-otp" hidden>
-                            <span class="auth-control-label">Código de tu autenticador</span>
-                            <span class="auth-input"><input type="text" name="izzy_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 dígitos" disabled></span>
-                        </label>
+                        <div class="auth-submit-actions">
+                            <button class="auth-button auth-button-primary" type="submit" id="enviar">
+                                <i class="fas fa-sign-in-alt" aria-hidden="true"></i><span>Iniciar sesión</span>
+                            </button>
+                        </div>
                         <?php if (!$isDemoLogin): ?>
                         <div class="auth-link-row">
                             <a href="#" id="forgot_pswd" tabindex="6" class="auth-forgot-link">
@@ -248,92 +235,29 @@
                         <span>Acceso seguro para clientes IZZY.</span>
                     </div>
 
-                    <div class="izzy-client-modal" id="clientPinModal" aria-hidden="true">
-                        <div class="izzy-client-modal-backdrop" data-client-modal-close></div>
-
-                        <section class="izzy-client-modal-dialog"
-                                 role="dialog"
-                                 aria-modal="true"
-                                 aria-labelledby="clientPinModalTitle">
-                            <button type="button"
-                                    class="izzy-modal-close"
-                                    id="clientPinModalClose"
-                                    data-client-modal-close
-                                    aria-label="Cerrar">
-                                <i class="fas fa-times" aria-hidden="true"></i>
-                            </button>
-
-                            <div class="izzy-modal-head">
-                                <span class="izzy-modal-icon">
-                                    <i class="fas fa-user-shield" aria-hidden="true"></i>
-                                </span>
-                                <div>
-                                    <span class="izzy-modal-kicker">ACCESO DE CLIENTE</span>
-                                    <h2 id="clientPinModalTitle">Cliente y PIN</h2>
-                                    <p>Ingresa el <strong>Cliente</strong> y el <strong>PIN</strong> para validar este acceso e <strong>iniciar sesión directamente</strong>.</p>
-                                </div>
+                    <dialog class="auth-access-dialog" id="loginOtpModal" aria-labelledby="loginOtpTitle">
+                        <header class="auth-dialog-heading">
+                            <span class="auth-dialog-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span>
+                            <div><h2 id="loginOtpTitle">Verificación en dos pasos</h2><p>Confirma tu identidad para continuar.</p></div>
+                            <button type="button" class="auth-dialog-close" data-otp-close aria-label="Cerrar"><i class="fas fa-times" aria-hidden="true"></i></button>
+                        </header>
+                        <div class="auth-dialog-body auth-otp-body">
+                            <span class="auth-otp-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span>
+                            <label class="auth-otp-label" for="izzyLoginCode">Protege el acceso a tu cuenta</label>
+                            <p class="auth-dialog-note" id="loginOtpHelp">Ingresa los seis dígitos de tu aplicación autenticadora.</p>
+                            <div class="auth-code-field">
+                                <input type="text" id="izzyLoginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="loginOtpHelp loginOtpError">
+                                <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+                                <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
                             </div>
-
-                            <div class="izzy-modal-fields">
-                                <label class="auth-control">
-                                    <span class="auth-control-label">Cliente</span>
-                                    <span class="auth-input">
-                                        <span class="auth-input-icon">
-                                            <i class="fas fa-building" aria-hidden="true"></i>
-                                        </span>
-                                        <input type="number"
-                                               id="inputCliente"
-                                               name="inputCliente"
-                                               placeholder="Ingresa el cliente"
-                                               inputmode="numeric"
-                                               autocomplete="off">
-                                    </span>
-                                </label>
-
-                                <label class="auth-control">
-                                    <span class="auth-control-label">PIN</span>
-                                    <span class="auth-input has-action">
-                                        <span class="auth-input-icon">
-                                            <i class="fas fa-key" aria-hidden="true"></i>
-                                        </span>
-                                        <input type="password"
-                                               id="inputPin"
-                                               name="inputPin"
-                                               placeholder="Ingresa el PIN"
-                                               inputmode="numeric"
-                                               autocomplete="one-time-code">
-                                        <button type="button"
-                                                class="auth-password-button"
-                                                id="show_client_pin"
-                                                aria-label="Mostrar PIN">
-                                            <span id="icon_client_pin" class="fa fa-eye-slash icon" aria-hidden="true"></span>
-                                        </button>
-                                    </span>
-                                </label>
-                            </div>
-
-                            <div class="izzy-modal-note">
-                                <i class="fas fa-info-circle" aria-hidden="true"></i>
-                                <span>Si no necesitas <strong>Cliente/PIN</strong>, cierra esta ventana y usa <strong>“Iniciar sesión”</strong> normalmente.</span>
-                            </div>
-
-                            <div class="izzy-modal-actions">
-                                <button type="button"
-                                        class="auth-button auth-button-primary"
-                                        id="validateClientPin">
-                                    <i class="fas fa-check-circle" aria-hidden="true"></i>
-                                    <span>Validar e iniciar sesión</span>
-                                </button>
-
-                                <button type="button"
-                                        class="auth-return-button"
-                                        data-client-modal-close>
-                                    <i class="fas fa-times" aria-hidden="true"></i>
-                                    <span>Cancelar</span>
-                                </button>
-                            </div>
-                        </section>
-                    </div>
+                            <p class="auth-dialog-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Utiliza el código vigente.</p>
+                            <p id="loginOtpError" class="auth-dialog-error" role="status"></p>
+                        </div>
+                        <footer class="auth-dialog-actions">
+                            <button type="button" class="auth-dialog-secondary" data-otp-close><i class="fas fa-times" aria-hidden="true"></i> Cancelar</button>
+                            <button type="button" class="auth-button auth-button-primary" id="verifyLoginOtp" disabled><i class="fas fa-shield-alt" aria-hidden="true"></i> Verificar e iniciar sesión</button>
+                        </footer>
+                    </dialog>
 
                 </form>
 

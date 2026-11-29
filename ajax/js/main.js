@@ -1323,6 +1323,7 @@ function moneyCell(data, type) {
       $icon.removeClass("fa-eye-slash").addClass("fa-eye");
     }
 
+    this.setAttribute("aria-pressed", String($input.attr("type") === "text"));
     $input.focus();
 
     return false;

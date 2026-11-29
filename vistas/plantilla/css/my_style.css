@@ -16618,7 +16618,7 @@ input[type="search"]::-ms-clear {
 .izzy-standard-modal .izzy-client-account dd {overflow-wrap:anywhere;}
 
 /* Shared form sections for account management */
-.izzy-password-layout, .account-security-grid, #formGenerarSistema, .izzy-profile-modal #formColaboradores {
+.izzy-password-layout, .account-security-grid, .izzy-profile-modal #formColaboradores {
   display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:1rem;
 }
 .izzy-password-layout {padding:.5rem;}
@@ -16626,7 +16626,7 @@ input[type="search"]::-ms-clear {
 .izzy-password-layout .input-group .btn {margin:0;height:100%;}
 .izzy-password-layout .RespuestaAjax, .account-security-grid > details, .account-security-grid > [aria-live],
 #formGenerarSistema .account-directory, #formGenerarSistema .RespuestaAjax,
-.izzy-profile-modal #formColaboradores > :not(.account-section) {grid-column:1/-1;}
+.izzy-profile-modal #formColaboradores > :not(.account-section, .izzy-profile-summary) {grid-column:1/-1;}
 .account-security-info,.izzy-password-requirements {padding:1rem;background:#f5f9fd;border-radius:.7rem;}
 .account-security-info h5,.account-section h5 {font-size:1rem;font-weight:700;color:#17324d;}
 #izzyTwoFactorStatus {display:inline-flex;border-radius:1rem;background:#e7f3ff;color:#174e81;padding:.2rem .75rem;}
@@ -16638,6 +16638,63 @@ input[type="search"]::-ms-clear {
 .account-section .form-row {row-gap:.3rem;}
 #formGenerarSistema .account-section .form-row > div {flex:1 1 10rem;max-width:100%;min-width:0;}
 #formGenerarSistema .select2-container,.izzy-profile-modal .select2-container {max-width:100%;}
+
+/* Cuenta: formularios, directorio y estados compartidos */
+label.required::after {content:" *";color:var(--izzy-danger,#c63442);font-weight:650;}
+.izzy-standard-modal .modal-footer {background:#f1f4f7;border-top:1px solid #d6e3ef;}
+.izzy-standard-modal .modal-header::after {height:2px;background:#2793c9;animation:none;}
+.izzy-profile-modal {--izzy-modal-width:58rem;--izzy-modal-height:45rem;}
+#izzyTwoFactorModal {--izzy-modal-width:53rem;--izzy-modal-height:34rem;}
+#modal_generar_sistema {--izzy-modal-width:65rem;}
+.izzy-profile-modal #formColaboradores {grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);}
+.izzy-profile-modal .account-employment {grid-column:1/-1;}
+.izzy-profile-modal .izzy-profile-summary {
+  display:flex;flex-direction:column;justify-content:center;align-self:stretch;margin:0;
+  text-align:center;padding:1rem;background:#f1f6fb;border:0;box-shadow:none;
+}
+.account-avatar {display:grid;place-items:center;width:4.25rem;height:4.25rem;border-radius:50%;background:#dbeaf7;color:#15609b;font-size:1.4rem;font-weight:650;}
+.izzy-profile-summary small:empty {display:none;}
+.izzy-profile-summary .btn {width:100%;margin-top:.5rem;}
+.izzy-standard-modal .account-section > .card-body {padding:.8rem 0 .2rem;}
+.izzy-standard-modal .account-section .form-group {margin-bottom:.65rem;}
+.account-employment .card-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:.75rem;}
+.account-employment .form-row {display:contents;}
+.account-employment .form-row > div {max-width:100%;padding:0;}
+.account-progress {display:flex;gap:.3rem;margin:.55rem 0;}
+.account-progress span {flex:1;height:.32rem;background:#c9d6e2;border-radius:1rem;}
+.account-progress .is-complete {background:#18845d;}
+#mensaje_cambiar_contra {font-size:.85rem;color:#39556e;border-bottom:1px solid #ccdbe7;padding-bottom:.5rem;}
+.izzy-password-layout .input-group {position:relative;}
+.izzy-password-layout .input-group > .form-control {padding-right:3rem;border-radius:.45rem;}
+.izzy-password-layout .input-group-append {position:absolute;inset:.23rem .23rem .23rem auto;z-index:4;}
+.izzy-password-layout .input-group-append .btn {color:#1766a7;background:#e5eff8;border:0;border-radius:.35rem;box-shadow:none;}
+.izzy-password-layout .input-group-append .btn:is(:hover,:focus-visible) {background:#d1e4f5;color:#154d79;}
+#formGenerarSistema {display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;}
+.account-segments,.account-view-tools {display:flex;align-items:center;gap:.3rem;}
+.account-segments label {flex:1;position:relative;margin:0;cursor:pointer;}
+.account-segments label input {position:absolute;opacity:0;}
+.account-segments label span,.account-segments button {display:block;text-align:center;background:#e1eaf3;color:#2a465f;border-radius:.45rem;padding:.55rem;}
+.account-segments label input:checked + span,.account-segments button[aria-pressed="true"] {background:#294d69;color:white;}
+.account-segments input:focus-visible + span {outline:2px solid #1679b5;outline-offset:2px;}
+.account-view-tools {gap:.7rem;}
+.account-directory-items {display:grid;gap:.6rem;}
+.account-directory-items.view-miniatura {grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));}
+.account-directory-items article {min-width:0;padding:.8rem;border-top:1px solid #d6e3ef;box-shadow:none;}
+.account-directory-items header {display:flex;align-items:center;gap:.7rem;}
+.account-directory-items header i {padding:.65rem;background:#e7f2fb;color:#16669e;border-radius:.6rem;}
+.account-directory-items small {display:block;color:#526780;}
+.account-directory-items dl {display:grid;grid-template-columns:auto 1fr;gap:.3rem .8rem;margin:.6rem 0;}
+.account-directory-items dd {margin:0;text-align:right;}
+.account-directory-items summary {color:#145e92;cursor:pointer;}
+.account-directory-items details div {overflow-wrap:anywhere;}
+.account-directory-items.view-detalle article {display:grid;align-items:center;grid-template-columns:1.1fr 1fr 1fr;gap:1rem;}
+#izzyTwoFactorAdmin[open] summary {padding-bottom:.6rem;border-bottom:1px solid #cddde9;margin-bottom:.5rem;}
+#izzyTwoFactorStatus[data-enabled="true"] {color:#126543;background:#e3f3ec;}
+@media(max-width:767px){
+  .izzy-profile-modal #formColaboradores,.account-directory-items.view-detalle article {grid-template-columns:minmax(0,1fr);}
+  .izzy-profile-modal .izzy-profile-summary {align-self:auto;}
+  #izzyTwoFactorModal,.izzy-profile-modal {--izzy-modal-height:50rem;}
+}
 @media(max-width:767px){
   .izzy-standard-modal {--izzy-modal-height:55rem;}
   .izzy-password-layout,.account-security-grid,#formGenerarSistema,.izzy-profile-modal #formColaboradores {grid-template-columns:minmax(0,1fr);}

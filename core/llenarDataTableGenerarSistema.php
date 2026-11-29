@@ -70,7 +70,7 @@
 			"server_customers_id" => $row['server_customers_id'],
 			"clientes_id" => $row['clientes_id'],
 			"db" => $row['db'],
-			"validar" => $row['validar'] == 0 ? 'Si' : 'No',
+			"validar" => (int)$row['validar'] === 1 ? 'Sí' : 'No',
 			"estado" => $row['estado'],
 			"nombre" => $nombre,
 			"sistema" => $sistema,

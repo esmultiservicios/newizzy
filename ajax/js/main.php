@@ -3150,7 +3150,11 @@ function mostrarRequisitos() {
     });
     const match = password !== '' && password === confirmation;
     form.find('#repcontra').toggleClass('is-invalid', confirmation !== '' && !match);
-    form.find('#mensaje_cambiar_contra').text(password ? checked.filter(Boolean).length + ' de 5 requisitos cumplidos' : '');
+    const count = checked.filter(Boolean).length;
+    form.find('.account-progress span').each(function (index) {
+        this.classList.toggle('is-complete', index < count);
+    });
+    form.find('#mensaje_cambiar_contra').text(count + ' de 5 requisitos cumplidos');
     $('#Modalcambiarcontra_Edit').prop('disabled', !form.find('#contranaterior').val() || !match || !checked.every(Boolean));
 }
 
@@ -3160,84 +3164,8 @@ $('#ModalContraseña').on('hidden.bs.modal', function () {
     mostrarRequisitos();
 });
 
-//MOSTRAR CONTRASEÑA
-$(document).ready(function() {
-    //CAMPO CONTRASEÑA ANTERIOR
-    $('#form-cambiarcontra #show_password1').on('mousedown', function() {
-        var cambio = $("#form-cambiarcontra #contranaterior")[0];
-        if (cambio.type == "password") {
-            cambio.type = "text";
-            $('#icon1').removeClass('fa fa-eye-slash').addClass('fa fa-eye');
-        } else {
-            cambio.type = "password";
-            $('#icon1').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        }
-        return false;
-    });
-
-    $('#form-cambiarcontra #show_password1').on('mousedown', function() {
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-        return false;
-    });
-
-    //CAMPO NUEVA CONTRASEÑA
-    $('#form-cambiarcontra #show_password2').on('mousedown', function() {
-        var cambio = $("#form-cambiarcontra #nuevacontra")[0];
-        if (cambio.type == "password") {
-            cambio.type = "text";
-            $('#icon2').removeClass('fa fa-eye-slash').addClass('fa fa-eye');
-        } else {
-            cambio.type = "password";
-            $('#icon2').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        }
-        return false;
-    });
-
-    $('#form-cambiarcontra #show_password2').on('click', function() {
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-        return false;
-    });
-
-    //CAMPO REPETIR CONTRASEÑA
-    $('#form-cambiarcontra #show_password3').on('click', function() {
-        var cambio = $("#form-cambiarcontra #repcontra")[0];
-        if (cambio.type == "password") {
-            cambio.type = "text";
-            $('#icon3').removeClass('fa fa-eye-slash').addClass('fa fa-eye');
-        } else {
-            cambio.type = "password";
-            $('#icon3').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        }
-        return false;
-    });
-
-    $('#form-cambiarcontra #show_password3').on('click', function() {
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-        return false;
-    });
-
-    //OCULTAR CONTRASEÑA
-    $('#form-cambiarcontra #show_password1').on('mouseout', function() {
-        $('#icon1').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        var cambio = $("#form-cambiarcontra #contranaterior")[0];
-        cambio.type = "password";
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-        return false;
-    });
-
-    $('#form-cambiarcontra #show_password2').on('mouseout', function() {
-        $('#icon2').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        var cambio = $("#form-cambiarcontra #nuevacontra")[0];
-        cambio.type = "password";
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-    });
-
-    $('#form-cambiarcontra #show_password3').on('mouseout', function() {
-        $('#icon3').removeClass('fa fa-eye').addClass('fa fa-eye-slash');
-        var cambio = $("#form-cambiarcontra #repcontra")[0];
-        cambio.type = "password";
-        $('#Password').attr('type', $(this).is(':checked') ? 'text' : 'password');
-    });
+$('#ModalContraseña').on('hidden.bs.modal', function () {
+    $(this).find('.btn-toggle-password').attr('aria-pressed', 'false').find('i').removeClass('fa-eye-slash').addClass('fa-eye');
 });
 //FIN FORMULARIO CAMBIAR CONTRASEÑA
 
@@ -3825,14 +3753,6 @@ $('#cambiar_contraseña_usuarios_sistema').on('click', function(e) {
     $('#form-cambiarcontra').attr({
         'action': '<?php echo SERVERURL;?>ajax/modificarContrasenaAjax.php'
     });
-    mostrarRequisitos();
-
-    // Restaurar estilos y mensajes de error
-    $('#form-cambiarcontra #mensaje_cambiar_contra').html("");
-    $('#form-cambiarcontra input').css("border-color", "");
-    $('#form-cambiarcontra #repcontra').css("border-color", "");
-    $('#form-cambiarcontra #mensaje_cambiar_contra').html("").css("color", "none");
-
     // Resto del código para abrir el modal
     $('#ModalContraseña').modal({
         show: true,
@@ -4278,7 +4198,9 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         const valores = typeof registro === 'string' ? JSON.parse(registro) : registro;
         $('#modal_registrar_colaboradores').addClass('izzy-profile-modal');
         $('#izzy-profile-summary').removeClass('d-none');
-        $('#izzy-profile-name').text(valores[0] || 'Mi perfil');
+        const nombre = String(valores[0] || 'Mi perfil').trim();
+        $('#izzy-profile-name').text(nombre);
+        $('#izzy-profile-initials').text(nombre.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase());
 
         // Configurar formulario
         $('#formColaboradores').attr({
@@ -4301,6 +4223,10 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         $('#formColaboradores #fecha_ingreso_colaborador').val(valores[6]).attr('disabled', true);
         $('#formColaboradores #fecha_egreso_colaborador').val(valores[7]).attr('disabled', true);
         
+        $('#izzy-profile-affiliation').text(['puesto_colaborador', 'colaborador_empresa_id']
+            .map(id => $('#formColaboradores #' + id + ' option:selected').filter(function () { return this.value !== ''; }).text().trim())
+            .filter(Boolean).join(' · '));
+
         // Configurar checkbox
         $('#formColaboradores #colaboradores_activo').prop('checked', valores[5] == 1);
 
@@ -8757,27 +8683,36 @@ function clientesHistorialEventos() {
         );
 }
 
-var clientesSistemasState = { rows: [], filtered: [], search: '', loading: false };
+const cuentaVistaKey = 'izzy.cuentas.' + <?= json_encode(hash('sha256', ($_SESSION['db_cliente'] ?? '').'|'.($_SESSION['empresa_id_sd'] ?? '').'|'.($_SESSION['colaborador_id_sd'] ?? ''))) ?>;
+var clientesSistemasState = {rows: [], filtered: [], search: '', loading: false, view: 'detalle'};
+try {
+    if (localStorage.getItem(cuentaVistaKey) === 'miniatura') clientesSistemasState.view = 'miniatura';
+} catch (_) { /* El listado funciona sin almacenamiento local. */ }
+
+$(document).on('click', '[data-account-view]', function () {
+    clientesSistemasState.view = this.dataset.accountView;
+    try { localStorage.setItem(cuentaVistaKey, clientesSistemasState.view); } catch (_) {}
+    clientesSistemasRender();
+});
 
 function clientesSistemasRender() {
-    var $list=$('#clientes_sistemas_listado'); if(!$list.length)return;
-    if(clientesSistemasState.loading){$list.html('<div class="clientes-sistemas-loading"><i class="fas fa-spinner fa-spin"></i><span>Cargando sistemas...</span></div>');$('#clientes_sistemas_info').text('0 registros');return;}
-    var rows=clientesSistemasState.filtered||[];
-    if(!rows.length){$list.html('<div class="clientes-sistemas-empty"><i class="fas fa-layer-group"></i><span>No hay sistemas registrados para este cliente.</span></div>');$('#clientes_sistemas_info').text('0 registros');return;}
-    var html='<div class="row">';
-    rows.forEach(function(r){
-        var details = [['Base de datos', r.db], ['Plan', r.plan], ['Validar facturación', r.validar]];
-        html += '<div class="col-12 col-lg-6 mb-2"><article class="izzy-client-account h-100"><div class="izzy-client-account-inner">' +
-            '<div class="izzy-security-heading"><i class="fas fa-building" aria-hidden="true"></i><div><strong>' +
-            clientesUIEscape(r.nombre || 'Cliente') + '</strong><small>' + clientesUIEscape(r.sistema || 'Cuenta') +
-            '</small></div></div>' +
-            '<dl class="row mb-0">' + details.map(function(field) {
-                return '<dt class="col-sm-5 text-muted small">' + field[0] + '</dt>' +
-                    '<dd class="col-sm-7 mb-1 text-break">' + clientesUIEscape(field[1] || 'No registrado') + '</dd>';
-            }).join('') + '</dl></div></article></div>';
-    });
-    html += '</div>';
-    $list.html(html); $('#clientes_sistemas_info').text(rows.length+' registro'+(rows.length===1?'':'s'));
+    const {filtered: rows, view, loading, search} = clientesSistemasState;
+    const list = $('#clientes_sistemas_listado');
+    $('[data-account-view]').each(function () { this.setAttribute('aria-pressed', this.dataset.accountView === view); });
+    $('#clientes_sistemas_info').text(loading ? '' : rows.length + (rows.length === 1 ? ' cuenta' : ' cuentas'));
+    if (loading || !rows.length) {
+        list.text(loading ? 'Cargando cuentas…' : search ? 'Sin coincidencias para esta búsqueda.' : 'Este cliente aún no tiene cuentas asociadas.');
+        return;
+    }
+    list.attr('class', 'account-directory-items view-' + view);
+    list.html(rows.map(row => {
+        const value = key => clientesUIEscape(String(row[key] ?? '')) || 'Sin registrar';
+        return '<article class="izzy-client-account"><header><i class="fas fa-cloud" aria-hidden="true"></i><div><strong>' +
+            value('sistema') + '</strong><small>' + value('nombre') + '</small></div></header><dl><dt>Plan</dt><dd>' +
+            value('plan') + '</dd><dt>Validar facturación</dt><dd>' + value('validar') + '</dd></dl>' +
+            '<details><summary><i class="far fa-eye" aria-hidden="true"></i> Ver detalles</summary><small>Base de datos</small><div>' +
+            value('db') + '</div></details></article>';
+    }).join(''));
 }
 
 function clientesSistemasFiltrar(){
@@ -17108,7 +17043,9 @@ function esc(v) {
         $('#izzyTwoFactorMobile').prop('hidden', !enabled);
         $form.find('[name="mobile"]').prop('checked', mobile === true);
         mode = enabled ? 'disable' : 'start';
-        $('#izzyTwoFactorStatus').text(enabled ? 'Activa para tu acceso web' : 'Desactivada');
+        $form.find('label[for="izzyTwoFactorPassword"]').addClass('required');
+        $form.find('label[for="izzyTwoFactorCode"]').toggleClass('required', enabled);
+        $('#izzyTwoFactorStatus').attr('data-enabled', String(enabled)).text(enabled ? 'Activa para tu acceso web' : 'Desactivada');
         $('#izzyTwoFactorCodeGroup').prop('hidden', !enabled);
         $action.find('span').text(enabled ? 'Desactivar verificación' : 'Configurar autenticador');
         $('#izzyTwoFactorSetup').prop('hidden', true);
@@ -17129,6 +17066,8 @@ function esc(v) {
             if (requestGeneration !== generation) return;
             if (action === 'start') {
                 mode = 'confirm';
+                $form.find('label[for="izzyTwoFactorPassword"]').removeClass('required');
+                $form.find('label[for="izzyTwoFactorCode"]').addClass('required');
                 $('#izzyTwoFactorSetup, #izzyTwoFactorCodeGroup').prop('hidden', false);
                 $('#izzyTwoFactorQr').attr('src', response.qr);
                 $('#izzyTwoFactorKey').text(response.key);
@@ -17149,7 +17088,9 @@ function esc(v) {
                 $('#izzyTwoFactorQr').removeAttr('src');
                 $('#izzyTwoFactorKey').empty();
             }
-            $message.text(error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.');
+            const detail = error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.';
+            $message.text(detail);
+            showNotify('error', 'Seguridad de la cuenta', detail);
         } finally {
             if (requestGeneration === generation) {
                 busy = false;
@@ -17157,13 +17098,13 @@ function esc(v) {
             }
         }
     }
-    $('#izzy-profile-security').on('click', function () {
+    $('#izzy-profile-security').on('click', async function () {
         const profile = $('#modal_registrar_colaboradores');
-        if (profile.data('izzyDirty') && !window.confirm('¿Descartar los cambios de tu perfil y abrir Seguridad?')) return;
+        if (profile.data('izzyDirty') && !await confirmarAccionCuenta('¿Abrir Seguridad?', 'Se descartarán los cambios pendientes de tu perfil.')) return;
         profile.one('hidden.bs.modal', () => $dialog.modal('show')).modal('hide');
     });
     $dialog.on('show.bs.modal', () => {
-        $('#izzyTwoFactorStatus').text('Consultando estado…');
+        $('#izzyTwoFactorStatus').removeAttr('data-enabled').text('Consultando estado…');
         request('status');
     }).on('hidden.bs.modal', () => {
         generation++;
@@ -17177,13 +17118,18 @@ function esc(v) {
     $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
     $action.on('click', () => request(mode));
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
-    $reset.on('click', () => {
-        if (mode !== 'confirm' && window.confirm('¿Restablecer la verificación en dos pasos de este usuario?')) request('reset');
+    $reset.on('click', async () => {
+        if (mode !== 'confirm' && await confirmarAccionCuenta('¿Restablecer la verificación?', 'El usuario deberá configurar su autenticador nuevamente.', 'Restablecer')) request('reset');
     });
 })();
 </script>
 
 <script>
+function confirmarAccionCuenta(title, text, action = 'Descartar') {
+    return swal({title, text, icon: 'warning', dangerMode: true, closeOnClickOutside: false,
+        buttons: {cancel: {text: 'Volver', visible: true}, confirm: {text: action}}});
+}
+
 (() => {
     const managed = '.izzy-standard-modal';
     const touch = window.matchMedia('(pointer: coarse)').matches;
@@ -17202,14 +17148,23 @@ function esc(v) {
             .first().trigger('focus');
     });
 
-    $(document).on('input.izzyStandard change.izzyStandard', managed + ' input, ' + managed + ' select, ' + managed + ' textarea', function (event) {
-        if (event.originalEvent) $(this).closest(managed).data('izzyDirty', true);
+    $(document).on('focusin.izzyStandard', '.swal-modal', function (event) {
+        if ($(managed + '.show').length) event.stopPropagation();
     });
-    function confirmClose(event, modal) {
-        if ($(modal).data('izzyDirty') && !window.confirm('¿Descartar los cambios de este formulario?')) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-        }
+    $(document).on('input.izzyStandard change.izzyStandard', managed + ' input, ' + managed + ' select, ' + managed + ' textarea', function (event) {
+        if ((event.originalEvent || this.tagName === 'SELECT' && this.classList.contains('select2-hidden-accessible') && $(this).closest('.modal').hasClass('show')) && this.type !== 'search' && !this.classList.contains('select2-search__field')) $(this).closest(managed).data('izzyDirty', true);
+    });
+    async function confirmClose(event, modal) {
+        if (!$(modal).data('izzyDirty')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if ($(modal).data('izzyConfirming')) return;
+        $(modal).data('izzyConfirming', true);
+        try {
+            if (await confirmarAccionCuenta('¿Descartar los cambios?', 'Puedes seguir editando para conservar los datos ingresados.')) {
+                $(modal).modal('hide');
+            }
+        } finally { $(modal).removeData('izzyConfirming'); }
     }
     document.addEventListener('click', event => {
         const button = event.target instanceof Element && event.target.closest('[data-dismiss="modal"]');

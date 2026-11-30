@@ -72,12 +72,4 @@ jQuery(function($) {
         return false;
     });
 
-    // Control de contraseñas
-    $('[id^="show_password"]').off('click').on('click', function(e) {
-        e.preventDefault();
-        const $input = $(this).closest('.input-group').find('input');
-        const $icon = $(this).find('i');
-        $input.attr('type', $input.attr('type') === 'password' ? 'text' : 'password');
-        $icon.toggleClass('fa-eye-slash fa-eye');
-    });
 });

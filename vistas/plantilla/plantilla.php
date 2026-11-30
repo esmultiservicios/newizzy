@@ -236,6 +236,7 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     -->
     <link href="<?php echo $serverUrlSafe; ?>vistas/plantilla/css/actions.css?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/css/actions.css')); ?>" rel="stylesheet" />
 
+    <script defer src="<?= $serverUrlSafe ?>vistas/plantilla/js/password-visibility.js?v=<?= rawurlencode($izzyAssetVersion('vistas/plantilla/js/password-visibility.js')) ?>"></script>
     <script defer src="<?php echo $serverUrlSafe; ?>vistas/plantilla/js/izzy-components.js?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/js/izzy-components.js')); ?>"></script>
 </body>
 

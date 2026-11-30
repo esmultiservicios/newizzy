@@ -118,8 +118,9 @@ class DynamicNavbar {
                 <button class="izzy-sidebar-control" data-sidebar-compact type="button" disabled aria-pressed="false" aria-label="Mostrar solo iconos" title="Mostrar solo iconos"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
                 <button class="izzy-sidebar-control" data-sidebar-close type="button" aria-label="Cerrar menú lateral" title="Cerrar menú lateral"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
-            <span class="izzy-sidebar-loading" role="status">Cargando navegación…</span>
-            <div class="sb-sidenav-menu">
+            <span class="izzy-sidebar-loading sr-only" role="status">Cargando navegación</span>
+            <div class="sb-sidenav-menu" aria-busy="true">
+                <div class="izzy-sidebar-skeleton" aria-hidden="true">' . str_repeat('<div class="izzy-sidebar-placeholder"><span></span><span></span></div>', 7) . '</div>
                 <div class="nav">';
 
         

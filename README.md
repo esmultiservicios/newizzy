@@ -717,3 +717,12 @@ Instala el ZIP sobre v024 conservando las rutas. Mantén Directory Privacy activ
 En producción y Laragon deben estar ausentes IZZY_PUBLIC_DEMO, IZZY_DEMO_2FA_TEST e IZZY_DEMO_2FA_OPERATOR. Conserva los demás valores del .env de cada entorno. La aplicación aplica estas opciones exclusivamente cuando el nombre de servidor es demo.izzycloud.app.
 
 Para revertir a un Demo privado, restablece primero Directory Privacy y crea o conserva su operador HTTP. Confirma que el acceso anónimo recibe el reto HTTP. Configura IZZY_PUBLIC_DEMO=0, IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el operador autorizado. Si necesitas TOTP para la cuenta pública durante otra prueba privada, vuelve a vincularlo desde su perfil. Para revertir solo el código, repón los archivos de v024 manteniendo la política del entorno que corresponda.
+
+
+### v026 · Requisitos de verificación en dos pasos en producción
+
+En `sistema.izzycloud.app`, la verificación usa la conexión estándar de IZZY y las variables existentes `SERVER`, `USER`, `PASS`, `DB_MAIN`, `SECRET_KEY` y `SECRET_IV`. Conserva los valores de cifrado del entorno. El secreto TOTP se cifra con AES-256-GCM usando una clave derivada de `SECRET_KEY` y se asocia a la base y al ID del usuario. Cambiar esa clave impide leer los autenticadores ya vinculados.
+
+- PHP debe tener OpenSSL con AES-256-GCM y MySQLi con mysqlnd. El QR se genera localmente en PHP como SVG y la validación TOTP usa el reloj del servidor.
+- La base principal contiene `user_two_factor` con `mobile_required` y `user_two_factor_audit`. El panel de seguridad usa también `api_auth_tokens` y `api_auth_refresh_tokens`. El directorio y el login usan las tablas existentes de usuarios y registro de empresas. Las migraciones incluidas en `DB_Cambios.sql` cubren estos requisitos. La v026 no cambia el SQL ni requiere volver a ejecutarlo en una instalación migrada.
+- En producción y Laragon funcionan los usuarios internos y los clientes con su configuración habitual. Las tres variables de Demo, Directory Privacy y el operador HTTP temporal `izzy_qa` pertenecen al procedimiento manual de Demo documentado arriba.

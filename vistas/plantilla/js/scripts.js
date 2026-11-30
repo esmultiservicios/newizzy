@@ -128,7 +128,9 @@ document.addEventListener('DOMContentLoaded', function () {
         sidebar.inert = !dock.matches && !drawer;
         body.classList.toggle('sb-sidenav-toggled', drawer);
         body.classList.toggle('izzy-sidebar-drawer', drawer);
-        toggle.disabled = compactButton.disabled = !available();
+        const loading = !available();
+        menu.setAttribute('aria-busy', String(loading));
+        toggle.disabled = compactButton.disabled = loading;
         toggle.setAttribute('aria-expanded', String(drawer));
         const label = rail ? 'Expandir menú lateral' : 'Mostrar solo iconos';
         compactButton.setAttribute('aria-label', label);

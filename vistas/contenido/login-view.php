@@ -158,7 +158,7 @@
                                            placeholder="Ingresa tu contraseña"
                                            required tabindex="2"
                                            autocomplete="current-password" <?php if ($isDemoLogin && !$enableDemoSignupForTesting) echo 'readonly'; ?>>
-                                    <button id="show_password" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
+                                    <button id="show_password" data-password-for="inputPassword" aria-pressed="false" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
                                         <span id="icon" class="fa fa-eye-slash icon" aria-hidden="true"></span>
                                     </button>
                                 </span>
@@ -384,7 +384,7 @@
                                 <input type="password" id="user-pass" name="user_pass"
                                        placeholder="Mínimo 8 caracteres"
                                        required minlength="8" maxlength="120" tabindex="5" autocomplete="new-password">
-                                <button id="show_password1" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
+                                <button id="show_password1" data-password-for="user-pass" aria-pressed="false" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
                                     <span id="icon1" class="fa fa-eye-slash icon" aria-hidden="true"></span>
                                 </button>
                             </span>
@@ -397,7 +397,7 @@
                                 <input type="password" id="user-repeatpass" name="user_repeatpass"
                                        placeholder="Repite tu contraseña"
                                        required minlength="8" maxlength="120" tabindex="6" autocomplete="new-password">
-                                <button id="show_password2" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
+                                <button id="show_password2" data-password-for="user-repeatpass" aria-pressed="false" class="auth-password-button" type="button" tabindex="-1" aria-label="Mostrar u ocultar contraseña">
                                     <span id="icon2" class="fa fa-eye-slash icon" aria-hidden="true"></span>
                                 </button>
                             </span>
@@ -460,6 +460,7 @@
 <script src="<?php echo $serverUrlSafe; ?>ajax/bootstrap/js/bootstrap-select.min.js" crossorigin="anonymous"></script>
 <script src="<?php echo $serverUrlSafe; ?>ajax/sweetalert/sweetalert.min.js" crossorigin="anonymous"></script>
 <script src="<?php echo $serverUrlSafe; ?>ajax/librerias/notyf.min.js" crossorigin="anonymous"></script>
+<script defer src="<?= $serverUrlSafe ?>vistas/plantilla/js/password-visibility.js?v=<?= filemtime(__DIR__.'/../plantilla/js/password-visibility.js') ?>"></script>
 <script src="<?php echo $serverUrlSafe; ?>vistas/plantilla/js/login-toggle.js" crossorigin="anonymous"></script>
 
 <script src="<?php echo $serverUrlSafe; ?>ajax/js/izzy_notify_premium.js"></script>

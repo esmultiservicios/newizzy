@@ -3199,7 +3199,7 @@ $('#ModalContraseña').on('hidden.bs.modal', function () {
 });
 
 $('#ModalContraseña').on('hidden.bs.modal', function () {
-    $(this).find('.btn-toggle-password').attr('aria-pressed', 'false').find('i').removeClass('fa-eye-slash').addClass('fa-eye');
+    window.IzzyPasswordVisibility?.conceal(this);
 });
 //FIN FORMULARIO CAMBIAR CONTRASEÑA
 
@@ -4253,7 +4253,7 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         $('#izzy-profile-affiliation').text([position, company].filter(Boolean).join(' · '));
         $('[data-profile-position]').text(position || 'Sin cargo registrado');
         $('[data-profile-company]').text(company || 'Sin empresa registrada');
-        $('[data-account-profile-role]').text('Sin consultar');
+        $('[data-account-profile-role]').removeClass('account-pill account-pill--info').text('Sin consultar');
 
         // Configurar checkbox
         $('#formColaboradores #colaboradores_activo').prop('checked', valores[5] == 1);
@@ -17073,6 +17073,30 @@ function esc(v) {
         select.select2('close').find('option').filter(function () { return this.value !== ''; }).remove();
         select.val('').trigger('change.select2');
     }
+    const pillTones = 'account-pill--info account-pill--success account-pill--warning account-pill--neutral account-pill--danger';
+    function renderPill(element, label, tone, icon) {
+        element.removeClass('account-pill ' + pillTones).empty();
+        if (tone) element.addClass('account-pill account-pill--' + tone);
+        if (icon) $('<i>', {class: 'fas ' + icon, 'aria-hidden': 'true'}).appendTo(element);
+        element.append(document.createTextNode(label));
+    }
+    function renderFactorPill(element, enabled, active = 'Activada', inactive = 'Desactivada') {
+        renderPill(element, enabled ? active : inactive, enabled ? 'success' : 'warning',
+            enabled ? 'fa-shield-alt' : 'fa-exclamation-circle');
+    }
+    function renderProfileAuthenticator(enabled) {
+        renderFactorPill($('[data-account-profile-state]'), enabled);
+        renderFactorPill($('[data-profile-protection]').prop('hidden', false), enabled, 'Cuenta protegida por 2FA', 'Sin 2FA');
+    }
+    const profileDateFormat = new Intl.DateTimeFormat('es-HN', {
+        dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC'
+    });
+    function formatStoredActivity(value) {
+        if (!value) return '';
+        // Print the database's wall time without shifting it to the browser's time zone.
+        const date = new Date(value.replace(' ', 'T') + 'Z');
+        return Number.isNaN(date.getTime()) ? value : profileDateFormat.format(date);
+    }
     function resultCard(item, company = false) {
         if (!item.id) return item.text;
         const initials = String(item.text).trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
@@ -17085,8 +17109,9 @@ function esc(v) {
         const detail = company ? ['Código ' + item.code, item.rtn && 'RTN ' + item.rtn]
             : [item.email, item.role, 'ID ' + item.id];
         $('<small>').text(detail.filter(Boolean).join(' · ')).appendTo(identity);
-        if (!company) $('<span class="izzy-factor-status">').toggleClass('is-enabled', item.enabled === true)
-            .text(item.enabled ? '2FA activo' : 'Sin 2FA').appendTo(card);
+        if (!company && typeof item.enabled === 'boolean') {
+            renderFactorPill($('<span>').appendTo(card), item.enabled, '2FA activo', 'Sin 2FA');
+        }
         return card;
     }
     function updateRecovery() {
@@ -17165,7 +17190,7 @@ function esc(v) {
         mode = enabled ? 'disable' : 'start';
         $form.find('label[for="izzyTwoFactorPassword"]').addClass('required');
         $form.find('label[for="izzyTwoFactorCode"]').toggleClass('required', enabled);
-        $('#izzyTwoFactorStatus').attr('data-enabled', String(enabled)).text(enabled ? 'Activa para tu acceso web' : 'Desactivada');
+        renderFactorPill($('#izzyTwoFactorStatus'), enabled, 'Activa para tu acceso web');
         $('#izzyTwoFactorCodeGroup').prop('hidden', !enabled);
         $action.find('span').text(enabled ? 'Desactivar verificación' : 'Configurar autenticador');
         $('#izzyTwoFactorSetup').prop('hidden', true);
@@ -17219,7 +17244,7 @@ function esc(v) {
                 $('#izzyTwoFactorKey').empty();
             }
             const detail = error.responseJSON?.message || 'No se pudo consultar la seguridad de la cuenta.';
-            if (action === 'status') $('#izzyTwoFactorStatus').text('Configuración no disponible');
+            if (action === 'status') renderPill($('#izzyTwoFactorStatus'), 'Configuración no disponible');
             showNotify(error.status === 403 ? 'warning' : 'error', 'Seguridad de la cuenta', detail);
         } finally {
             if (requestGeneration === generation) {
@@ -17234,7 +17259,7 @@ function esc(v) {
     $center.add($dialog).on('hidden.bs.modal', function () {
         $(this).find('.account-secret').each(function () {
             $(this).find('input').attr('type','password');
-            $(this).find('button').attr('aria-pressed','false').find('i').removeClass('fa-eye-slash').addClass('fa-eye');
+            window.IzzyPasswordVisibility?.conceal(this);
         });
     });
     const $revoke = $('#izzyRevokeMobile');
@@ -17297,16 +17322,11 @@ function esc(v) {
         } finally { $older.prop('disabled', false); }
     });
     function reflectAuthenticator(enabled) {
-        const protection = enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador';
-        $center.find('[data-security-status]').addClass('account-pill').removeAttr('title')
-            .toggleClass('is-enabled', enabled).text(enabled ? 'Activa' : 'Desactivada');
-        $center.find('[data-security-protection]').prop('hidden', false).toggleClass('is-enabled', enabled).text(protection);
+        renderFactorPill($center.find('[data-security-status]').removeAttr('title'), enabled);
+        renderFactorPill($center.find('[data-security-protection]').prop('hidden', false), enabled, 'Cuenta protegida por 2FA', 'Sin 2FA');
         $revoke.find('[data-revoke-code]').prop('hidden', !enabled);
         $revoke.find('#revokeMobileCode').prop('required', enabled);
-        if ($('.izzy-profile-modal.show').length) {
-            $('[data-account-profile-state]').text(enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
-            $('[data-profile-protection]').prop('hidden', false).toggleClass('is-enabled', enabled).text(protection);
-        }
+        if ($('.izzy-profile-modal.show').length) renderProfileAuthenticator(enabled);
     }
     async function loadCenter(preserveHistory = false) {
         const version = ++centerGeneration;
@@ -17317,7 +17337,7 @@ function esc(v) {
             $center.find('[data-activity-count]').text('');
             $list.empty();
         }
-        if (!preserveHistory) $center.find('[data-security-status]').removeClass('account-pill is-enabled').text('Consultando seguridad…');
+        if (!preserveHistory) renderPill($center.find('[data-security-status]'), 'Consultando seguridad…');
         try {
             const result = await securityPost('overview');
             if (version !== centerGeneration) return;
@@ -17332,7 +17352,8 @@ function esc(v) {
                 $center.find('[data-security-' + field + '-row]').prop('hidden', !value);
             });
             reflectAuthenticator(result.enabled);
-            $center.find('[data-mobile-count]').text('Sesiones móviles activas: ' + result.mobileSessions);
+            $center.find('[data-mobile-count-row]').prop('hidden', false);
+            renderPill($center.find('[data-mobile-count]'), 'Sesiones móviles activas: ' + result.mobileSessions, 'info', 'fa-mobile-alt');
             $showRevoke.prop('hidden', !result.mobileSessions);
             if (!hasHistory) renderActivity(result);
         } catch (error) {
@@ -17367,20 +17388,22 @@ function esc(v) {
     async function profileState() {
         const field = $('[data-account-profile-state]');
         if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) {
-            field.text('Estado no disponible en Demo público');
+            renderPill(field, 'Estado no disponible en Demo público');
             return;
         }
         try {
             const response = await securityPost('overview');
-            field.text(response.enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
+            renderProfileAuthenticator(response.enabled);
             $('[data-account-profile-email]').val(response.identity.email || '');
-            $('[data-profile-protection]').prop('hidden', false).toggleClass('is-enabled', response.enabled)
-                .text(response.enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador');
-            $('[data-profile-activity]').prop('hidden', !response.activity[0]?.fecha);
-            $('[data-account-profile-role]').text(response.identity.role);
-            $('[data-account-profile-last]').text(response.activity[0]?.fecha || '');
+            const last = formatStoredActivity(response.activity[0]?.fecha);
+            $('[data-profile-activity]').prop('hidden', !last);
+            $('[data-account-profile-last]').text(last);
+            const role = response.identity.role || '';
+            const icon = /^super\s*administrador$/i.test(role) ? 'fa-user-shield' : null;
+            renderPill($('[data-account-profile-role]'), role, role ? 'info' : null, icon);
         } catch {
-            field.text('Estado no disponible');
+            renderPill(field, 'Estado no disponible');
+            $('[data-profile-protection]').prop('hidden', true);
         }
     }
     $('#modal_registrar_colaboradores').on('izzy:profile-prepare', profileState);
@@ -17393,7 +17416,7 @@ function esc(v) {
     });
     $dialog.on('show.bs.modal', () => {
         if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
-        $('#izzyTwoFactorStatus').removeAttr('data-enabled').text('Consultando estado…');
+        renderPill($('#izzyTwoFactorStatus'), 'Consultando estado…');
         available = false;
         request('status');
     }).on('hidden.bs.modal', () => {
@@ -17596,6 +17619,28 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
 
     $(document).on('focusin.izzyStandard', '.swal-modal', function (event) {
         if (top()) event.stopPropagation();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Tab' || event.defaultPrevented) return;
+        const modal = top()?.modal;
+        if (!modal?.classList.contains('show') || !modal.matches(managed) ||
+            document.querySelector('.swal-overlay--show-modal, dialog[open]') ||
+            modal.querySelector('.select2-container--open')) return;
+
+        const controls = $(modal).find('button, a[href], input, select, textarea, summary, [tabindex]')
+            .filter(function () {
+                return this.tabIndex >= 0 && !this.matches(':disabled') &&
+                    !this.closest('[hidden], [inert]') && this.getClientRects().length &&
+                    getComputedStyle(this).visibility === 'visible';
+            }).get();
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!first || !last) return;
+        const active = document.activeElement;
+        if (active === modal || active === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+        }
     });
     async function confirmClose(event, modal) {
         if (!modal.matches(managed) || $(modal).data('izzyBaseline') === values(modal)) return false;

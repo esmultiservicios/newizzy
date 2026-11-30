@@ -454,7 +454,7 @@ function izzyResetAuthValidation() {
     if ($remember.length) $remember.prop('checked', !!shouldRemember);
     if (shouldRemember) $('#inputEmail').val(savedEmail);
     $('#user-pass, #user-repeatpass, #inputPassword').attr('type', 'password');
-    $('#show_password #icon').removeClass('fa-eye').addClass('fa-eye-slash');
+    window.IzzyPasswordVisibility?.conceal(document.body);
 }
 
 // Limpiar antes del cambio de vista, preservando únicamente el correo recordado.
@@ -658,29 +658,6 @@ function procesarRegistroIzzy() {
             }, 100);
         });
 
-    function bindPasswordToggle(buttonSelector, inputSelector, iconSelector) {
-        $(document)
-            .off('click.izzyPassword', buttonSelector)
-            .on('click.izzyPassword', buttonSelector, function (e) {
-                e.preventDefault();
-
-                const $input = $(inputSelector);
-                const $icon = $(iconSelector);
-                const reveal = $input.attr('type') === 'password';
-
-                $input.attr('type', reveal ? 'text' : 'password');
-                $icon.toggleClass('fa-eye-slash', !reveal);
-                $icon.toggleClass('fa-eye', reveal);
-
-                $(this).attr('aria-label', reveal ? 'Ocultar contraseña' : 'Mostrar contraseña');
-
-                $input.trigger('focus');
-            });
-    }
-
-    bindPasswordToggle('#show_password', '#inputPassword', '#icon');
-    bindPasswordToggle('#show_password1', '#user-pass', '#icon1');
-    bindPasswordToggle('#show_password2', '#user-repeatpass', '#icon2');
 
 })();
 

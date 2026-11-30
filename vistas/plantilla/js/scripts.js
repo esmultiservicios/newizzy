@@ -77,14 +77,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const sidebar = document.getElementById('sidenavAccordion');
     const toggle = document.getElementById('sidebarToggle');
     if (!sidebar || !toggle || sidebar.dataset.ready) return;
-    sidebar.dataset.ready = 'true';
 
-    const dock = window.matchMedia('(min-width: 768px)');
-    const flyoutLevelTwo = window.matchMedia('(min-width: 992px)');
+    const dock = matchMedia('(min-width: 768px)');
     const body = document.body;
+    const root = document.documentElement;
     const compactButton = sidebar.querySelector('[data-sidebar-compact]');
     const closeButton = sidebar.querySelector('[data-sidebar-close]');
-    const controls = Array.from(sidebar.querySelectorAll('a[data-toggle="collapse"]'));
+    const menu = sidebar.querySelector('.sb-sidenav-menu');
+    const controls = new Map(Array.from(sidebar.querySelectorAll('[data-sidebar-branch]'),
+        control => [control.getAttribute('aria-controls'), control]));
     const panels = [];
     const colors = [
         [/dashboard|inicio/, 'cyan'], [/venta|factura/, 'green'], [/compra|proveedor|restaurante/, 'orange'],
@@ -92,15 +93,15 @@ document.addEventListener('DOMContentLoaded', function () {
         [/recursos|usuario|cliente|personal|empleado/, 'cyan'], [/reporte|consulta/, 'yellow'],
         [/cocina|produccion/, 'red'], [/conf|sistema|permiso/, 'blue']
     ];
-    let desktopCompact = false;
+    let desktopCompact = root.classList.contains('izzy-sidebar-pref-compact');
     let mobileCompact = false;
     let mobileOpen = false;
-    try { desktopCompact = localStorage.getItem('izzy.sidebar.compact') === '1'; } catch {}
 
     const compact = () => dock.matches ? desktopCompact : mobileCompact;
     const path = value => value.replace(/\/+$/, '');
     const hasModal = () => document.querySelector('.modal.show, .swal-overlay--show-modal');
     const available = () => !sidebar.classList.contains('nav-loading');
+    const groupFor = control => document.getElementById(control.getAttribute('aria-controls'));
 
     sidebar.querySelectorAll('a.nav-link').forEach(link => {
         const label = link.querySelector('.menu-text')?.textContent.trim() || '';
@@ -110,181 +111,160 @@ document.addEventListener('DOMContentLoaded', function () {
             link.setAttribute('aria-label', label);
             link.title = label;
         }
-        if (link.hasAttribute('data-toggle') || link.origin !== location.origin || path(link.pathname) !== path(location.pathname)) return;
-        link.classList.add('active');
+        if (link.hasAttribute('data-sidebar-branch') || link.origin !== location.origin || path(link.pathname) !== path(location.pathname)) return;
         link.setAttribute('aria-current', 'page');
-        for (let group = link.closest('.collapse'); group && sidebar.contains(group); group = group.parentElement.closest('.collapse')) {
-            const parent = controls.find(control => control.getAttribute('aria-controls') === group.id);
-            if (!parent) continue;
-            group.classList.add('show');
-            parent.classList.remove('collapsed');
-            parent.classList.add('is-current-section');
-            parent.setAttribute('aria-expanded', 'true');
+        for (let group = link.closest('.collapse'); group; group = group.parentElement.closest('.collapse')) {
+            controls.get(group.id)?.classList.add('is-current-section');
         }
     });
 
     function render() {
         const drawer = !dock.matches && mobileOpen;
         const rail = compact();
+        root.classList.toggle('izzy-sidebar-pref-compact', desktopCompact);
         sidebar.classList.toggle('show-mobile', drawer);
         sidebar.classList.toggle('collapsed', rail);
+        sidebar.classList.toggle('izzy-sidebar-inline-open', drawer && panels.length > 0);
         sidebar.inert = !dock.matches && !drawer;
         body.classList.toggle('sb-sidenav-toggled', drawer);
         body.classList.toggle('izzy-sidebar-drawer', drawer);
-        body.classList.toggle('izzy-sidebar-compact', rail);
-        toggle.disabled = !available();
-        toggle.setAttribute('aria-expanded', String(dock.matches ? !rail : drawer));
-        if (compactButton) {
-            const label = rail ? 'Expandir menú lateral' : 'Mostrar solo iconos';
-            compactButton.setAttribute('aria-label', label);
-            compactButton.setAttribute('aria-pressed', String(rail));
-            compactButton.title = label;
-            compactButton.querySelector('i').className = rail ? 'fas fa-angle-double-right' : 'fas fa-angle-double-left';
-        }
+        toggle.disabled = compactButton.disabled = !available();
+        toggle.setAttribute('aria-expanded', String(drawer));
+        const label = rail ? 'Expandir menú lateral' : 'Mostrar solo iconos';
+        compactButton.setAttribute('aria-label', label);
+        compactButton.setAttribute('aria-pressed', String(rail));
+        compactButton.title = label;
+        compactButton.querySelector('i').className = rail ? 'fas fa-angle-double-right' : 'fas fa-angle-double-left';
     }
 
     function closePanels(from = 0, restoreFocus = false) {
         const trigger = panels[from]?.control;
-        for (const item of panels.splice(from).reverse()) {
-            item.back?.remove();
-            item.marker.replaceWith(item.group);
-            item.group.classList.remove('izzy-sidebar-flyout');
-            item.group.style.removeProperty('--flyout-left');
-            item.group.style.removeProperty('--flyout-top');
-            item.group.style.removeProperty('--flyout-width');
-            item.group.style.removeProperty('--flyout-height');
-            item.group.classList.toggle('show', item.wasOpen);
-            item.control.setAttribute('aria-expanded', String(!compact() && item.wasOpen));
-            item.control.classList.toggle('collapsed', !item.wasOpen);
+        for (const {group, control, marker} of panels.splice(from).reverse()) {
+            group.classList.remove('show', 'izzy-sidebar-flyout');
+            if (marker) marker.replaceWith(group);
+            for (const key of ['left','top','width','height']) group.style.removeProperty('--flyout-' + key);
+            control.setAttribute('aria-expanded', 'false');
+            control.classList.add('collapsed');
         }
-        if (restoreFocus) trigger?.focus();
+        render();
+        if (restoreFocus && trigger) {
+            trigger.focus({preventScroll:true});
+            // Reparenting a focused submenu may finish clearing focus after the key handler.
+            requestAnimationFrame(() => {
+                if (document.activeElement === body && trigger.getClientRects().length) trigger.focus({preventScroll:true});
+            });
+        }
     }
 
-    function placePanel(group, control) {
-        const bounds = control.getBoundingClientRect();
+    function placePanels() {
+        if (!dock.matches) return;
         const gap = 8;
-        const viewWidth = document.documentElement.clientWidth;
-        const viewHeight = document.documentElement.clientHeight;
-        const drawerWidth = dock.matches ? 288 : viewWidth - bounds.right - 2 * gap;
-        const width = Math.max(140, Math.min(drawerWidth, viewWidth - 2 * gap));
-        const right = bounds.right + gap;
-        const left = right + width <= viewWidth ? right : bounds.left - width - gap;
-        const x = Math.max(gap, Math.min(left, viewWidth - width - gap));
-        group.style.setProperty('--flyout-width', width + 'px');
-        group.style.setProperty('--flyout-height', Math.max(90, viewHeight - 2 * gap) + 'px');
-        group.style.setProperty('--flyout-left', x + 'px');
-        group.style.setProperty('--flyout-top', Math.max(gap, Math.min(bounds.top, viewHeight - group.offsetHeight - gap)) + 'px');
+        const rail = sidebar.getBoundingClientRect();
+        const width = Math.min(288, Math.floor((root.clientWidth - rail.right - 3 * gap) / 2));
+        const top = Math.max(gap, document.querySelector('.sb-topnav')?.getBoundingClientRect().bottom || 0) + gap;
+        const bottom = root.clientHeight - gap;
+        panels.forEach(({control, group}, depth) => {
+            const anchor = control.getBoundingClientRect();
+            const previous = depth ? panels[depth - 1].group.getBoundingClientRect() : rail;
+            group.style.setProperty('--flyout-width', width + 'px');
+            group.style.setProperty('--flyout-height', Math.max(0, bottom - top) + 'px');
+            group.style.setProperty('--flyout-left', previous.right + gap + 'px');
+            group.style.setProperty('--flyout-top', Math.max(top, Math.min(anchor.top, bottom - group.offsetHeight)) + 'px');
+        });
     }
 
-    function openPanel(control, group, depth) {
+    function openBranch(control) {
+        const group = groupFor(control);
+        if (!group) return;
+        const depth = panels[0]?.group.contains(control) ? 1 : 0;
         const opened = panels[depth]?.control === control;
         closePanels(depth);
         if (opened) return;
-        const marker = document.createComment('posición del submenú');
-        const wasOpen = group.classList.contains('show');
-        group.before(marker);
-        document.body.append(group);
-        group.classList.add('show', 'izzy-sidebar-flyout');
-        group.setAttribute('aria-labelledby', control.id);
-        control.setAttribute('aria-expanded', 'true');
-        control.classList.remove('collapsed');
-        let back;
-        if (!dock.matches && depth === 1) {
-            back = document.createElement('button');
-            back.type = 'button';
-            back.className = 'btn btn-sm btn-light izzy-sidebar-back';
-            const icon = document.createElement('i');
-            icon.className = 'fas fa-chevron-left mr-2';
-            icon.setAttribute('aria-hidden', 'true');
-            back.append(icon, document.createTextNode('Volver'));
-            back.addEventListener('click', () => closePanels(depth, true));
-            group.prepend(back);
-        }
-        panels.push({control, group, marker, wasOpen, back});
-        placePanel(group, back ? panels[0].control : control);
-        Array.from(group.querySelectorAll('a.nav-link')).find(link => link.getClientRects().length)?.focus();
-    }
-
-    function setCompact() {
-        closePanels();
+        let marker;
         if (dock.matches) {
-            desktopCompact = !desktopCompact;
-            try { localStorage.setItem('izzy.sidebar.compact', desktopCompact ? '1' : '0'); } catch {}
-        } else mobileCompact = !mobileCompact;
-        for (const control of controls) {
-            const group = document.getElementById(control.getAttribute('aria-controls'));
-            control.setAttribute('aria-expanded', String(!compact() && group?.classList.contains('show')));
+            marker = document.createComment('submenú lateral');
+            group.before(marker);
+            body.append(group);
+            group.classList.add('izzy-sidebar-flyout');
         }
+        group.classList.add('show');
+        control.classList.remove('collapsed');
+        control.setAttribute('aria-expanded', 'true');
+        panels.push({control, group, marker});
         render();
+        if (dock.matches) {
+            placePanels();
+            if (panels[depth]?.group === group) group.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
+        }
     }
 
     function closeDrawer(restoreFocus = false) {
         if (!mobileOpen) return;
-        closePanels();
         mobileOpen = false;
-        render();
+        closePanels();
         if (restoreFocus) toggle.focus();
     }
 
     toggle.addEventListener('click', () => {
-        if (!available() || hasModal()) return;
-        if (dock.matches) { setCompact(); return; }
+        if (!available() || hasModal() || dock.matches) return;
         if (mobileOpen) { closeDrawer(true); return; }
         mobileOpen = true;
         render();
-        requestAnimationFrame(() => { if (mobileOpen) (closeButton || compactButton)?.focus(); });
+        requestAnimationFrame(() => { if (mobileOpen) closeButton.focus(); });
     });
-    compactButton?.addEventListener('click', setCompact);
-    closeButton?.addEventListener('click', () => closeDrawer(true));
+    compactButton.addEventListener('click', () => {
+        if (dock.matches) {
+            desktopCompact = !desktopCompact;
+            try { localStorage.setItem('izzy.sidebar.compact', desktopCompact ? '1' : '0'); } catch {}
+            closePanels();
+        } else {
+            mobileCompact = !mobileCompact;
+            render();
+        }
+    });
+    closeButton.addEventListener('click', () => closeDrawer(true));
 
     document.addEventListener('click', event => {
         const target = event.target;
-        const control = target.closest?.('a[data-toggle="collapse"]');
-        if (control && controls.includes(control) && available() && !hasModal()) {
-            const group = document.getElementById(control.getAttribute('aria-controls'));
-            const outerGroup = control.closest('.collapse');
-            const nested = outerGroup && outerGroup !== group;
-            const float = compact() || (nested && flyoutLevelTwo.matches);
-            if (group && float) {
-                event.preventDefault();
-                event.stopPropagation();
-                openPanel(control, group, panels[0]?.group.contains(control) ? 1 : 0);
-                return;
-            }
+        const link = target.closest?.('.nav-link');
+        const inside = sidebar.contains(target) || panels.some(item => item.group.contains(target));
+        if (inside && link?.hasAttribute('data-sidebar-branch')) {
+            event.preventDefault();
+            if (available() && !hasModal() && !link.classList.contains('perm-hidden')) openBranch(link);
+        } else if (inside && link?.matches('a[href]')) {
             closePanels();
-            return;
+            closeDrawer();
+        } else if (!inside && !toggle.contains(target) && !hasModal()) {
+            if (mobileOpen) closeDrawer(true);
+            else if (panels.length) closePanels();
         }
-        if (sidebar.contains(target) || panels.some(item => item.group.contains(target))) return;
-        if (toggle.contains(target) || hasModal()) return;
-        closePanels();
-        closeDrawer(true);
     }, true);
-
     document.addEventListener('keydown', event => {
-        const control = event.target.closest?.('a[data-toggle="collapse"]');
-        if (event.key === ' ' && controls.includes(control)) {
+        if (event.key === ' ' && event.target.matches?.('[data-sidebar-branch]')) {
             event.preventDefault();
-            control.click();
+            event.target.click();
+        } else if (event.key === 'Escape' && !event.defaultPrevented && !hasModal()) {
+            if (panels.length) {
+                event.preventDefault();
+                closePanels(panels.length - 1, true);
+            } else closeDrawer(true);
         }
-        if (event.key !== 'Escape' || event.defaultPrevented || hasModal()) return;
-        if (panels.length) {
-            event.preventDefault();
-            closePanels(panels.length - 1, true);
-        } else closeDrawer(true);
     });
-
     function resetLayout() {
-        closePanels();
         mobileOpen = false;
-        render();
+        closePanels();
     }
     dock.addEventListener('change', resetLayout);
-    flyoutLevelTwo.addEventListener('change', resetLayout);
-    window.addEventListener('resize', () => panels.forEach(item => placePanel(item.group, item.back ? panels[0].control : item.control)));
-    $(document).on('show.bs.modal', () => { closePanels(); closeDrawer(); });
-    document.addEventListener('izzy:nav-permissions-start', () => { closePanels(); resetLayout(); });
+    window.addEventListener('resize', placePanels);
+    menu.addEventListener('scroll', placePanels, {passive:true});
+    document.addEventListener('scroll', event => {
+        if (panels.some(item => item.group === event.target)) placePanels();
+    }, true);
+    $(document).on('show.bs.modal', () => { if (mobileOpen) closeDrawer(); else closePanels(); });
+    document.addEventListener('izzy:nav-permissions-start', resetLayout);
     document.addEventListener('izzy:nav-permissions-ready', render);
     render();
+    sidebar.dataset.ready = 'true';
 });
 
 document.addEventListener('DOMContentLoaded', function () {

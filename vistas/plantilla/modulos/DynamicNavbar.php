@@ -115,8 +115,7 @@ class DynamicNavbar {
         $base = htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8');
         $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion" aria-label="Menú lateral">
             <div class="izzy-sidebar-header">
-                <a class="izzy-sidebar-brand" href="' . $base . 'dashboard/" aria-label="IZZY, ir al Dashboard"><span class="izzy-sidebar-mark" aria-hidden="true"><img src="' . $base . 'vistas/plantilla/img/logos/logo.svg" alt="" width="126" height="33"></span><strong>IZZY</strong></a>
-                <button class="izzy-sidebar-control" data-sidebar-compact type="button" aria-pressed="false" aria-label="Mostrar solo iconos" title="Mostrar solo iconos"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
+                <button class="izzy-sidebar-control" data-sidebar-compact type="button" disabled aria-pressed="false" aria-label="Mostrar solo iconos" title="Mostrar solo iconos"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
                 <button class="izzy-sidebar-control" data-sidebar-close type="button" aria-label="Cerrar menú lateral" title="Cerrar menú lateral"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <span class="izzy-sidebar-loading" role="status">Cargando navegación…</span>
@@ -148,13 +147,13 @@ class DynamicNavbar {
             } else {
                 // Si tiene submenús, es un menú desplegable
                 $html .= '
-                <a class="nav-link collapsed link" href="#" data-toggle="collapse" data-target="#collapse' . ucfirst($menu_name) . '"
+                <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
                     aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" ' . $display . '>
                     <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                     <span class="menu-text">' . htmlspecialchars(ucfirst($menu_descripcion), ENT_QUOTES, 'UTF-8') . '</span>
                     <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
                 </a>
-                <div class="collapse" id="collapse' . ucfirst($menu_name) . '" aria-labelledby="' . $menu_name . '" data-parent="#sidenavAccordion">
+                <div class="collapse" id="collapse' . ucfirst($menu_name) . '" aria-labelledby="' . $menu_name . '">
                     <nav class="sb-sidenav-menu-nested nav' . ($menu_name == 'reportes' ? ' accordion" id="sidenavAccordionPages"' : '"') . '>';
                 
                 foreach ($submenus as $submenu) {
@@ -177,7 +176,7 @@ class DynamicNavbar {
                     } else {
                         // Si tiene submenús de nivel 2, es un menú desplegable
                         $html .= '
-                        <a class="nav-link collapsed link" href="#" data-toggle="collapse" data-target="#' . $submenu_name . 'Collapse"
+                        <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
                             aria-expanded="false" aria-controls="' . $submenu_name . 'Collapse" id="' . $submenu_name . '" ' . $submenu_display . '>
                             <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                             <span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
@@ -233,8 +232,8 @@ class DynamicNavbar {
                 <i class="fab fa-whatsapp" aria-hidden="true"></i>
             </a>
             <details class="izzy-sidebar-database">
-                <summary aria-label="Base de datos" title="Base de datos"><i class="fas fa-database" aria-hidden="true"></i><span><small>Base de datos</small><strong>' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</strong></span></summary>
-                <span class="izzy-sidebar-db-detail">' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</span>
+                <summary aria-label="Base de datos: ' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '" title="' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '"><i class="fas fa-database" aria-hidden="true"></i><span><small>Base de datos</small><strong>' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</strong></span></summary>
+                <span class="izzy-sidebar-db-detail" role="status">' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</span>
             </details>
         </div>
         </nav>';        

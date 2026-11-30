@@ -695,3 +695,25 @@ Restaure juntos los archivos PHP y JavaScript de la publicación anterior. Si es
 - Aplica el ZIP sobre la v023. Esta entrega reutiliza las tablas de seguridad de v023 y anteriores. No necesita una migración SQL nueva ni nuevas variables de entorno. En Demo privado conserva la configuración ya documentada. La política especial de Demo público se activa únicamente por instrucción expresa.
 - Para revertir la entrega, restaura los archivos de v023 mediante el procedimiento de versiones. Las contraseñas actualizadas, las sesiones expiradas y los tokens revocados conservan sus efectos. Las sesiones móviles afectadas pueden autenticarse de nuevo.
 - El registro y cierre remoto de sesiones web en otros dispositivos, las políticas obligatorias de 2FA, los códigos de recuperación, Argon2id y la auditoría unificada de eventos quedan pendientes de una implementación y validación integral. Las credenciales actuales conservan su formato compatible durante esta entrega.
+
+## Activar el Demo público · v025
+
+Instala el ZIP sobre v024 conservando las rutas. Mantén Directory Privacy activo durante la instalación y las comprobaciones. Esta entrega no agrega migraciones SQL ni modifica los archivos históricos de base de datos.
+
+1. En el Demo aún protegido, mantén temporalmente IZZY_PUBLIC_DEMO=0 e IZZY_DEMO_2FA_TEST=1 y conserva IZZY_DEMO_2FA_OPERATOR con el nombre exacto del operador HTTP. Inicia sesión en la cuenta pública de DB_MAIN, usuario ID 1. Abre Mi perfil → Verificación en dos pasos y desactiva el autenticador con la contraseña vigente y un código válido. Comprueba que el estado sea Desactivada. Confirma el usuario y la base antes de efectuar el cambio.
+2. Cierra la sesión de IZZY. En el archivo .env privado del Demo, normalmente /home/esmultiservicios/credentials/devizzy/.env salvo IZZY_ENV_FILE, configura:
+
+   ```env
+   IZZY_PUBLIC_DEMO=1
+   IZZY_DEMO_2FA_TEST=0
+   ```
+
+   Elimina la línea IZZY_DEMO_2FA_OPERATOR. Conserva Directory Privacy y su usuario HTTP para esta comprobación.
+3. Abre una ventana privada, autentícate en Directory Privacy y entra en IZZY con la cuenta pública. Verifica el acceso sin TOTP, los campos de solo lectura y la ausencia de registro, Cliente, PIN y Probar Demo. El sitio oficial y Mi perfil deben estar disponibles. Las acciones de contraseña, seguridad y 2FA deben mostrar el aviso institucional. La opción Generar sistema debe estar oculta en Clientes. Si aparece un reto TOTP, restaura los valores privados del paso 1 y vuelve a comprobar la cuenta antes de continuar.
+4. En cPanel, abre Domains y verifica el document root de demo.izzycloud.app. En Files → Directory Privacy, edita ese directorio, desmarca **Password protect this directory** y pulsa **Save**. Si persiste un reto HTTP, comprueba si el directorio hereda protección de su padre antes de cambiar otra configuración. [Documentación oficial de cPanel](https://docs.cpanel.net/cpanel/files/directory-privacy/).
+5. En **Authorized Users** del mismo directorio, elimina el usuario HTTP temporal **izzy_qa** con **Delete User** si ya no se utiliza. Esta identidad HTTP es distinta del usuario de IZZY.
+6. Cierra la ventana privada y abre otra. Visita demo.izzycloud.app y verifica que puedes entrar sin reto HTTP ni TOTP y que siguen vigentes las restricciones.
+
+En producción y Laragon deben estar ausentes IZZY_PUBLIC_DEMO, IZZY_DEMO_2FA_TEST e IZZY_DEMO_2FA_OPERATOR. Conserva los demás valores del .env de cada entorno. La aplicación aplica estas opciones exclusivamente cuando el nombre de servidor es demo.izzycloud.app.
+
+Para revertir a un Demo privado, restablece primero Directory Privacy y crea o conserva su operador HTTP. Confirma que el acceso anónimo recibe el reto HTTP. Configura IZZY_PUBLIC_DEMO=0, IZZY_DEMO_2FA_TEST=1 e IZZY_DEMO_2FA_OPERATOR con el operador autorizado. Si necesitas TOTP para la cuenta pública durante otra prueba privada, vuelve a vincularlo desde su perfil. Para revertir solo el código, repón los archivos de v024 manteniendo la política del entorno que corresponda.

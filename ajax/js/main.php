@@ -17345,7 +17345,7 @@ function esc(v) {
             }
         }
     }
-    $center.on('show.bs.modal', () => loadCenter()).on('hidden.bs.modal', () => {
+    $center.on('show.bs.modal', () => { if (!<?= json_encode(IZZY_PUBLIC_DEMO) ?>) loadCenter(); }).on('hidden.bs.modal', () => {
         centerGeneration++;
         showRevocation(false);
         $revoke[0].reset();
@@ -17392,6 +17392,7 @@ function esc(v) {
         $dialog.modal('show', this);
     });
     $dialog.on('show.bs.modal', () => {
+        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
         $('#izzyTwoFactorStatus').removeAttr('data-enabled').text('Consultando estado…');
         available = false;
         request('status');
@@ -17503,6 +17504,9 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
 
 (() => {
     const managed = '.izzy-standard-modal';
+    const publicDemo = <?= json_encode(IZZY_PUBLIC_DEMO) ?>;
+    const demoRestrictedDialogs = '#ModalContraseña, #izzyAccountSecurity, #izzyTwoFactorModal, #izzyTwoFactorResetConfirm, #modal_generar_sistema';
+    const notifyDemoRestriction = () => showNotify('warning', 'Demo', 'Esta operación no está disponible en Demo público.');
     const stable = '#izzyAccountSecurity, #izzyTwoFactorModal, #modal_generar_sistema, .izzy-profile-modal, .izzy-factor-confirm, #ModalContraseña';
     const plugin = $.fn.modal && $.fn.modal.Constructor;
     if (!plugin) return;
@@ -17518,6 +17522,11 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
 
     $(document).on('show.bs.modal.izzyStandard', '.modal', function (event) {
+        if (publicDemo && this.matches(demoRestrictedDialogs)) {
+            event.preventDefault();
+            notifyDemoRestriction();
+            return;
+        }
         const instance = $(this).data('bs.modal');
         if (!instance || event.isDefaultPrevented()) return;
         const parent = top();
@@ -17602,10 +17611,10 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     }
     document.addEventListener('click', event => {
         const target = event.target instanceof Element ? event.target : null;
-        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?> && target?.closest('[href="#izzyAccountSecurity"], [data-target="#izzyAccountSecurity"], [data-target="#izzyTwoFactorModal"], [data-account-password], [id="cambiar_contraseña_usuarios_sistema"], #izzy-profile-security')) {
+        if (publicDemo && target?.closest('[href="#izzyAccountSecurity"], [data-target="#izzyAccountSecurity"], [data-target="#izzyTwoFactorModal"], [data-account-password], [id="cambiar_contraseña_usuarios_sistema"], #izzy-profile-security, [data-target="#ModalContraseña"], [data-target="#modal_generar_sistema"]')) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            showNotify('warning', 'Demo', 'Esta operación no está disponible en Demo.');
+            notifyDemoRestriction();
             return;
         }
         const button = event.target instanceof Element && event.target.closest('[data-dismiss="modal"]');

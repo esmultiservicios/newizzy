@@ -81,10 +81,12 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     <link href="<?php echo $serverUrlSafe; ?>vistas/plantilla/css/izzy-nav-premium.css?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/css/izzy-nav-premium.css')); ?>" rel="stylesheet" />
     <link rel="shortcut icon" href="<?php echo $serverUrlSafe; ?>vistas/plantilla/img/icono.png?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/img/icono.png')); ?>">
 
-    <style>
-        .perm-hidden { display: none !important; }
-        #sidenavAccordion.nav-loading .sb-sidenav-menu { visibility: hidden; }
-    </style>
+    <style>.perm-hidden { display: none !important; } .sb-topnav.nav-loading .link { visibility: hidden; }</style>
+    <script>
+        try {
+            document.documentElement.classList.toggle('izzy-sidebar-pref-compact', localStorage.getItem('izzy.sidebar.compact') === '1');
+        } catch {}
+    </script>
 
 </head>
 
@@ -233,11 +235,6 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
        la cascada y no depende del orden particular de cada módulo.
     -->
     <link href="<?php echo $serverUrlSafe; ?>vistas/plantilla/css/actions.css?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/css/actions.css')); ?>" rel="stylesheet" />
-
-    <a href="https://api.whatsapp.com/send?phone=50489136844&text=Hola%20ES%20MULTISERVICIOS,%20nos%20gustar%C3%ADa%20que%20nos%20puedan%20brindar%20asistencia%20t%C3%A9cnica,%20muchas%20gracias."
-        class="float-ws" target="_blank" data-toggle="tooltip" data-placement="top" title="Soporte ES MULTISERVICIOS">
-        <i class="fab fa-whatsapp my-float-ws"></i>
-    </a>  
 
     <script defer src="<?php echo $serverUrlSafe; ?>vistas/plantilla/js/izzy-components.js?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/js/izzy-components.js')); ?>"></script>
 </body>

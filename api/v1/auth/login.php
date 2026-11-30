@@ -66,8 +66,13 @@ try {
     $result = $service->login(
         (string) ($input['correo'] ?? $input['usuario'] ?? ''),
         (string) ($input['password'] ?? ''),
-        is_string($input['otp'] ?? null) ? $input['otp'] : ''
+        is_string($input['otp'] ?? null) ? $input['otp'] : '',
+        is_string($input['recovery_code'] ?? null) ? $input['recovery_code'] : ''
     );
+    if (!empty($result['two_factor_enrollment_required'])) {
+        responderApi(401, ['ok'=>false, 'code'=>'two_factor_enrollment_required',
+            'mensaje'=>'Vincule su autenticador en el acceso web de IZZY antes de acceder desde la aplicación.']);
+    }
     if (!empty($result['two_factor_required'])) {
         responderApi(401, ['ok'=>false, 'code'=>'two_factor_required',
             'mensaje'=>'Ingrese un código vigente de su aplicación de autenticación.']);

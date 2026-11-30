@@ -254,12 +254,20 @@
                             <span class="auth-otp-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span>
                             <label class="auth-otp-label" for="izzyLoginCode">Protege el acceso a tu cuenta</label>
                             <p class="auth-dialog-note" id="loginOtpHelp">Ingresa los seis dígitos de tu aplicación autenticadora.</p>
+                            <div id="izzyLoginEnrollment" class="auth-login-enrollment" hidden>
+                                <img alt="Código QR de IZZY" width="152" height="152">
+                                <p>Clave para vinculación manual</p><code></code>
+                            </div>
                             <div class="auth-code-field">
                                 <input type="text" id="izzyLoginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="loginOtpHelp loginOtpError">
                                 <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
                                 <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
                             </div>
-                            <p class="auth-dialog-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Utiliza el código vigente.</p>
+                            <label id="izzyLoginRecoveryGroup" class="auth-login-recovery" hidden>
+                                Código de recuperación
+                                <input type="text" id="izzyLoginRecovery" maxlength="35" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="loginOtpError">
+                            </label>
+                            <button type="button" class="auth-dialog-secondary auth-recovery-toggle" data-recovery-toggle>Usar un código de recuperación</button>
                             <p id="loginOtpError" class="auth-dialog-error" role="status"></p>
                         </div>
                         <footer class="auth-dialog-actions">

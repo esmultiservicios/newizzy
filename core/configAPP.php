@@ -30,12 +30,10 @@
  * provocando que el login regrese nuevamente a la pantalla de acceso.
  */
 require_once __DIR__.'/IzzyWebSession.php';
+require_once __DIR__.'/IzzyWebRegistry.php';
 IzzyWebSession::start();
 IzzyWebSession::enforce(time());
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['SCRIPT_FILENAME'] ?? '') !== ''
-    && realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__DIR__.'/../index.php')) {
-    IzzyWebSession::touch(time());
-}
+
 
 if (!isset($_SESSION['user_sd'])) {
     $_SESSION['user_sd'] = null;
@@ -56,11 +54,12 @@ $hostActual = (string)($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? '');
 $esDemo = str_starts_with(strtolower($hostActual), 'demo.');
 $envFile = izzyPrivateEnvFile(izzyResolveEnvFile($hostActual));
 $envValues = izzyLoadEnvFile($envFile);
-$missing = izzyMissingKeys($envValues, izzyRequiredKeys());
+$missing = izzyMissingKeys($envValues, izzyRequiredKeys($envValues));
 if ($missing) {
     throw new RuntimeException('Faltan variables base de IZZY: ' . implode(', ', $missing) . '.');
 }
 define('IZZY_ACTIVE_ENV_FILE', $envFile);
+$legacyRetired = ($envValues['IZZY_LEGACY_CRYPTO_RETIRED'] ?? '') === '1';
 
 foreach ($envValues as $key => $value) {
     // La identidad HTTP solo procede del servidor. El archivo privado configura el operador esperado.
@@ -149,8 +148,10 @@ define('DB_MAIN_LOGIN_CONTROLADOR', DB_MAIN);
    IMPORTANTE: NO CAMBIAR si ya existen datos cifrados
    ========================================================= */
 define('METHOD', izzyEnv('METHOD', 'AES-256-CBC'));
-define('SECRET_KEY', izzyEnv('SECRET_KEY'));
-define('SECRET_IV', izzyEnv('SECRET_IV'));
+define('IZZY_LEGACY_CRYPTO_RETIRED', $legacyRetired);
+unset($legacyRetired);
+define('SECRET_KEY', IZZY_LEGACY_CRYPTO_RETIRED ? '' : izzyEnv('SECRET_KEY'));
+define('SECRET_IV', IZZY_LEGACY_CRYPTO_RETIRED ? '' : izzyEnv('SECRET_IV'));
 
 /* =========================================================
    DETECTAR ENTORNO LOCAL
@@ -206,6 +207,12 @@ if (ES_LOCAL) {
    INICIALIZAR CONFIGURACIÓN
    ========================================================= */
 initConfig();
+IzzyWebRegistry::enforce();
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['SCRIPT_FILENAME'] ?? '') !== ''
+    && realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__DIR__.'/../index.php')) {
+    IzzyWebRegistry::touch();
+    IzzyWebSession::touch(time());
+}
 
 function initConfig()
 {

@@ -5,6 +5,7 @@ $peticionAjax = true;
 
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/../mainModel.php';
+require_once __DIR__.'/IzzyMailSecrets.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -37,19 +38,11 @@ function usuarioPuedeEditarCorreoConfiguracion() {
     return in_array($privilegio, [1, 2], true);
 }
 
-function enmascararValorCorreo($valor) {
-    $valor = trim((string)$valor);
-    // La base puede contener valores antiguos en claro o valores cifrados.
-    if ($valor !== '') {
-        $key = hash('sha256', SECRET_KEY);
-        $iv = substr(hash('sha256', SECRET_IV), 0, 16);
-        $bytes = base64_decode($valor, true);
-        if ($bytes !== false) {
-            $texto = openssl_decrypt($bytes, METHOD, $key, 0, $iv);
-            if (is_string($texto) && $texto !== '') {
-                $valor = $texto;
-            }
-        }
+function enmascararValorCorreo($valor, int $id, string $field) {
+    try {
+        $valor = IzzyMailSecrets::decode((string)$valor, (string)($GLOBALS['db'] ?? DB_MAIN), $id, $field);
+    } catch (Throwable) {
+        return '****';
     }
 
     if ($valor === '') {
@@ -134,8 +127,8 @@ echo json_encode([
         Si un admin quiere cambiarlos, debe escribir el valor completo nuevo.
         Si los deja enmascarados, el backend conserva el valor real.
     */
-    "tenant_id" => enmascararValorCorreo($row['tenant_id']),
-    "client_id" => enmascararValorCorreo($row['client_id']),
+    "tenant_id" => enmascararValorCorreo($row['tenant_id'], (int)$row['correo_id'], 'tenant_id'),
+    "client_id" => enmascararValorCorreo($row['client_id'], (int)$row['correo_id'], 'client_id'),
 
     /*
         El Client Secret nunca se devuelve.

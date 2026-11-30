@@ -125,8 +125,8 @@ $(document).ready(function() {
             success: function(resp) {
                 let datos;
                 try { datos = typeof resp === 'string' ? JSON.parse(resp) : resp; } catch (_) { datos = ['', 'Error']; }
-                if (/^TwoFactor(Required|Invalid)$/.test(datos[1])) {
-                    izzyLoginAccess.challenge(datos[1]);
+                if (/^TwoFactor(Required|Invalid|Enroll)$/.test(datos[1])) {
+                    izzyLoginAccess.challenge(datos[1], datos[2]);
                     return;
                 }
                 izzyLoginAccess.reset();
@@ -666,6 +666,25 @@ const izzyLoginAccess = (() => {
     const otp = document.getElementById('loginOtpModal');
     const code = $('#izzyLoginCode');
     const button = $('#verifyLoginOtp');
+    const recovery = $('#izzyLoginRecovery');
+    const recoveryGroup = $('#izzyLoginRecoveryGroup');
+    const recoveryToggle = $('[data-recovery-toggle]');
+    const enrollmentPanel = $('#izzyLoginEnrollment');
+    let recoveryMode = false;
+    let enrollment = false;
+
+    function switchRecovery(value) {
+        recoveryMode = value;
+        code.val('').attr('name', enrollment ? 'izzy_enroll_code' : 'izzy_otp').prop('disabled', value).parent().prop('hidden', value);
+        recovery.val('').attr('name', 'izzy_recovery_code').prop('disabled', !value);
+        recoveryGroup.prop('hidden', !value);
+        recoveryToggle.prop('hidden', enrollment).text(value ? 'Usar mi aplicación autenticadora' : 'Usar un código de recuperación');
+        $('#loginOtpHelp').text(enrollment
+            ? 'Vincula el autenticador e ingresa el código generado. Tu empresa requiere verificación en dos pasos.'
+            : value ? 'Usa uno de los códigos que guardaste al configurar la recuperación.' : 'Ingresa los seis dígitos de tu aplicación autenticadora.');
+        $('.auth-otp-label').attr('for', value ? 'izzyLoginRecovery' : 'izzyLoginCode');
+        paintCode();
+    }
     let busy = false;
     let returnFocus;
 
@@ -673,12 +692,18 @@ const izzyLoginAccess = (() => {
         const digits = String(code.val() || '').replace(/\D/g, '').slice(0, 6);
         if (code.val() !== digits) code.val(digits);
         code.siblings('span').each(function (index) { this.textContent = digits[index] || ''; });
-        button.prop('disabled', busy || digits.length !== 6);
+        const valid = recoveryMode ? /^[a-f0-9]{32}$/i.test(String(recovery.val()).trim().replace(/-/g, '')) : digits.length === 6;
+        button.prop('disabled', busy || !valid);
+        recoveryToggle.prop('disabled', busy);
     }
 
     function reset() {
         if (otp?.open) otp.close();
-        code.val('').removeAttr('name');
+        enrollment = false;
+        switchRecovery(false);
+        code.removeAttr('name');
+        enrollmentPanel.prop('hidden', true).find('img').removeAttr('src');
+        enrollmentPanel.find('code').empty();
         $('#loginOtpError').empty();
         paintCode();
         if (returnFocus?.isConnected) returnFocus.focus();
@@ -690,10 +715,15 @@ const izzyLoginAccess = (() => {
         event.preventDefault();
         if (!busy) reset();
     });
-    code.on('input', paintCode);
+    code.add(recovery).on('input', paintCode);
+    recoveryToggle.on('click', () => {
+        switchRecovery(!recoveryMode);
+        $('#loginOtpError').empty();
+        (recoveryMode ? recovery : code).trigger('focus');
+    });
     button.on('click', () => { if (!button.prop('disabled')) form.trigger('submit'); });
     $(otp).on('keydown', event => {
-        if (event.key === 'Enter' && event.target === code[0]) {
+        if (event.key === 'Enter' && (event.target === code[0] || event.target === recovery[0])) {
             event.preventDefault();
             button.trigger('click');
         }
@@ -711,13 +741,18 @@ const izzyLoginAccess = (() => {
             $('#enviar, [data-otp-close]').prop('disabled', value);
             paintCode();
         },
-        challenge(status) {
+        challenge(status, setup) {
             if (!returnFocus) returnFocus = document.activeElement || document.getElementById('enviar');
-            code.attr('name', 'izzy_otp').val('');
-            $('#loginOtpError').text(status.endsWith('Invalid') ? 'Código incorrecto. Prueba con un código nuevo.' : '');
+            enrollment = status === 'TwoFactorEnroll';
+            enrollmentPanel.prop('hidden', !enrollment);
+            if (enrollment && setup) {
+                enrollmentPanel.find('img').attr('src', setup.qr);
+                enrollmentPanel.find('code').text(setup.manual);
+            }
+            switchRecovery(!enrollment && recoveryMode);
+            $('#loginOtpError').text((status.endsWith('Invalid') || setup?.invalid) ? 'Código incorrecto. Prueba con un código nuevo.' : '');
             if (!otp.open) otp.showModal();
-            paintCode();
-            code.trigger('focus');
+            (recoveryMode ? recovery : code).trigger('focus');
         },
         reset
     };

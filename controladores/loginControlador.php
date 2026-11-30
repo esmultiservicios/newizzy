@@ -146,7 +146,10 @@ class loginControlador extends loginModel{
                         return json_encode(['', 'ErrorS']);
                     }
                     $factorError = $this->verifyLoginFactors($row, $operator, $inputCliente, $inputPin);
-                    if ($factorError !== null) return json_encode(['', $factorError]);
+                    if ($factorError !== null) {
+                        if (str_ends_with($factorError, 'Invalid')) IzzySecurityEvents::record($GLOBALS['db'], (int)$row['users_id'], 'web_2fa_failed');
+                        return json_encode($this->factorSetup ? ['', $factorError, $this->factorSetup] : ['', $factorError]);
+                    }
 
                     if (!$Consultacliente) {
                         try { IzzyPassword::upgrade($GLOBALS['db'], $row, $password); }
@@ -176,8 +179,10 @@ class loginControlador extends loginModel{
                     $insertarBitacora = mainModel::guardar_bitacora($datosBitacora);
 
                     if ($insertarBitacora && IzzyWebSession::rotate(time())) {
+                        IzzyWebRegistry::logout();
                         if ($Consultacliente) $_SESSION = [];
                         $_SESSION['izzy_session_rotated_at'] = time();
+                        $_SESSION['izzy_factor_verified'] = $this->factorVerified;
                         $_SESSION['users_id_sd'] = $row['users_id'];
                         $_SESSION['user_sd'] = $row['users_id'];
                         $_SESSION['tipo_sd'] = $row['cuentaTipo'];
@@ -213,6 +218,11 @@ class loginControlador extends loginModel{
                         }
 
                         $_SESSION['db_cliente'] = $consultaServeruser['db'];
+                        try { IzzyWebRegistry::register(); }
+                        catch (Throwable) {
+                            $_SESSION = ['user_sd'=>null];
+                            return json_encode(['','Error']);
+                        }
 
                         /* =====================================================
                            MODO CONSULTA POR PAGO PENDIENTE
@@ -228,6 +238,8 @@ class loginControlador extends loginModel{
                                 ? "SI"
                                 : "NO";
 
+                        IzzySecurityEvents::record($GLOBALS['db'], (int)$row['users_id'], $mantenimiento ? 'support_login' : 'web_login');
+                        if ($mantenimiento && $operator) IzzySecurityEvents::record(DB_MAIN, (int)$operator['users_id'], 'support_login');
                         if (!$mantenimiento) {
                             /* El aviso por correo nunca debe contaminar el JSON del login
                                ni impedir la autenticación por errores SMTP/Graph. */
@@ -240,7 +252,7 @@ class loginControlador extends loginModel{
                                 try {
                                     $this->enviarCorreoInicioSesion($row, $codigoCliente);
                                 } catch (Throwable $errorCorreoLogin) {
-                                    error_log('IZZY login: error notificando acceso: ' . $errorCorreoLogin->getMessage());
+                                    error_log('IZZY: no se pudo emitir la notificación de acceso.');
                                 } finally {
                                     while (ob_get_level() > $nivelBuffer) {
                                         ob_end_clean();
@@ -301,6 +313,7 @@ class loginControlador extends loginModel{
                 }
 
             } else {
+                IzzyPassword::equalizeRejectedAttempt($password);
                 $datos = [
                     0 => "",
                     1 => "ErrorC",
@@ -325,6 +338,9 @@ class loginControlador extends loginModel{
         return json_encode($datos);
     }
 
+    private ?array $factorSetup = null;
+    private bool $factorVerified = false;
+
     private function verifyLoginFactors(array $account, ?array $operator, string $client, string $pin): ?string
     {
         require_once __DIR__.'/../core/IzzyTwoFactor.php';
@@ -338,7 +354,20 @@ class loginControlador extends loginModel{
 
             if ($actor === null || ($database === DB_MAIN && $actor === $target)) {
                 unset($_SESSION['izzy_support_factor']);
-                return $targetEnabled ? $this->checkLoginCode($main, $database, $target, 'izzy_otp', 'TwoFactor') : null;
+                if (!$targetEnabled) {
+                    $policy = IzzyTwoFactorPolicy::mode($main, $database, (int)$account['empresa_id']);
+                    if (!IzzyTwoFactorPolicy::applies($policy, (int)$account['privilegio_id'])) return null;
+                    return $this->enrollForPolicy($main, $database, $account);
+                }
+                unset($_SESSION['izzy_login_enrollment']);
+                $recovery = $_POST['izzy_recovery_code'] ?? '';
+                if ($actor === null && is_string($recovery) && $recovery !== '') {
+                    $this->factorVerified = IzzyRecoveryCodes::consume($main, $database, $target, $recovery);
+                    return $this->factorVerified ? null : 'TwoFactorInvalid';
+                }
+                $status = $this->checkLoginCode($main, $database, $target, 'izzy_otp', 'TwoFactor');
+                $this->factorVerified = $status === null;
+                return $status;
             }
 
             $actorEnabled = IzzyTwoFactor::state($main, DB_MAIN, $actor) !== null;
@@ -346,7 +375,7 @@ class loginControlador extends loginModel{
                 unset($_SESSION['izzy_support_factor']);
                 return 'SupportEnrollmentRequired';
             }
-            $scope = hash_hmac('sha256', json_encode([$actor, $database, $target, $client, $pin]), SECRET_KEY);
+            $scope = hash_hmac('sha256', json_encode([$actor, $database, $target, $client, $pin]), IzzyCrypto::signingKey('support') ?? SECRET_KEY);
             $grant = $_SESSION['izzy_support_factor'] ?? [];
             $hasGrant = ($grant['expires'] ?? 0) > time() && hash_equals($scope, $grant['scope'] ?? '');
 
@@ -360,12 +389,42 @@ class loginControlador extends loginModel{
             if ($status !== null) return $status;
 
             unset($_SESSION['izzy_support_factor']);
+            $this->factorVerified = true;
             return null;
         } catch (Throwable $error) {
             unset($_SESSION['izzy_support_factor']);
             error_log('IZZY 2FA: fallo al comprobar acceso ('.get_class($error).' '.$error->getCode().')');
             return 'TwoFactorUnavailable';
+        } finally {
+            if (isset($main)) $main->close();
         }
+    }
+
+    private function enrollForPolicy(mysqli $main, string $database, array $account): ?string
+    {
+        $id = (int)$account['users_id'];
+        $scope = hash('sha256', serialize([$database, $id, $account['password']]));
+        $pending = $_SESSION['izzy_login_enrollment'] ?? [];
+        if (($pending['scope'] ?? '') !== $scope || ($pending['expires'] ?? 0) <= time()
+            || ($pending['attempts'] ?? 0) >= 5) {
+            $pending = ['scope'=>$scope,'expires'=>time()+300,'attempts'=>0,'key'=>random_bytes(20)];
+            $_SESSION['izzy_login_enrollment'] = $pending;
+        }
+        $code = $_POST['izzy_enroll_code'] ?? '';
+        $submitted = is_string($code) && $code !== '';
+        if ($submitted) {
+            $_SESSION['izzy_login_enrollment']['attempts']++;
+            $step = IzzyTwoFactor::match($pending['key'], $code);
+            if ($step !== null) {
+                IzzyTwoFactor::activate($main, $database, $id, $pending['key'], $step);
+                unset($_SESSION['izzy_login_enrollment']);
+                $this->factorVerified = true;
+                return null;
+            }
+        }
+        $setup = IzzyTwoFactor::enrollment($main, $database, $account, $pending['key']);
+        $this->factorSetup = ['qr'=>$setup['qr'],'manual'=>$setup['key'],'invalid'=>$submitted];
+        return 'TwoFactorEnroll';
     }
 
     private function checkLoginCode(mysqli $main, string $database, int $user, string $field, string $status): ?string
@@ -656,6 +715,8 @@ class loginControlador extends loginModel{
             );
         }
 
+        IzzyWebRegistry::logout();
+        IzzySecurityEvents::record((string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN), (int)($_SESSION['user_sd'] ?? 0), 'web_logout');
         @session_destroy();
 
         return ($ok == 1) ? 1 : 0;

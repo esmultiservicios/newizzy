@@ -15,7 +15,7 @@
                     WHERE BINARY u.email=? AND u.estado=1");
                 $stmt->bind_param('s', $datos['username']);
                 $stmt->execute();
-                $account = IzzyPassword::match($stmt->get_result(), $datos['password']);
+                $account = IzzyPassword::match($stmt->get_result(), $datos['password'], $datos['db']);
                 $stmt->close();
                 return $account;
             } finally {

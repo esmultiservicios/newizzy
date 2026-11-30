@@ -32,8 +32,8 @@ if (PHP_OS_FAMILY !== 'Windows') {
         echo "Aviso: revise los permisos del archivo para limitar su acceso.\n";
     }
 }
-$missing = izzyMissingKeys($env, izzyRequiredKeys());
-echo 'Variables base presentes: '.implode(', ', array_diff(izzyRequiredKeys(),$missing))."\n";
+$missing = izzyMissingKeys($env, izzyRequiredKeys($env));
+echo 'Variables base presentes: '.implode(', ', array_diff(izzyRequiredKeys($env),$missing))."\n";
 if ($missing) echo 'CRÍTICO: faltan '.implode(', ', $missing).".\n";
 $extensions = ['mysqli','openssl','mbstring'];
 $missingExtensions = array_values(array_filter($extensions, static fn(string $name): bool => !extension_loaded($name)));

@@ -14335,14 +14335,45 @@ function formatNumber(number) {
 /* Los avisos son calculados desde facturación, no inventados ni persistidos. */
 var izzyAvisoFacturacionActual = null;
 var izzyAvisoFacturacionLeido = null;
+let izzySecurityAlerts = [];
+let izzyBillingBadgeCount = 0;
+let izzyAlertRequest = 0;
+
+function izzyRenderNotificationCount() {
+    const total = izzyBillingBadgeCount + izzySecurityAlerts.filter(alert => !Number(alert.is_read)).length;
+    $('#notification-count').text(total).toggle(total > 0);
+    $('#notification-dropdown-count').text(total + ' pendientes').prop('hidden', !total);
+    $('#notification-bell').attr('aria-label', total ? 'Notificaciones, ' + total + ' pendientes' : 'Notificaciones');
+}
+
+function izzyLoadSecurityAlerts(action = 'alerts') {
+    const $security = $('#izzyTwoFactorForm');
+    if (!$security.length || <?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
+    const request = ++izzyAlertRequest;
+    $.post($security.data('endpoint'), {action, csrf:$security.find('[name="csrf"]').val()}, null, 'json').done(response => {
+        if (request !== izzyAlertRequest) return;
+        izzySecurityAlerts = Array.isArray(response.alerts) ? response.alerts : [];
+        izzyPintarNotificacionesFacturacion();
+        izzyRenderNotificationCount();
+    });
+}
 
 function izzyPintarNotificacionesFacturacion() {
     var aviso = izzyAvisoFacturacionActual;
     var $lista = $('#izzy-notification-items');
     if (!$lista.length) return;
 
+    $lista.empty();
+    for (const alert of izzySecurityAlerts) {
+        $('<div class="izzy-notification-card is-warning">').toggleClass('izzy-read', Boolean(Number(alert.is_read)))
+            .append('<span class="izzy-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></span>',
+                $('<div class="izzy-copy">').append($('<strong>').text(alert.label), $('<time>').text(alert.recorded_at)))
+            .appendTo($lista);
+    }
+
     if (!aviso) {
-        $lista.empty().append(
+        if (izzySecurityAlerts.length) return;
+        $lista.append(
             $('<div class="izzy-notification-card"></div>')
                 .append('<span class="izzy-icon"><i class="fas fa-check-circle"></i></span>')
                 .append($('<div class="izzy-copy"></div>').append(
@@ -14373,7 +14404,7 @@ function izzyPintarNotificacionesFacturacion() {
         .text(aviso.tipo === 'factura' ? 'Ver factura' : 'Ver detalles'));
     $tarjeta.append('<span class="izzy-icon"><i class="fas ' + icono + '"></i></span>');
     $tarjeta.append($contenido);
-    $lista.empty().append($tarjeta);
+    $lista.prepend($tarjeta);
 }
 
 function izzyActualizarAvisosFacturacion(response) {
@@ -14429,12 +14460,13 @@ $(document).on('click', '#izzy-mark-notifications-read', function(event) {
     event.preventDefault();
     // "Leída" es solo preferencia visual; la deuda sigue estando pendiente.
     izzyAvisoFacturacionLeido = izzyAvisoFacturacionActual;
-    $('#izzy-notification-items .izzy-notification-card').addClass('izzy-read');
+    izzyPintarNotificacionesFacturacion();
+    izzyLoadSecurityAlerts('read_alerts');
 });
 
 $(document).on('click', '#izzy-view-all-notifications', function(event) {
     event.preventDefault();
-    const items = izzyAvisoFacturacionActual ? $('#izzy-notification-items').children().clone() : $();
+    const items = (izzyAvisoFacturacionActual || izzySecurityAlerts.length) ? $('#izzy-notification-items').children().clone() : $();
     $('#izzy-all-notification-items').empty().append(items);
     $('#izzy-all-notifications-empty').prop('hidden', items.length > 0);
     $('#izzy-notifications-modal').modal('show', document.getElementById('notification-bell'));
@@ -14459,17 +14491,14 @@ function cargarContadorFacturasPendientes() {
         dataType: 'json',
         success: function(response) {
             if (response.type === 'success') {
-                const $contadorCampana = $('#notification-count');
-                const $contadorDropdown = $('#notification-dropdown-count');
                 const $badgeUsuario = $('#badge-facturas-pendientes-dropdown');
 
                 izzyActualizarAvisosFacturacion(response);
 
                 const pendientes = Math.max(0, Number(response.total_pendientes) || 0);
-                $contadorCampana.text(pendientes).toggle(pendientes > 0);
-                $contadorDropdown.text(pendientes + ' pendientes').prop('hidden', pendientes === 0);
+                izzyBillingBadgeCount = pendientes;
+                izzyRenderNotificationCount();
                 $badgeUsuario.text(pendientes).toggle(pendientes > 0);
-                $('#notification-bell').attr('aria-label', pendientes ? 'Notificaciones, ' + pendientes + ' pendientes' : 'Notificaciones');
 
             }
         },
@@ -14481,6 +14510,8 @@ function cargarContadorFacturasPendientes() {
 
 $(() => {
     cargarContadorFacturasPendientes();
+    izzyLoadSecurityAlerts();
+    $('#notification-bell').on('click', () => izzyLoadSecurityAlerts());
     setInterval(cargarContadorFacturasPendientes, 300000); // cada 5 minutos
 });
 
@@ -17227,12 +17258,94 @@ function esc(v) {
     });
     const $revoke = $('#izzyRevokeMobile');
     const $showRevoke = $('#izzyShowRevokeMobile');
+    let securityOperation = {action:'revoke_mobile', label:'Cerrar sesiones móviles'};
+    let securityOperationTrigger;
+    const $codes = $center.find('[data-recovery-result]');
+    function pickSecurityOperation(action, label, fields = {}) {
+        securityOperation = {action, label, fields};
+        securityOperationTrigger = document.activeElement;
+        $revoke.find('[data-security-operation-label]').text(label);
+        $revoke[0].reset();
+        window.IzzyPasswordVisibility?.conceal($revoke.find('.account-secret')[0]);
+        $codes.prop('hidden', true).find('pre').empty();
+        showRevocation(true);
+    }
+    $('#izzyShowRecoveryCodes').on('click', () => pickSecurityOperation('recovery_codes', 'Generar códigos de recuperación'));
+    $codes.find('[data-copy-recovery]').on('click', async () => {
+        try {
+            await navigator.clipboard.writeText($codes.find('pre').text());
+            showNotify('success', 'Seguridad', 'Códigos copiados.');
+        } catch { showNotify('warning', 'Seguridad', 'Selecciona los códigos y cópialos manualmente.'); }
+    });
+    $codes.find('[data-download-recovery]').on('click', () => {
+        const url = URL.createObjectURL(new Blob([$codes.find('pre').text()], {type:'text/plain'}));
+        const link = Object.assign(document.createElement('a'), {href:url, download:'IZZY-codigos-de-recuperacion.txt'});
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    const policyLabels = {optional:'Opcional', admins:'Obligatoria para administradores', all:'Obligatoria para todos'};
+    const $policy = $center.find('[data-security-policy]');
+    const $policyMode = $('#izzySecurityPolicyMode');
+    $policy.find('[data-security-policy-edit]').on('click', () => pickSecurityOperation('policy', 'Guardar política', {policy:$policyMode.val()}));
+    function renderSecuritySessions(result) {
+        $policy.prop('hidden', !Object.hasOwn(policyLabels, result.policy));
+        $policy.find('[data-security-policy-label]').text(policyLabels[result.policy] || '');
+        $policy.find('[data-security-policy-tools]').prop('hidden', !result.canSetPolicy || !result.enabled);
+        $policyMode.val(result.policy || 'optional');
+
+        const list = $center.find('[data-security-sessions]').empty();
+        const stamp = when => new Date(Number(when)*1000).toLocaleString('es-HN');
+        const button = (label, kind, mode, session = '') => $('<button type="button" class="btn btn-secondary btn-sm">')
+            .text(label).on('click', () => pickSecurityOperation('revoke_session', label, {kind,mode,session}));
+        const deviceInfo = raw => {
+            const agent = String(raw || '');
+            const browser = /Edg(?:A|iOS)?\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox'
+                : /CriOS\/|Chrome\//.test(agent) ? 'Chrome' : /Version\/.*Safari\//.test(agent) ? 'Safari' : '';
+            const system = /Android/.test(agent) ? 'Android' : /iPad|iPhone|iPod/.test(agent) ? 'iOS'
+                : /Windows/.test(agent) ? 'Windows' : /Macintosh/.test(agent) ? 'macOS' : /Linux/.test(agent) ? 'Linux' : '';
+            const device = /iPad|Tablet/.test(agent) ? 'Tablet' : /Mobile|iPhone|Android/.test(agent) ? 'Móvil' : '';
+            return [device, browser, system].filter(Boolean).join(' / ') || agent;
+        };
+        const summary = (row, name, kind) => {
+            const line = $('<div class="account-session-line">');
+            $('<strong>').text(name).appendTo(line);
+            $('<p class="small mb-1">').text([row.ip, deviceInfo(row.user_agent), 'Inicio '+stamp(row.started_at),
+                (kind === 'web' ? 'Actividad ' : 'Última renovación ') + stamp(row.activity_at)].filter(Boolean).join(' · ')).appendTo(line);
+            return line.append(button('Cerrar esta sesión',kind,'one',row.id));
+        };
+        (result.web || []).forEach(row => list.append(summary(row, Number(row.is_current) ? 'Web · actual' : 'Web', 'web')));
+        (result.mobileFamilies || []).forEach(row => list.append(summary(row, 'Móvil', 'mobile')));
+        if (result.webRegistry) list.append(button('Cerrar otras sesiones web','web','others'), button('Cerrar todas las sesiones web','web','all'));
+        const names = {web_login:'Inicio de sesión web',web_logout:'Cierre de sesión web',support_login:'Acceso de soporte',
+            web_2fa_failed:'Código de acceso rechazado',totp_enabled:'Verificación activada',totp_disabled:'Verificación desactivada',
+            totp_reset:'Verificación restablecida',recovery_codes_generated:'Códigos de recuperación generados',
+            recovery_code_used:'Código de recuperación utilizado',web_session_revoked:'Sesión web cerrada',
+            mobile_session_revoked:'Sesión móvil cerrada',mobile_sessions_revoked:'Sesiones móviles cerradas',
+            mobile_login:'Inicio de sesión móvil',mobile_logout:'Cierre de sesión móvil',mobile_token_reuse:'Reutilización de credencial móvil detectada',
+            mobile_2fa_failed:'Código móvil rechazado',mobile_factor_changed:'Preferencia de verificación móvil modificada',password_changed:'Contraseña modificada',password_recovered:'Contraseña establecida mediante enlace',
+            password_admin_reset:'Contraseña restablecida por un administrador',policy_changed:'Política de verificación modificada',
+            totp_admin_reset:'Restablecimiento administrativo de verificación',password_migrated:'Protección de contraseña actualizada',
+            totp_migrated:'Cifrado del autenticador actualizado',password_login_failed:'Contraseña rechazada',role_changed:'Privilegios de la cuenta modificados',menu_permission_changed:'Asignación de menú modificada'};
+        const events = $center.find('[data-security-events]').prop('hidden', !(result.events || []).length);
+        const items = events.find('ul').empty();
+        const alerts = $center.find('[data-security-alerts]');
+        const alertItems = alerts.find('ul').empty();
+        (result.events || []).forEach(entry => {
+            const label = names[entry.event_type];
+            if (!label) return;
+            const event = $('<li>').text(label+' · '+entry.recorded_at).appendTo(items);
+            if (entry.alert) event.clone().appendTo(alertItems);
+        });
+        alerts.prop('hidden', !alertItems.children().length);
+    }
+
     function showRevocation(open) {
         $revoke.prop('hidden', !open);
         $showRevoke.attr('aria-expanded', String(open));
-        if (open) $revoke.find('#revokeMobilePassword').trigger('focus');
+        if (open && !matchMedia('(pointer: coarse)').matches) $revoke.find('#revokeMobilePassword').trigger('focus');
+        if (!open && $center.is(':visible') && securityOperationTrigger?.isConnected) securityOperationTrigger.focus();
     }
-    $showRevoke.on('click', () => showRevocation($revoke.prop('hidden')));
+    $showRevoke.on('click', () => pickSecurityOperation('revoke_mobile', 'Cerrar sesiones móviles'));
     let centerGeneration = 0;
     function securityPost(action, fields = {}) {
         return $.ajax({url: $form.data('endpoint'), type: 'POST', dataType: 'json',
@@ -17318,6 +17431,8 @@ function esc(v) {
             $center.find('[data-mobile-count-row]').prop('hidden', false);
             renderPill($center.find('[data-mobile-count]'), 'Sesiones móviles activas: ' + result.mobileSessions, 'info', 'fa-mobile-alt');
             $showRevoke.prop('hidden', !result.mobileSessions);
+            $('#izzyShowRecoveryCodes').prop('hidden', !result.enabled);
+            renderSecuritySessions(result);
             if (!hasHistory) renderActivity(result);
         } catch (error) {
             if (version !== centerGeneration) return;
@@ -17333,19 +17448,34 @@ function esc(v) {
         centerGeneration++;
         showRevocation(false);
         $revoke[0].reset();
+        $codes.prop('hidden', true).find('pre').empty();
     });
     $revoke.on('submit', async function (event) {
         event.preventDefault();
         const button = $(this).find('button').prop('disabled', true);
         try {
-            if (!await confirmarAccionCuenta('¿Cerrar las sesiones móviles?', 'Los dispositivos deberán iniciar sesión nuevamente.', 'Cerrar sesiones')) return;
-            const response = await securityPost('revoke_mobile', {password: $('#revokeMobilePassword').val(), code: $('#revokeMobileCode').val()});
+            const {action, label, fields = {}} = securityOperation;
+            const details = {
+                recovery_codes:'Los códigos de recuperación anteriores perderán su validez.',
+                policy:'Política de la empresa: ' + (policyLabels[fields.policy] || '') + '.'
+            };
+            const detail = details[action] || 'Los dispositivos afectados deberán iniciar sesión nuevamente.';
+            if (!await confirmarAccionCuenta(label, detail, 'Confirmar')) return;
+            const response = await securityPost(action, {...fields, password: $('#revokeMobilePassword').val(), code: $('#revokeMobileCode').val()});
             this.reset();
-            showNotify('success', 'Seguridad', response.message);
             showRevocation(false);
-            await loadCenter(true);
+            if ($center.is(':hidden')) return;
+            if (response.codes) {
+                $codes.prop('hidden', false).find('pre').text(response.codes.join('\n')).trigger('focus');
+                await loadCenter(true);
+            } else if (response.signedOut) {
+                location.assign(<?= json_encode(SERVERURL.'login/') ?>);
+            } else {
+                showNotify('success', 'Seguridad', response.message);
+                await loadCenter(true);
+            }
         } catch (error) {
-            showNotify('error', 'Seguridad', error.responseJSON?.message || 'No se pudo cerrar la sesión móvil.');
+            showNotify('error', 'Seguridad', error.responseJSON?.message || 'No se pudo completar la operación de seguridad.');
         } finally { button.prop('disabled', false); }
     });
     async function profileState() {

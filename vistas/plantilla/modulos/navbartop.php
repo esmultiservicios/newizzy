@@ -106,7 +106,7 @@
         <a class="dropdown-item d-flex align-items-center izzy-account-action" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>DetallesFacturacion/"><i class="fas fa-file-invoice izzy-account-icon izzy-account-icon-billing"></i><span class="flex-grow-1 ml-2">Detalles de Facturación</span><span id="izzy-estado-cuenta-facturacion" class="badge badge-warning ml-2" style="display:none;"></span><span id="badge-facturas-pendientes-dropdown" class="badge bg-danger" style="display:none;">0</span></a>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-open-help-center"><i class="fas fa-question-circle izzy-account-icon izzy-account-icon-help"></i> Centro de Ayuda</a>
         <div class="dropdown-divider"></div>
-        <a class="dropdown-item btn-exit-system izzy-account-action" href="<?php echo $lc->encryption($_SESSION['token_sd']);?>"><i class="fas fa-sign-out-alt izzy-account-icon izzy-account-icon-exit"></i> Salir</a>
+        <a class="dropdown-item btn-exit-system izzy-account-action" href="#"><i class="fas fa-sign-out-alt izzy-account-icon izzy-account-icon-exit"></i> Salir</a>
       </div>
     </li>
   </ul>

@@ -8073,19 +8073,37 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                 <span class="account-pill" data-security-protection hidden></span>
             </aside>
             <section><h5 class="account-section-heading"><i class="fas fa-shield-alt"></i> Estado de seguridad</h5><div class="account-state-cards"><div class="account-context"><i class="fas fa-shield-alt" aria-hidden="true"></i><div><strong>Verificación en dos pasos</strong><div data-security-status role="status"></div></div></div><div class="account-context"><i class="fas fa-key" aria-hidden="true"></i><div><strong>Contraseña</strong><div>Administrar credenciales de acceso</div></div></div></div>
+                <div class="account-context mt-2" data-security-policy hidden>
+                    <i class="fas fa-user-shield" aria-hidden="true"></i>
+                    <div><strong>Política de verificación en dos pasos</strong><p class="mb-0" data-security-policy-label></p>
+                        <div class="mt-2" data-security-policy-tools hidden>
+                            <label for="izzySecurityPolicyMode">Política de la empresa</label>
+                            <select class="form-control" id="izzySecurityPolicyMode">
+                                <option value="optional">Opcional</option><option value="admins">Obligatoria para administradores</option><option value="all">Obligatoria para todos</option>
+                            </select>
+                            <button class="btn btn-secondary btn-sm mt-2" type="button" data-security-policy-edit><i class="fas fa-shield-alt" aria-hidden="true"></i> Guardar política</button>
+                        </div>
+                    </div>
+                </div>
                 <div class="account-center-actions"><button type="button" class="btn btn-primary" data-toggle="modal" data-target="#izzyTwoFactorModal"><i class="fas fa-mobile-alt"></i> Configurar autenticador</button>
-                <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button><button type="button" class="btn btn-danger" id="izzyShowRevokeMobile" aria-controls="izzyRevokeMobile" aria-expanded="false" hidden><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></div>
+                <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button><button type="button" class="btn btn-secondary" id="izzyShowRecoveryCodes" hidden><i class="fas fa-key"></i> Códigos de recuperación</button><button type="button" class="btn btn-danger" id="izzyShowRevokeMobile" aria-controls="izzyRevokeMobile" aria-expanded="false" hidden><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></div>
                 <div class="account-state-cards account-center-history"><section class="account-center-panel"><h5><i class="fas fa-desktop"></i> Sesiones activas</h5><p class="account-session-line"><span class="account-pill account-pill--info"><i class="fas fa-desktop" aria-hidden="true"></i> Sesión web actual</span></p><p class="account-session-line" data-mobile-count-row hidden><span data-mobile-count></span></p>
-                    <form id="izzyRevokeMobile" method="post" autocomplete="off" hidden><label class="required" for="revokeMobilePassword">Tu contraseña actual</label><div class="input-group account-secret"><input type="password" class="form-control" id="revokeMobilePassword" autocomplete="current-password" required><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-password-for="revokeMobilePassword" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="revokeMobilePasswordEye" aria-hidden="true"></i></button></div></div>
+                    <div data-security-sessions aria-label="Sesiones activas"></div>
+                    <form id="izzyRevokeMobile" method="post" autocomplete="off" hidden><strong data-security-operation-label></strong><br><label class="required" for="revokeMobilePassword">Tu contraseña actual</label><div class="input-group account-secret"><input type="password" class="form-control" id="revokeMobilePassword" autocomplete="current-password" required><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-password-for="revokeMobilePassword" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" id="revokeMobilePasswordEye" aria-hidden="true"></i></button></div></div>
                     <div hidden data-revoke-code><label for="revokeMobileCode" class="required">Código de tu autenticador</label><input class="form-control" id="revokeMobileCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
-                    <button class="btn btn-danger mt-2"><i class="fas fa-sign-out-alt"></i> Cerrar sesiones móviles</button></form>
+                    <button class="btn btn-primary mt-2"><i class="fas fa-shield-alt"></i> Confirmar</button></form>
+                    <div data-recovery-result hidden><p>Guarda estos códigos. Cada uno se puede usar una sola vez.</p><pre data-recovery-values tabindex="0" aria-label="Códigos de recuperación"></pre>
+                        <button class="btn btn-secondary btn-sm" type="button" data-copy-recovery><i class="fas fa-copy" aria-hidden="true"></i> Copiar</button>
+                        <button class="btn btn-secondary btn-sm" type="button" data-download-recovery><i class="fas fa-download" aria-hidden="true"></i> Descargar</button></div>
+                    <details data-security-alerts hidden><summary>Alertas de seguridad</summary><ul></ul></details>
+                    <details data-security-events hidden><summary>Eventos de seguridad</summary><ul data-security-events-list></ul></details>
                 </section>
                 <section class="account-center-panel account-activity-panel" aria-labelledby="izzyRecentActivity">
                     <div class="account-activity-heading"><h5 id="izzyRecentActivity"><i class="fas fa-history" aria-hidden="true"></i> Actividad reciente</h5><span data-activity-count role="status" aria-live="polite"></span></div>
                     <div class="account-activity-scroll" tabindex="0" role="region" aria-labelledby="izzyRecentActivity"><ul class="account-activity-timeline" data-security-activity></ul></div>
                     <button type="button" class="btn btn-secondary btn-sm" id="izzyOlderAccess" hidden><i class="fas fa-history" aria-hidden="true"></i> Ver accesos anteriores</button>
                 </section></div>
-            </section></div><p class="account-context account-center-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Revisa tus accesos y cierra las sesiones móviles que no reconozcas.</p></div>
+            </section></div><p class="account-context account-center-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Revisa tus accesos y cierra las sesiones que no reconozcas.</p></div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times"></i> Cerrar</button></div>
     </div></div>
 </div>

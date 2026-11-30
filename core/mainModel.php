@@ -11,6 +11,7 @@ if (isset($peticionAjax)) {
 // Incluir archivos de configuración
 require_once $basePath . 'configAPP.php';
 require_once __DIR__ . '/IzzyPassword.php';
+require_once __DIR__ . '/IzzySecurityEvents.php';
 require_once __DIR__ . '/IzzyAuthRateLimit.php';
 require_once $basePath . 'phpmailer/class.phpmailer.php';
 require_once $basePath . 'phpmailer/class.smtp.php';
@@ -1816,6 +1817,7 @@ class mainModel
 
 	public function encryption($string)
 	{
+		if (IZZY_LEGACY_CRYPTO_RETIRED) throw new RuntimeException('El cifrado heredado fue retirado.');
 		$ouput = FALSE;
 		$key = hash('sha256', SECRET_KEY);
 		$iv = substr(hash('sha256', SECRET_IV), 0, 16);
@@ -1828,6 +1830,7 @@ class mainModel
 	/* Funcion que permite desencriptar string */
 	public function decryption($string)
 	{
+		if (IZZY_LEGACY_CRYPTO_RETIRED) return false;
 		$key = hash('sha256', SECRET_KEY);
 		$iv = substr(hash('sha256', SECRET_IV), 0, 16);
 		$output = openssl_decrypt(base64_decode($string), METHOD, $key, 0, $iv);

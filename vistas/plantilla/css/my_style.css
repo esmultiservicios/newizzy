@@ -16613,6 +16613,7 @@ input[type="search"]::-ms-clear {
 :is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="green"] {--izzy-icon:#148736;}
 :is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="orange"] {--izzy-icon:#b85009;}
 :is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="violet"] {--izzy-icon:#7332bb;}
+:is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="indigo"] {--izzy-icon:#4b40a3;}
 :is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="yellow"] {--izzy-icon:#8a6000;}
 :is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="blue"] {--izzy-icon:#006efd;}
 .izzy-sidebar-flyout.show {position:fixed;z-index:1048;top:var(--flyout-top);left:var(--flyout-left);box-sizing:border-box;width:var(--flyout-width);max-height:var(--flyout-height);overflow:auto;overscroll-behavior:contain;padding:.28rem;border:1px solid #c6d8eb;border-radius:.75rem;background:#f4f8fe;box-shadow:0 14px 30px #071c3a35;}
@@ -16686,3 +16687,14 @@ input[type="search"]::-ms-clear {
 .izzy-notifications-empty > span {display:grid;place-items:center;width:3.5rem;height:3.5rem;border-radius:50%;background:#e5f2fb;color:#0878b5;font-size:1.45rem;}
 .izzy-notifications-empty h6 {margin:0;font-size:1.06rem;}
 .izzy-notifications-empty p {margin:0;color:#52697b;font-size:.88rem;}
+
+:is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="accounting"] {--izzy-icon:#6d28d9;}
+:is(#sidenavAccordion .collapse,.izzy-sidebar-flyout) [data-sidebar-tone="accounting"]:is(:hover,:focus-visible,[aria-expanded="true"],[aria-current="page"]) {--izzy-icon:#5b21b6;}
+@media (min-width:768px) {
+  #sidenavAccordion.izzy-sidebar-inline-open {--izzy-sidebar-size:var(--izzy-sidebar-width);}
+}
+
+#izzyAccountSecurity [data-security-sessions],
+#izzyAccountSecurity :is([data-security-events],[data-security-alerts]) ul {max-height:min(34vh,16rem);overflow:auto;}
+#izzyAccountSecurity [data-security-sessions] > button {margin:.25rem .25rem .25rem 0;}
+#izzyAccountSecurity [data-recovery-result] pre {max-width:100%;overflow:auto;padding:.75rem;background:#f1f6fb;border-radius:.45rem;color:#112b40;}

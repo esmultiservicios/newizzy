@@ -18,6 +18,9 @@
         .filter(button => bar.contains(document.getElementById(button.getAttribute('aria-controls'))));
     const sidebar = document.getElementById('sidenavAccordion');
     let openButton = null;
+    let hoverOpened = false;
+    const userButton = document.getElementById('userDropdown');
+    const accountHover = izzyHoverNavigation.schedule();
     let catalog = [];
     let matches = [];
     let selected = -1;
@@ -34,6 +37,8 @@
     }
 
     function close(restore = false) {
+        accountHover.cancel();
+        hoverOpened = false;
         if (!openButton) return;
         const button = openButton;
         openButton = null;
@@ -105,7 +110,7 @@
 
     const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
     const title = link => (link.querySelector('.menu-text')?.textContent || link.textContent).trim();
-    const tones = {cyan:'#007b98',green:'#12834b',orange:'#a65b0d',violet:'#7046a2',indigo:'#5551a8',yellow:'#876200',red:'#ae243c'};
+    const tones = {cyan:'#007b98',green:'#12834b',orange:'#a65b0d',violet:'#7046a2',indigo:'#5551a8',yellow:'#876200',red:'#ae243c',accounting:'#6d28d9'};
 
     function buildCatalog() {
         if (!permissionsReady) return [];
@@ -193,23 +198,54 @@
         entry.link.click();
     }
 
+    function open(button, byHover = false) {
+        close();
+        document.dispatchEvent(new Event('izzy:top-panel-open'));
+        openButton = button;
+        hoverOpened = byHover;
+        panelOf(button).hidden = false;
+        button.setAttribute('aria-expanded','true');
+        positionPanel();
+        if (button === search) {
+            catalog = buildCatalog();
+            paintSearch();
+            input.focus();
+        }
+    }
     for (const button of buttons) {
         button.addEventListener('click', event => {
             event.preventDefault();
-            if (openButton === button) {close(); return;}
-            close();
-            document.dispatchEvent(new Event('izzy:top-panel-open'));
-            openButton = button;
-            panelOf(button).hidden = false;
-            button.setAttribute('aria-expanded','true');
-            positionPanel();
-            if (button === search) {
-                catalog = buildCatalog();
-                paintSearch();
-                input.focus();
+            if (openButton === button) {
+                if (hoverOpened) hoverOpened = false;
+                else close();
+                return;
             }
+            open(button);
         });
     }
+    const accountPanel = panelOf(userButton);
+    const inAccount = target => target instanceof Node && (userButton.contains(target) || accountPanel.contains(target));
+    userButton.addEventListener('pointerenter', event => {
+        if (!izzyHoverNavigation.isMouse(event)) return;
+        accountHover.cancelClose();
+        if (!openButton) accountHover.open(() => {
+            if (!openButton && !document.querySelector('.modal.show, .swal-overlay--show-modal')) open(userButton, true);
+        });
+    });
+    accountPanel.addEventListener('pointerenter', event => {
+        if (izzyHoverNavigation.isMouse(event)) accountHover.cancelClose();
+    });
+    function leaveAccount(event) {
+        if (!izzyHoverNavigation.isMouse(event) || inAccount(event.relatedTarget)) return;
+        accountHover.cancelOpen();
+        if (hoverOpened && !accountPanel.contains(document.activeElement)) {
+            accountHover.close(() => {
+                if (hoverOpened && !accountPanel.contains(document.activeElement)) close();
+            });
+        }
+    }
+    userButton.addEventListener('pointerleave', leaveAccount);
+    accountPanel.addEventListener('pointerleave', leaveAccount);
 
     input.addEventListener('input', paintSearch);
     input.addEventListener('keydown', event => {

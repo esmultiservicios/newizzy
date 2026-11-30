@@ -1,6 +1,7 @@
 <?php
 $peticionAjax = true;
 require_once '../core/configGenerales.php';
+header('Cache-Control: no-store');
 
 if (isset($_POST['inputEmail']) && isset($_POST['inputPassword'])) {
 	require_once '../controladores/loginControlador.php';

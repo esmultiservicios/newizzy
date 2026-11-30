@@ -776,3 +776,188 @@ Para rotar una clave v2, mueve la activa a IZZY_CRYPTO_PREVIOUS_KEY, coloca la n
 - Esta versión conserva los plazos web de 15 minutos de rotación, 30 minutos de inactividad y 12 horas absolutas, y los plazos móviles de 15 minutos y 30 días. La expiración y el rechazo de identificadores reemplazados reducen el uso de copias antiguas. La aplicación aún no ofrece un registro central de sesiones web con revocación remota, códigos de recuperación, políticas obligatorias por empresa ni una auditoría unificada. No hay un mecanismo que por sí solo impida el uso de una cookie activa robada.
 
 Referencias: [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [PHP password_hash](https://www.php.net/manual/en/function.password-hash.php).
+
+
+## IZZY v030 · Seguridad de cuenta y navegación
+
+Esta entrega se aplica sobre v029. Instala primero la estructura acumulada de
+v029 y procesa los cambios SQL de v030 antes de sustituir los archivos PHP.
+Usa el mismo PHP para la comprobación CLI y el sitio siempre que sea posible.
+
+### Entornos y respaldo
+
+- Laragon utiliza `C:\credentials\newizzy\.env`. Trabaja primero sobre una copia
+  aislada de DB_MAIN y de al menos una base de cliente con datos sintéticos.
+- Demo utiliza `/home/esmultiservicios/credentials/devizzy/.env`. Conserva el valor
+  vigente de `IZZY_PUBLIC_DEMO` y deja desactivado el modo especial de prueba HTTP
+  si ya estaba desactivado.
+- Producción utiliza `/home/esmultiservicios/credentials/newizzy/.env`.
+  Valida la versión de PHP y el motor SQL de WEB01 antes de programar la ventana.
+  Los tres ambientes requieren claves IZZY diferentes y sus propios respaldos.
+- Conserva un respaldo de los archivos desplegados, del archivo privado de cada
+  entorno y de todas las bases involucradas. Protege los respaldos de credenciales
+  con permisos restrictivos. Detén el aprovisionamiento y las escrituras durante
+  la toma de un respaldo consistente y durante el cambio de motor de `correo`.
+  En WEB01 puede utilizarse la opción de respaldo de cPanel o `mysqldump` con la
+  cuenta de mantenimiento configurada fuera de la línea de comandos. Si hay tablas
+  MyISAM, coordina bloqueo o ausencia de escrituras también en esas tablas.
+  Restaura primero el respaldo en un entorno aislado y comprueba que se puede leer.
+
+### Orden de instalación
+
+1. Con el respaldo comprobado, revisa `php -v` y ejecuta
+   `php -r "echo implode(',', password_algos()), PHP_EOL;"` en WEB01. Revisa
+   `mysqli`, `openssl` y `mbstring` con `php -m`. La implementación usa Argon2id
+   con 19 MiB, dos iteraciones y un hilo. Mide el consumo y la latencia con una
+   carga representativa del número de accesos simultáneos permitido en WEB01.
+   [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+   [Manual de PHP](https://www.php.net/manual/en/function.password-hash.php)
+2. Ejecuta `DB_Cambios.sql` en DB_MAIN. Aplica la conversión de `correo` a
+   InnoDB del bloque v030 en cada base de cliente con tabla propia. Para clientes
+   existentes verifica los requisitos acumulados de v029. En particular, `users`
+   debe usar InnoDB y admitir hashes de 255 caracteres en `password`. La plantilla
+   actualizada se usa solo para nuevas altas. Verifica con
+   `SHOW TABLE STATUS WHERE Name IN ('correo','users');`.
+3. Descomprime el ZIP conservando sus rutas sobre v029. Recarga OPcache según
+   el procedimiento de WEB01. En el archivo privado conserva `SERVER`, `USER`,
+   `PASS`, `DB_MAIN`, `SECRET_KEY`, `SECRET_IV` y `METHOD`, con sus valores
+   existentes. Si falta `IZZY_CRYPTO_KEY`, crea un valor aleatorio independiente de
+   32 bytes codificado en 64 caracteres hexadecimales con un gestor de secretos.
+   Para una primera instalación deja `IZZY_CRYPTO_PREVIOUS_KEY` ausente. Si ya
+   hay una clave activa de v029, consérvala. Inicia con
+   `IZZY_LEGACY_CRYPTO_RETIRED=0`. Activa `IZZY_ARGON2ID=1` después de comprobar
+   el entorno. Mantén la política 2FA opcional al instalar.
+4. Después de comprobar que se accede desde dos navegadores, usa
+   `IZZY_WEB_REGISTRY=1` para activar la revocación web central. Comunica que las
+   sesiones iniciadas antes de activar el registro tendrán que iniciar sesión
+   de nuevo. Las sesiones web usan 15 min para rotación, 30 min de inactividad
+   y 12 h de duración absoluta. El perfil de soporte conserva su límite de 30 min.
+   El código JavaScript renueva actividad web solo tras entrada real del usuario.
+5. Ejecuta `php scripts/validar_configuracion.php --entorno=local` en Laragon,
+   `--entorno=demo` en Demo y `--entorno=produccion` en WEB01. Comprueba que la ruta
+   indicada corresponde a la base y al host esperados.
+
+Las tablas nuevas en DB_MAIN son `izzy_web_sessions` (hash único por sesión y
+búsqueda por empresa y usuario), `izzy_mobile_sessions` (metadatos por familia
+móvil), `izzy_two_factor_policies` (una política por base y empresa),
+`izzy_recovery_codes` (digest único por usuario y base), `izzy_security_events`
+(eventos por usuario e índice de retención) e `izzy_security_alert_state` (último
+aviso leído por cuenta). Las tablas existentes de enlaces, TOTP y tokens se
+reutilizan. Los metadatos de sesiones antiguas pueden estar vacíos.
+
+### Migración y revisión criptográfica
+
+El inventario y los comandos operan contra el entorno del archivo privado indicado.
+Lista las bases importadas con `SELECT DISTINCT db FROM server_customers WHERE
+db_imported=1 AND sistema_id=1 AND db<>'';` en DB_MAIN, e incluye DB_MAIN. Revisa
+también las bases importadas que estén inactivas. Cualquier base retirada del
+inventario requiere decisión separada de retención o archivo antes de retirar claves.
+
+En los comandos sustituye la ruta por la del ambiente de la sección anterior
+y `BASE` por su nombre real. Los comandos muestran únicamente cantidades.
+
+```text
+php scripts/migrarCriptografia.php --check "/ruta/privada/.env"
+php scripts/migrarCriptografia.php --check "/ruta/privada/.env" --correo BASE
+php scripts/migrarCriptografia.php --check "/ruta/privada/.env" --usuarios BASE
+
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env"
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --correo BASE
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --usuarios BASE
+```
+
+- Sin alcance adicional el comando migra TOTP en DB_MAIN. Correo y usuarios se
+  procesan por base. Migra primero usuarios de las bases cliente para conservar sus
+  espejos y los enlaces vigentes. Deja DB_MAIN para el final. Una comprobación
+  exitosa inmediatamente después de la escritura debe mostrar cero pendientes, cero
+  errores y cero colisiones; repite en caso de escritura concurrente. Cualquier
+  error impide retirar la clave y requiere verificar privadamente el registro.
+- Los nuevos secretos de correo y TOTP usan sobres AES-GCM versionados y ligados
+  a su propósito y cuenta. Lee también el formato previo durante la transición.
+  La actualización de correo conserva remitente, método, configuración, filas,
+  valores vacíos y campos sin cambios. El cifrado histórico no contenía una
+  etiqueta de autenticación. La comprobación de ida y vuelta evita introducir
+  cambios por conversión y la prueba con el proveedor verifica el acceso real.
+- Los accesos con contraseña migran progresivamente. Para cuentas inactivas, el
+  comando de usuarios recupera una credencial reversible solamente en memoria,
+  comprueba que reproduce su verificador y la pasa a Argon2id manteniendo enlaces
+  vigentes. Ejecuta esa conversión en un host administrativo con acceso restringido.
+  Las alternativas son esperar al inicio de sesión, que retrasa retirar la clave,
+  o un restablecimiento individual, que afecta la disponibilidad de esa cuenta.
+  Los registros ilegibles se investigan antes de decidir un restablecimiento
+  autorizado. Conserva los demás hashes que PHP reconoce.
+- Los enlaces nuevos y los retos de soporte usan derivaciones independientes
+  de la clave activa. Los enlaces ya emitidos se verifican con hash en DB_MAIN.
+  La API de integraciones mantiene hashes de secretos y tokens. Los secretos de
+  cPanel y WHM se leen de variables privadas independientes. Valida también
+  trabajadores personalizados, cron y copias antiguas que puedan ejecutar una
+  versión previa en el mismo ambiente.
+
+### Verificación externa
+
+- **Graph y SMTP.** Desde cada base que tiene remitente propio, abre Configuración
+  de correo y prueba cada tipo de remitente activo hacia un buzón controlado.
+  Verifica la entrega, el remitente y la ausencia de duplicados. Repite desde una
+  empresa que use configuración central. Abre Jobs Queue y confirma el estado
+  de registro y acceso después de un alta autorizada de prueba en un ambiente
+  aislado.
+- **Integraciones.** Usa un cliente API de pruebas ya autorizado para solicitar
+  token y consultar un recurso del alcance permitido. Prueba que una empresa
+  distinta o un recurso fuera de alcance siga siendo rechazado. Revisa cron,
+  cPanel y WHM con credenciales vigentes en su propio ambiente.
+- **2FA y política.** En una empresa de prueba verifica dos administradores
+  enrolados y guarda sus códigos en custodia independiente antes de hacer
+  obligatoria la política. En Seguridad de la cuenta selecciona el alcance y
+  reautentícate. Comprueba que un usuario sin alta ve QR tras validar su contraseña,
+  que no abre módulos protegidos hasta confirmar un código y que un administrador
+  autorizado recupera la cuenta de un usuario. Valida un autenticador vinculado
+  antes de la actualización con un código vigente. Ejecuta esta prueba en
+  producción únicamente si ya fue autorizada para una empresa de prueba.
+- **Soporte con PIN.** En el entorno autorizado entra con el operador de DB_MAIN.
+  Desde Mi cuenta abre Cambiar al perfil de un cliente. Usa el código y PIN
+  temporal de un cliente de prueba, la contraseña actual y el TOTP del operador.
+  Introduce el TOTP de la cuenta de soporte del cliente cuando se solicite.
+  Confirma que el menú y la base corresponden exclusivamente a ese cliente.
+  Cierra sesión para volver a DB_MAIN. Comprueba que un operador sin autorización
+  o un código vencido no puede completar el cambio. Verifica que el menú de
+  Demo público no ofrezca esa entrada.
+- **Sesiones.** En dos navegadores o dispositivos inicia sesión con la misma cuenta.
+  Desde el Centro de Seguridad limpia una sesión, otras sesiones y todas las
+  sesiones web en pruebas separadas. Confirma que una nueva solicitud del navegador
+  revocado requiere iniciar sesión. Verifica que el catálogo de sesiones solo
+  muestra metadatos observados por el servidor.
+- **App instalada.** Prueba inicio con y sin contraseña correcta, TOTP, cierre y
+  renovación. La API responde `two_factor_enrollment_required` si el alta tiene
+  que completarse en web. Admite `otp` y opcionalmente `recovery_code`. La aplicación
+  instalada tiene que ofrecer el campo correspondiente para que el usuario pueda
+  ingresarlo. Conserva las políticas opcionales hasta verificar que funciona esa
+  versión de la app. Comprueba en una segunda app que revocar la familia invalida
+  acceso y renovación. La API mantiene tokens de acceso de 15 min y familias de
+  renovación de hasta 30 días.
+
+### Retiro, retención y reversión
+
+1. Comprueba cada alcance en todas sus bases, valida correo real e integraciones,
+   y deja transcurrir 48 horas como ventana de los enlaces iniciales anteriores.
+   Revisa trabajos en cola antes de retirar la compatibilidad. Prueba primero el retiro
+   en un entorno aislado y repite autenticación, envío y aprovisionamiento.
+2. Retira las claves antiguas del proceso por ambiente únicamente después de
+   aceptar las verificaciones. Usa `IZZY_LEGACY_CRYPTO_RETIRED=1`, con Argon2id y
+   `IZZY_CRYPTO_KEY` activos. Retira `SECRET_KEY` y `SECRET_IV` del archivo
+   activo y conserva el respaldo protegido durante la ventana de reversión.
+   Los cambios de época se hacen con la clave anterior en
+   `IZZY_CRYPTO_PREVIOUS_KEY` hasta reenvolver y comprobar correo y TOTP.
+3. Si falla el retiro, vuelve a `IZZY_LEGACY_CRYPTO_RETIRED=0` y restaura los
+   valores históricos exactos en el archivo privado. Si una clave nueva falló,
+   conserva ambas claves, restaura como activa la última clave estable y
+   reenvuelve con esa clave antes de retirar la otra. Una reversión completa a
+   v029 requiere restaurar conjuntamente código, registros y secretos del mismo
+   punto de respaldo. v029 no lee el formato nuevo de correo. Congela las
+   escrituras y acuerda cómo conservar las altas y cambios posteriores antes de
+   restaurar una base. Argon2id es unidireccional.
+4. Retención operativa propuesta: eventos y alertas durante 90 días y metadatos
+   de sesiones caducadas o revocadas durante 90 días. Conserva el rastro de una
+   familia móvil durante toda su vigencia para detectar reutilización. En
+   mantenimiento usa una cuenta restringida y revisa un `SELECT COUNT(*)` por
+   fecha antes de purgar en lotes. Las claves e identificadores de sesión, y
+   los códigos de recuperación, no forman parte del registro de eventos.

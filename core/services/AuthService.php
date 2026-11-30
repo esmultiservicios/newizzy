@@ -88,7 +88,7 @@ final class IzzyApiLoginModel extends mainModel
             }
             $stmt->bind_param('s', $identificador);
             $stmt->execute();
-            $account = IzzyPassword::match($stmt->get_result(), $plain);
+            $account = IzzyPassword::match($stmt->get_result(), $plain, $db);
             $stmt->close();
             return $account;
         } finally {
@@ -137,14 +137,17 @@ final class IzzyApiAuthService {
         IzzyAuthRateLimit::consume($correo, $ip);
     }
 
-    public function login(string $correo, string $clave, string $otp = ""): array {
+    public function login(string $correo, string $clave, string $otp = "", string $recovery = ""): array {
         $correo = trim($correo);
         if ($correo === '' || $clave === '' || strlen($correo) > 254 || strlen($clave) > 4096) {
             throw new InvalidArgumentException('Ingrese su correo y contraseña.');
         }
         $esCorreo=filter_var($correo,FILTER_VALIDATE_EMAIL)!==false;
         $cliente = $esCorreo ? $this->modelo->buscarCliente($correo) : $this->modelo->buscarClientePorUsuario($correo);
-        if (!$cliente) throw new DomainException('Credenciales inválidas.');
+        if (!$cliente) {
+            IzzyPassword::equalizeRejectedAttempt($clave);
+            throw new DomainException('Credenciales inválidas.');
+        }
         $db = trim((string)($cliente['db'] ?? '')) ?: DB_MAIN;
         // Nunca aceptar nombres de DB enviados por el dispositivo.
         if (!preg_match('/^[a-zA-Z0-9_]+$/D', $db)) throw new DomainException('No se pudo validar la cuenta.');
@@ -157,10 +160,18 @@ final class IzzyApiAuthService {
         require_once dirname(__DIR__).'/IzzyTwoFactor.php';
         $factorDb = $this->modelo->connectionDBLocal(DB_MAIN);
         try {
-            $factor = IzzyTwoFactor::state($factorDb, $db, (int)$u['users_id']);
-            if (!empty($factor['mobile_required']) &&
-                ($otp === '' || !IzzyTwoFactor::verify($factorDb, $db, (int)$u['users_id'], $otp))) {
-                return ['two_factor_required'=>true];
+            $id = (int)$u['users_id'];
+            $factor = IzzyTwoFactor::state($factorDb, $db, $id);
+            $required = IzzyTwoFactorPolicy::applies(IzzyTwoFactorPolicy::mode($factorDb, $db, (int)$u['empresa_id']), (int)$u['privilegio_id']);
+            if ($required && !$factor) return ['two_factor_enrollment_required'=>true];
+            $verified = false;
+            if ($required || !empty($factor['mobile_required'])) {
+                $verified = $otp !== '' ? IzzyTwoFactor::verify($factorDb, $db, $id, $otp)
+                    : ($recovery !== '' && IzzyRecoveryCodes::consume($factorDb, $db, $id, $recovery));
+                if (!$verified) {
+                    if ($otp !== '' || $recovery !== '') IzzySecurityEvents::record($db, $id, 'mobile_2fa_failed');
+                    return ['two_factor_required'=>true];
+                }
             }
         } finally {
             $factorDb->close();
@@ -178,7 +189,7 @@ final class IzzyApiAuthService {
             (int) $u['users_id'],
             (int) $u['empresa_id'],
             (int) ($cliente['server_customers_id'] ?? 0),
-            $db
+            $db, $verified
         );
 
         return array_merge($sesion, [
@@ -353,7 +364,7 @@ final class IzzyApiAuthService {
         $hash = hash('sha256', $token);
         $conn = $this->modelo->connectionDBLocal(DB_MAIN);
         try {
-            $stmt=$conn->prepare('SELECT users_id, empresa_id, server_customers_id, db_cliente FROM api_auth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW() AND created_at > NOW()-INTERVAL 15 MINUTE LIMIT 1');
+            $stmt=$conn->prepare('SELECT users_id, empresa_id, server_customers_id, db_cliente, refresh_family_id family_id FROM api_auth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW() AND created_at > NOW()-INTERVAL 15 MINUTE LIMIT 1');
             $stmt->bind_param('s',$hash); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
             if ($row) $this->validarEmpresaRegistradaEnConexion($conn, (string)$row['db_cliente'], (int)$row['server_customers_id']);
         } finally { $conn->close(); }
@@ -368,7 +379,28 @@ final class IzzyApiAuthService {
             $stmt->bind_param('ii',$id,$eid); $stmt->execute(); $actual=$stmt->get_result()->fetch_assoc(); $stmt->close();
         } finally { $dbconn->close(); }
         if (!$actual || (int)$actual['estado']!==1) throw new DomainException('Usuario no autorizado.');
+        $principal = $this->modelo->connectionDBLocal(DB_MAIN);
+        try { $this->checkMobilePolicy($principal, $row, (int)$actual['privilegio_id']); }
+        finally { $principal->close(); }
         return ['users_id'=>$id, 'empresa_id'=>$eid, 'privilegio_id'=>(int)$actual['privilegio_id'], 'server_customers_id'=>(int)$row['server_customers_id'], 'db_cliente'=>$db];
+    }
+
+    private function checkMobilePolicy(mysqli $main, array $session, int $role): void
+    {
+        require_once dirname(__DIR__).'/IzzyTwoFactor.php';
+        $database = (string)$session['db_cliente'];
+        $required = IzzyTwoFactorPolicy::applies(IzzyTwoFactorPolicy::mode($main, $database, (int)$session['empresa_id']), $role);
+        $factor = IzzyTwoFactor::state($main, $database, (int)$session['users_id']);
+        if (!$required && empty($factor['mobile_required'])) return;
+        $family = (string)($session['family_id'] ?? '');
+        $stmt = $main->prepare('SELECT verified FROM izzy_mobile_sessions WHERE family_id=?');
+        $stmt->bind_param('s', $family);
+        $stmt->execute();
+        $verified = (bool)($stmt->get_result()->fetch_row()[0] ?? false);
+        $stmt->close();
+        if (!$verified || !$factor) {
+            throw new DomainException('Inicie sesión nuevamente con verificación en dos pasos.');
+        }
     }
 
     /** Valida el vínculo inmutable del token con el cliente de DB_MAIN. */
@@ -390,7 +422,7 @@ final class IzzyApiAuthService {
      * Crea una sesión móvil: Access Token (15 min) + familia de renovación (30 días absolutos).
      * Se guarda únicamente el hash SHA-256 de cada token.
      */
-    private function crearSesionMovil(int $userId, int $empresaId, int $clienteId, string $db): array
+    private function crearSesionMovil(int $userId, int $empresaId, int $clienteId, string $db, bool $verified): array
     {
         $familia = bin2hex(random_bytes(16));
         $accessToken = 'izzy_' . bin2hex(random_bytes(32));
@@ -426,6 +458,13 @@ final class IzzyApiAuthService {
                 $stmt->execute();
                 $stmt->close();
 
+                $ip = filter_var($_SERVER['REMOTE_ADDR'] ?? '', FILTER_VALIDATE_IP) ?: null;
+                $agent = substr(preg_replace('/[^\\x20-\\x7e]/', '', $_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null;
+                $metadata = $cn->prepare('INSERT INTO izzy_mobile_sessions (family_id,ip,user_agent,verified) VALUES (?,?,?,?)');
+                $metadata->bind_param('sssi', $familia, $ip, $agent, $verified);
+                $metadata->execute();
+                $metadata->close();
+                IzzySecurityEvents::add($cn, $db, $userId, 'mobile_login');
                 $cn->commit();
             } catch (Throwable $e) {
                 $cn->rollback();
@@ -477,6 +516,14 @@ final class IzzyApiAuthService {
                 $familia = (string) $sesion['family_id'];
                 if ($sesion['rotated_at'] !== null) {
                     $this->revocarFamiliaEnConexion($cn, $familia);
+                    $once = $cn->prepare('INSERT INTO izzy_mobile_sessions (family_id,replay_detected_at)
+                        VALUES (?,NOW()) ON DUPLICATE KEY UPDATE replay_detected_at=COALESCE(replay_detected_at,VALUES(replay_detected_at))');
+                    $once->bind_param('s', $familia);
+                    $once->execute();
+                    if ($once->affected_rows > 0) {
+                        IzzySecurityEvents::add($cn, $sesion['db_cliente'], (int)$sesion['users_id'], 'mobile_token_reuse');
+                    }
+                    $once->close();
                     $cn->commit();
                     $transaccionFinalizada = true;
                     throw new DomainException('La sesión fue invalidada por reutilización del token.');
@@ -505,7 +552,8 @@ final class IzzyApiAuthService {
                     throw new DomainException('Sesión inválida.');
                 }
 
-                $this->validarCuentaParaRenovar($db, $userId, $empresaId, $clienteId);
+                $role = $this->validarCuentaParaRenovar($db, $userId, $empresaId, $clienteId);
+                $this->checkMobilePolicy($cn, $sesion, $role);
 
                 $nuevoAccess = 'izzy_' . bin2hex(random_bytes(32));
                 $nuevoRefresh = 'izzyr_' . bin2hex(random_bytes(32));
@@ -569,7 +617,7 @@ final class IzzyApiAuthService {
     }
 
     /** Valida usuario y cuenta antes de generar nuevas credenciales. */
-    private function validarCuentaParaRenovar(string $db, int $userId, int $empresaId, int $clienteId): void
+    private function validarCuentaParaRenovar(string $db, int $userId, int $empresaId, int $clienteId): int
     {
         // La renovación no puede saltarse el bloqueo o reasignación del tenant.
         $principal = $this->modelo->connectionDBLocal(DB_MAIN);
@@ -579,7 +627,7 @@ final class IzzyApiAuthService {
         $cn = $this->modelo->connectionDBLocal($db);
         try {
             $stmt = $cn->prepare(
-                'SELECT estado FROM users WHERE users_id = ? AND empresa_id = ? LIMIT 1'
+                'SELECT estado, privilegio_id FROM users WHERE users_id = ? AND empresa_id = ? LIMIT 1'
             );
             $stmt->bind_param('ii', $userId, $empresaId);
             $stmt->execute();
@@ -592,7 +640,7 @@ final class IzzyApiAuthService {
         if (!$usuario || (int) $usuario['estado'] !== 1) {
             throw new DomainException('Usuario no autorizado.');
         }
-
+        return (int)$usuario['privilegio_id'];
     }
 
     /** Revoca todos los Access y Refresh Tokens asociados a una sesión móvil. */
@@ -618,7 +666,7 @@ final class IzzyApiAuthService {
     /** Conserva compatibilidad con el logout actual basado en Bearer Token. */
     public function logout(string $token): void
     {
-        $this->autenticarToken($token);
+        $account = $this->autenticarToken($token);
         $hash = hash('sha256', $token);
         $cn = $this->modelo->connectionDBLocal(DB_MAIN);
         try {
@@ -645,6 +693,7 @@ final class IzzyApiAuthService {
                     $stmt->close();
                 }
 
+                IzzySecurityEvents::add($cn, $account['db_cliente'], (int)$account['users_id'], 'mobile_logout');
                 $cn->commit();
             } catch (Throwable $e) {
                 $cn->rollback();
@@ -667,7 +716,7 @@ final class IzzyApiAuthService {
             $cn->begin_transaction();
             try {
                 $stmt = $cn->prepare(
-                    'SELECT family_id FROM api_auth_refresh_tokens WHERE token_hash = ? LIMIT 1 FOR UPDATE'
+                    'SELECT family_id,db_cliente,users_id,revoked_at FROM api_auth_refresh_tokens WHERE token_hash = ? LIMIT 1 FOR UPDATE'
                 );
                 $stmt->bind_param('s', $hash);
                 $stmt->execute();
@@ -678,6 +727,9 @@ final class IzzyApiAuthService {
                     throw new DomainException('Sesión inválida.');
                 }
                 $this->revocarFamiliaEnConexion($cn, (string) $row['family_id']);
+                if ($row['revoked_at'] === null) {
+                    IzzySecurityEvents::add($cn, $row['db_cliente'], (int)$row['users_id'], 'mobile_logout');
+                }
                 $cn->commit();
             } catch (Throwable $e) {
                 $cn->rollback();

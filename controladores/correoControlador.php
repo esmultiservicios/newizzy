@@ -200,11 +200,11 @@ class correoControlador extends correoModelo{
         $clientSecretFinal = "";
 
         if ($passConfEmail !== "" && !$this->contieneValorEnmascarado($passConfEmail)) {
-            $passwordFinal = mainModel::encryption($passConfEmail);
+            $passwordFinal = $passConfEmail;
         }
 
         if ($clientSecretConfEmail !== "" && !$this->contieneValorEnmascarado($clientSecretConfEmail)) {
-            $clientSecretFinal = mainModel::encryption($clientSecretConfEmail);
+            $clientSecretFinal = $clientSecretConfEmail;
         }
 
         $anterior = $this->obtenerConfiguracionCorreoAuditoria($correo_id);

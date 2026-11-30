@@ -20,5 +20,6 @@ if (empty($_SESSION['izzy_activity_csrf']) || !hash_equals($_SESSION['izzy_activ
     exit;
 }
 $now = time();
+IzzyWebRegistry::touch();
 IzzyWebSession::touch($now);
 echo json_encode(['success'=>true, 'tiempoSesion'=>round(IzzyWebSession::remaining($now) / 60, 2)]);

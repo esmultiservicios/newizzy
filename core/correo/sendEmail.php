@@ -8,6 +8,7 @@ if (!isset($peticionAjax)) {
 require_once __DIR__ . '/../configAPP.php';
 require_once __DIR__ . '/../mainModel.php';
 require_once __DIR__ . '/emailTemplates.php';
+require_once __DIR__ . '/IzzyMailSecrets.php';
 
 require_once __DIR__ . '/../phpmailer/Exception.php';
 require_once __DIR__ . '/../phpmailer/PHPMailer.php';
@@ -24,18 +25,6 @@ class sendEmail {
     public function __construct($databaseName = null) {
         $databaseName = trim((string)$databaseName);
         $this->databaseName = $databaseName !== '' ? $databaseName : null;
-    }
-
-    public function decryptionEmail($string) {
-        if (empty($string)) {
-            return "";
-        }
-
-        $key = hash('sha256', SECRET_KEY);
-        $iv = substr(hash('sha256', SECRET_IV), 0, 16);
-        $output = openssl_decrypt(base64_decode($string), METHOD, $key, 0, $iv);
-
-        return $output !== false ? $output : "";
     }
 
     private function obtenerConexion() {
@@ -488,6 +477,12 @@ class sendEmail {
             ];
         }
 
+        try {
+            $database = (string)$conexion->query('SELECT DATABASE()')->fetch_row()[0];
+            $row = IzzyMailSecrets::decodeRow($row, $database);
+        } catch (Throwable) {
+            return ['success'=>false, 'data'=>null, 'message'=>'No se pudo validar la configuración cifrada del correo.'];
+        }
         $row["metodo_envio"] = $this->normalizarMetodoEnvio($row["metodo_envio"]);
 
         return [
@@ -545,6 +540,12 @@ class sendEmail {
         }
 
         $row = $resultado->fetch_assoc();
+        try {
+            $database = (string)$conexion->query('SELECT DATABASE()')->fetch_row()[0];
+            $row = IzzyMailSecrets::decodeRow($row, $database);
+        } catch (Throwable) {
+            return ['success'=>false, 'data'=>null, 'message'=>'No se pudo validar la configuración cifrada del correo.'];
+        }
         $row["metodo_envio"] = $this->normalizarMetodoEnvio($row["metodo_envio"]);
 
         return [
@@ -766,12 +767,7 @@ class sendEmail {
         try {
             $server = trim($configCorreo["server"]);
             $correo_empresa = trim($configCorreo["correo"]);
-            $password_guardado = trim($configCorreo["password"]);
-            $pass_empresa = $this->decryptionEmail($password_guardado);
-
-            if (empty($pass_empresa)) {
-                $pass_empresa = $password_guardado;
-            }
+            $pass_empresa = trim($configCorreo["password"]);
 
             $port = (int)$configCorreo["port"];
             $smtp_secure = strtolower(trim($configCorreo["smtp_secure"]));
@@ -976,22 +972,6 @@ class sendEmail {
         ];
     }
 
-    private function obtenerClientSecret($client_secret_guardado) {
-        $client_secret_guardado = trim($client_secret_guardado);
-
-        if (empty($client_secret_guardado)) {
-            return "";
-        }
-
-        $client_secret_descifrado = $this->decryptionEmail($client_secret_guardado);
-
-        if (!empty($client_secret_descifrado)) {
-            return $client_secret_descifrado;
-        }
-
-        return $client_secret_guardado;
-    }
-
     private function graphDiagnostic(string $stage, array $response): string {
         $status = (int)$response["status"];
         if ($status === 0) {
@@ -1067,11 +1047,9 @@ class sendEmail {
     }
 
     private function enviarCorreoGraph($configCorreo, $destinatarios, $bccDestinatarios, $asunto, $htmlMensaje, $archivos_adjuntos = []) {
-        $tenant_id = $this->decryptionEmail(trim($configCorreo["tenant_id"]));
-        $client_id = $this->decryptionEmail(trim($configCorreo["client_id"]));
-        if ($tenant_id === '') $tenant_id = trim($configCorreo["tenant_id"]);
-        if ($client_id === '') $client_id = trim($configCorreo["client_id"]);
-        $client_secret = $this->obtenerClientSecret($configCorreo["client_secret"]);
+        $tenant_id = trim((string)$configCorreo["tenant_id"]);
+        $client_id = trim((string)$configCorreo["client_id"]);
+        $client_secret = trim((string)$configCorreo["client_secret"]);
 
         $graph_user = trim($configCorreo["graph_user"]);
 
@@ -1193,11 +1171,6 @@ class sendEmail {
                 $SMTPSecure = "tls";
             }
 
-            $password_descifrado = $this->decryptionEmail($contraseña);
-
-            if (!empty($password_descifrado)) {
-                $contraseña = $password_descifrado;
-            }
 
             $mail->isSMTP();
             $mail->Host = $servidor;

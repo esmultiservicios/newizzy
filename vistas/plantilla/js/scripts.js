@@ -87,6 +87,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const controls = new Map(Array.from(sidebar.querySelectorAll('[data-sidebar-branch]'),
         control => [control.getAttribute('aria-controls'), control]));
     const panels = [];
+    const hover = izzyHoverNavigation.schedule();
+    let lastPointer;
+    let candidate = null;
+    let closing = false;
     const colors = [
         [/dashboard|inicio/, 'cyan'], [/venta|factura/, 'green'], [/compra|proveedor|restaurante/, 'orange'],
         [/almacen|inventario|producto|categoria/, 'violet'], [/contabil|banc|caja/, 'indigo'],
@@ -104,7 +108,14 @@ document.addEventListener('DOMContentLoaded', function () {
     sidebar.querySelectorAll('a.nav-link').forEach(link => {
         const label = link.querySelector('.menu-text')?.textContent.trim() || '';
         const key = (link.id + ' ' + label).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        link.dataset.sidebarTone = colors.find(([pattern]) => pattern.test(key))?.[1] || 'blue';
+        let section = link;
+        for (let group = link.closest('.collapse'); group; group = group.parentElement.closest('.collapse')) {
+            section = controls.get(group.id) || section;
+        }
+        const accounting = /contabil/.test(section.id.toLowerCase()) && section !== link;
+        const tone = colors.find(([pattern]) => pattern.test(key))?.[1] || 'blue';
+        const semanticTone = /ingreso/.test(key) ? 'green' : /gasto|egreso|cheque/.test(key) ? 'orange' : 'accounting';
+        link.dataset.sidebarTone = accounting ? semanticTone : tone;
         if (label) {
             link.setAttribute('aria-label', label);
             link.title = label;
@@ -120,7 +131,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const drawer = !dock.matches && mobileOpen;
         const rail = compact();
         sidebar.classList.toggle('show-mobile', drawer);
-        sidebar.classList.toggle('izzy-sidebar-inline-open', drawer && panels.length > 0);
+        sidebar.classList.toggle('izzy-sidebar-inline-open', panels.some(panel => !panel.marker));
         sidebar.inert = !dock.matches && !drawer;
         body.classList.toggle('sb-sidenav-toggled', drawer);
         body.classList.toggle('izzy-sidebar-drawer', drawer);
@@ -133,6 +144,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function closePanels(from = 0, restoreFocus = false) {
+        hover.cancel();
+        candidate = null;
+        closing = false;
         const trigger = panels[from]?.control;
         for (const {group, control, marker} of panels.splice(from).reverse()) {
             group.classList.remove('show', 'izzy-sidebar-flyout');
@@ -159,6 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const top = Math.max(gap, document.querySelector('.sb-topnav')?.getBoundingClientRect().bottom || 0) + gap;
         const bottom = root.clientHeight - gap;
         panels.forEach(({control, group}, depth) => {
+            if (!group.classList.contains('izzy-sidebar-flyout')) return;
             const anchor = control.getBoundingClientRect();
             const previous = depth ? panels[depth - 1].group.getBoundingClientRect() : rail;
             group.style.setProperty('--flyout-width', width + 'px');
@@ -168,7 +183,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function openBranch(control, byHover = false) {
+    function openBranch(control, byHover = false, flyout = dock.matches && matchMedia('(any-hover: hover)').matches) {
         const group = groupFor(control);
         if (!group) return;
         const depth = panels[0]?.group.contains(control) ? 1 : 0;
@@ -185,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         closePanels(depth);
         let marker;
-        if (dock.matches) {
+        if (flyout) {
             marker = document.createComment('submenú lateral');
             group.before(marker);
             body.append(group);
@@ -196,7 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
         control.setAttribute('aria-expanded', 'true');
         panels.push({control, group, marker, byHover});
         render();
-        if (dock.matches) {
+        if (flyout) {
             placePanels();
             if (!byHover && panels[depth]?.group === group) group.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
         }
@@ -230,7 +245,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const inside = sidebar.contains(target) || panels.some(item => item.group.contains(target));
         if (inside && link?.hasAttribute('data-sidebar-branch')) {
             event.preventDefault();
-            if (available() && !hasModal() && !link.classList.contains('perm-hidden')) openBranch(link);
+            hover.cancel();
+            candidate = null;
+            closing = false;
+            if (available() && !hasModal() && !link.classList.contains('perm-hidden')) {
+                const touch = event.pointerType === 'touch' || event.pointerType === 'pen';
+                if (touch && panels.some(panel => panel.marker)) {
+                    const parent = panels.find(panel => panel.group.contains(link))?.control;
+                    closePanels();
+                    if (parent && parent !== link) openBranch(parent, false, false);
+                }
+                if (!touch && dock.matches && panels.some(panel => !panel.marker)) openBranch(link, false, false);
+                else openBranch(link, false, dock.matches && !touch && (event.detail > 0 || matchMedia('(any-hover: hover)').matches));
+            }
         } else if (inside && link?.matches('a[href]')) {
             closePanels();
             closeDrawer();
@@ -239,37 +266,71 @@ document.addEventListener('DOMContentLoaded', function () {
             else if (panels.length) closePanels();
         }
     }, true);
-    document.addEventListener('pointerover', event => {
-        if (event.pointerType !== 'mouse' || !dock.matches || !available() || hasModal() ||
-            document.querySelector('.izzy-topbar [aria-expanded="true"]')) return;
-        const link = event.target.closest('a.nav-link');
-        if (!link || link.contains(event.relatedTarget) || link.classList.contains('perm-hidden')) return;
-        const siblingPanel = panels.find(item => item.group.contains(link));
-        if (!sidebar.contains(link) && !siblingPanel) return;
-        if (link.hasAttribute('data-sidebar-branch')) openBranch(link, true);
-        else {
-            const depth = siblingPanel ? 1 : 0;
-            if (panels[depth]?.byHover) closePanels(depth);
+    function processPointer() {
+        if (!lastPointer || !dock.matches || !available() || menu.getAttribute('aria-busy') === 'true' ||
+            hasModal() || document.querySelector('.izzy-topbar > :not(#sidebarToggle) [aria-expanded="true"]')) return;
+        const {x, y, target} = lastPointer;
+        const inside = sidebar.contains(target) || panels.some(panel => panel.group.contains(target));
+        if (inside) {
+            hover.cancelClose();
+            closing = false;
+            const link = target.closest('a.nav-link');
+            if (!link || !link.hasAttribute('data-sidebar-branch') || link.classList.contains('perm-hidden')) {
+                candidate = null;
+                hover.cancelOpen();
+                if (link?.matches('[data-nav-level="menu"]') && panels[0]?.byHover && !panels[0].group.contains(document.activeElement)) {
+                    hover.close(() => {
+                        if (lastPointer?.target.closest('a.nav-link') === link) closePanels();
+                    });
+                }
+                return;
+            }
+            const depth = panels.findIndex(panel => panel.group.contains(link)) + 1;
+            if (panels[depth]?.control === link || candidate === link) return;
+            candidate = link;
+            hover.open(() => {
+                if (candidate === link && !hasModal() && available()) {
+                    if (panels.some(panel => !panel.marker)) closePanels();
+                    openBranch(link, true, true);
+                }
+            });
+            return;
         }
-    });
-    document.addEventListener('pointermove', event => {
-        if (event.pointerType !== 'mouse') return;
-        const firstHover = panels.findIndex(item => item.byHover);
-        if (firstHover < 0 || sidebar.contains(event.target) || panels.some(item => item.group.contains(event.target))) return;
-        const crossesGap = panels.some(({group}, depth) => {
+        candidate = null;
+        hover.cancelOpen();
+        const firstHover = panels.findIndex(panel => panel.byHover);
+        if (firstHover < 0 || panels.some(panel => panel.group.contains(document.activeElement))) return;
+        const bridge = panels.some(({group}, depth) => {
             const from = (depth ? panels[depth - 1].group : sidebar).getBoundingClientRect();
             const to = group.getBoundingClientRect();
-            return event.clientX >= from.right && event.clientX <= to.left &&
-                event.clientY >= Math.min(from.top, to.top) && event.clientY <= Math.max(from.bottom, to.bottom);
+            return x >= from.right && x <= to.left && y >= Math.min(from.top, to.top) && y <= Math.max(from.bottom, to.bottom);
         });
-        if (!crossesGap) closePanels(firstHover);
+        // The dismissal delay lets the pointer cross the gap and approach either level diagonally.
+        if (!bridge && !closing) {
+            closing = true;
+            hover.close(() => closePanels(firstHover));
+        } else if (bridge && closing) {
+            hover.cancelClose();
+            closing = false;
+        }
+    }
+    document.addEventListener('pointermove', event => {
+        if (!izzyHoverNavigation.isMouse(event)) return;
+        const changed = lastPointer?.target !== event.target;
+        lastPointer = {x:event.clientX, y:event.clientY, target:event.target};
+        if (changed || candidate === null) processPointer();
     }, {passive:true});
     document.addEventListener('izzy:top-panel-open', () => {
         if (mobileOpen) closeDrawer();
         else closePanels();
     });
     document.addEventListener('keydown', event => {
-        if (event.key === ' ' && event.target.matches?.('[data-sidebar-branch]')) {
+        const branch = event.target.closest?.('[data-sidebar-branch]');
+        if (branch && (event.key === 'ArrowRight' || event.key === 'ArrowDown') && available() && !hasModal()) {
+            event.preventDefault();
+            if (branch.getAttribute('aria-expanded') !== 'true') openBranch(branch);
+            groupFor(branch)?.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
+        } else if (branch && event.key === ' ') {
             event.preventDefault();
             event.target.click();
         } else if (event.key === 'Escape' && !event.defaultPrevented && !hasModal()) {
@@ -291,7 +352,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }, true);
     $(document).on('show.bs.modal', () => { if (mobileOpen) closeDrawer(); else closePanels(); });
     document.addEventListener('izzy:nav-permissions-start', () => closePanels());
-    document.addEventListener('izzy:nav-permissions-ready', render);
+    function refreshLoadedMenu() {
+        render();
+        if (lastPointer) lastPointer.target = document.elementFromPoint(lastPointer.x, lastPointer.y);
+        if (lastPointer?.target) processPointer();
+    }
+    document.addEventListener('izzy:nav-permissions-ready', refreshLoadedMenu);
     render();
     sidebar.dataset.ready = 'true';
     toggle.disabled = compactButton.disabled = false;
@@ -300,7 +366,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (document.fonts) {
         const finishIcons = () => {
             iconsReady = true;
-            render();
+            refreshLoadedMenu();
         };
         document.fonts.load('900 1rem "Font Awesome 6 Free"').then(finishIcons, finishIcons);
     }

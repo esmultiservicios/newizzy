@@ -79,7 +79,7 @@ try {
           <i class="fas fa-circle-question"></i> Ayuda
         </button>
         <a class="btn btn-danger btn-exit-system"
-           href="<?php echo $lc->encryption($_SESSION['token_sd']); ?>">
+           href="#">
           <i class="fas fa-sign-out-alt"></i> Salir
         </a>
       </div>

@@ -5,6 +5,7 @@ $peticionAjax = true;
 
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/../mainModel.php';
+require_once __DIR__.'/IzzyMailSecrets.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -21,19 +22,11 @@ if (method_exists($insMainModel, 'validarSesion')) {
     }
 }
 
-function enmascararValorCorreoTabla($valor) {
-    $valor = trim((string)$valor);
-    // La base puede contener valores antiguos en claro o valores cifrados.
-    if ($valor !== '') {
-        $key = hash('sha256', SECRET_KEY);
-        $iv = substr(hash('sha256', SECRET_IV), 0, 16);
-        $bytes = base64_decode($valor, true);
-        if ($bytes !== false) {
-            $texto = openssl_decrypt($bytes, METHOD, $key, 0, $iv);
-            if (is_string($texto) && $texto !== '') {
-                $valor = $texto;
-            }
-        }
+function enmascararValorCorreoTabla($valor, int $id, string $field) {
+    try {
+        $valor = IzzyMailSecrets::decode((string)$valor, (string)($GLOBALS['db'] ?? DB_MAIN), $id, $field);
+    } catch (Throwable) {
+        return '****';
     }
 
     if ($valor === '') {
@@ -96,8 +89,8 @@ if ($resultado && $resultado->num_rows > 0) {
             /*
                 Se muestran parciales para todos.
             */
-            "tenant_id" => enmascararValorCorreoTabla($row["tenant_id"]),
-            "client_id" => enmascararValorCorreoTabla($row["client_id"]),
+            "tenant_id" => enmascararValorCorreoTabla($row["tenant_id"], (int)$row["correo_id"], "tenant_id"),
+            "client_id" => enmascararValorCorreoTabla($row["client_id"], (int)$row["correo_id"], "client_id"),
 
             "graph_user" => $row["graph_user"],
             "save_to_sent_items" => $row["save_to_sent_items"],

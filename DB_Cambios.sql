@@ -1753,3 +1753,73 @@ CREATE TABLE IF NOT EXISTS izzy_password_links (
     PRIMARY KEY (selector),
     KEY ix_izzy_password_user (users_id,purpose,created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v030 · Sesiones web y recuperación TOTP. Ejecutar en DB_MAIN.
+CREATE TABLE IF NOT EXISTS izzy_web_sessions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id INT NOT NULL,
+  company_id INT NOT NULL,
+  ip VARCHAR(45) CHARACTER SET ascii NULL,
+  user_agent VARCHAR(255) NULL,
+  started_at BIGINT UNSIGNED NOT NULL,
+  activity_at BIGINT UNSIGNED NOT NULL,
+  absolute_at BIGINT UNSIGNED NOT NULL,
+  revoked_at BIGINT UNSIGNED NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_izzy_web_session_hash (session_hash),
+  KEY ix_izzy_web_account (account_db,user_id,company_id,revoked_at,activity_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_recovery_codes (
+  account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id INT NOT NULL,
+  digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  used_at DATETIME NULL,
+  PRIMARY KEY (account_db,user_id,digest)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_security_events (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id INT NOT NULL,
+  event_type VARCHAR(40) CHARACTER SET ascii NOT NULL,
+  recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_izzy_event_account (account_db,user_id,id),
+  KEY ix_izzy_event_retention (recorded_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_two_factor_policies (
+    account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    company_id INT NOT NULL,
+    mode ENUM('optional','admins','all') NOT NULL DEFAULT 'optional',
+    PRIMARY KEY (account_db, company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_mobile_sessions (
+    family_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    ip VARCHAR(45) CHARACTER SET ascii DEFAULT NULL,
+    user_agent VARCHAR(255) DEFAULT NULL,
+    verified TINYINT(1) NOT NULL DEFAULT 0,
+    replay_detected_at TIMESTAMP NULL DEFAULT NULL,
+    started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (family_id),
+    KEY ix_izzy_mobile_sessions_started (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET @izzy_correo_engine = IF(EXISTS (
+    SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+      AND TABLE_NAME='correo' AND ENGINE <> 'InnoDB'
+), 'ALTER TABLE correo ENGINE=InnoDB', 'SELECT 1');
+PREPARE izzy_correo_ddl FROM @izzy_correo_engine;
+EXECUTE izzy_correo_ddl;
+DEALLOCATE PREPARE izzy_correo_ddl;
+
+CREATE TABLE IF NOT EXISTS izzy_security_alert_state (
+    account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    user_id INT NOT NULL,
+    last_read BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_db,user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

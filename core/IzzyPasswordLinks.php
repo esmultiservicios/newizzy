@@ -10,7 +10,7 @@ final class IzzyPasswordLinks
 
     private function validator(string $selector): string
     {
-        return hash_hmac('sha256', $selector, hash_hkdf('sha256', SECRET_KEY, 32, 'IZZY enlaces de contraseña'));
+        return hash_hmac('sha256', $selector, (IzzyCrypto::signingKey('password-link') ?? hash_hkdf('sha256', SECRET_KEY, 32, 'IZZY enlaces de contraseña')));
     }
 
     public function account(string $email, int $customer = 0): ?array
@@ -36,7 +36,7 @@ final class IzzyPasswordLinks
         $initial = $purpose === 'initial';
         $user = (int)$account['users_id'];
         $selector = $initial
-            ? substr(hash_hmac('sha256', 'initial:'.$account['server_customers_id'].':'.$user, SECRET_KEY), 0, 32)
+            ? substr(hash_hmac('sha256', 'initial:'.$account['server_customers_id'].':'.$user, IzzyCrypto::signingKey('initial-selector') ?? SECRET_KEY), 0, 32)
             : bin2hex(random_bytes(16));
         $validator = $this->validator($selector);
         $digest = hash('sha256', $validator);
@@ -87,7 +87,7 @@ final class IzzyPasswordLinks
 
         $this->main->begin_transaction();
         try {
-            $stmt = $this->main->prepare("SELECT u.email,u.password,u.server_customers_id,sc.db,sc.db_imported,sc.estado customer_active
+            $stmt = $this->main->prepare("SELECT u.email,u.password,u.empresa_id,u.server_customers_id,sc.db,sc.db_imported,sc.estado customer_active
                 FROM users u LEFT JOIN server_customers sc ON sc.server_customers_id=u.server_customers_id
                 WHERE u.users_id=? AND u.estado=1 FOR UPDATE");
             $stmt->bind_param('i', $user);
@@ -107,14 +107,17 @@ final class IzzyPasswordLinks
             $encrypted = IzzyPassword::encode($password, $account['password']);
             $tenant = $account['db'] ?: DB_MAIN;
             $tenantUser = $user;
+            $company = (int)$account['empresa_id'];
             if ($tenant !== DB_MAIN) {
                 if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $tenant) || (int)$account['db_imported'] !== 1 || (int)$account['customer_active'] !== 1) return false;
-                $stmt = $this->main->prepare("SELECT users_id FROM `$tenant`.users
+                $stmt = $this->main->prepare("SELECT users_id,empresa_id FROM `$tenant`.users
                     WHERE BINARY email=? AND server_customers_id=? AND estado=1 LIMIT 2 FOR UPDATE");
                 $stmt->bind_param('si', $account['email'], $account['server_customers_id']);
                 $stmt->execute();
                 $target = $stmt->get_result();
-                $tenantUser = $target->num_rows === 1 ? (int)$target->fetch_row()[0] : 0;
+                $identity = $target->num_rows === 1 ? $target->fetch_row() : null;
+                $tenantUser = (int)($identity[0] ?? 0);
+                $company = (int)($identity[1] ?? 0);
                 $stmt->close();
                 if (!$tenantUser) return false;
                 $stmt = $this->main->prepare("UPDATE `$tenant`.users SET password=? WHERE users_id=?");
@@ -131,6 +134,8 @@ final class IzzyPasswordLinks
             $stmt->execute();
             $stmt->close();
             IzzyTwoFactor::revokeMobile($this->main, $tenant, $tenantUser);
+            IzzyWebRegistry::revoke($this->main, $tenant, $tenantUser, $company, 'all');
+            IzzySecurityEvents::add($this->main, $tenant, $tenantUser, 'password_recovered');
             $this->main->commit();
             return true;
         } finally {

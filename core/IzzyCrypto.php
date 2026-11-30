@@ -31,6 +31,13 @@ final class IzzyCrypto
         return array_key_first(self::keyring());
     }
 
+    public static function signingKey(string $purpose): ?string
+    {
+        $keyring = self::keyring();
+        $id = array_key_first($keyring);
+        return $id === null ? null : hash_hkdf('sha256', $keyring[$id], 32, 'IZZY signing v2 '.$purpose);
+    }
+
     public static function isEnvelope(string $stored): bool
     {
         return str_starts_with($stored, self::PREFIX);

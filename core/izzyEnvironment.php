@@ -29,9 +29,17 @@ function izzyPrivateEnvFile(string $path): string
     return $file;
 }
 
-function izzyRequiredKeys(): array
+function izzyRequiredKeys(array $env = []): array
 {
-    return ['SERVER', 'USER', 'PASS', 'DB_MAIN', 'SECRET_KEY', 'SECRET_IV'];
+    $base = ['SERVER', 'USER', 'PASS', 'DB_MAIN'];
+    if (($env['IZZY_LEGACY_CRYPTO_RETIRED'] ?? '') === '1') {
+        if (($env['IZZY_ARGON2ID'] ?? '') !== '1' || !preg_match('/\A[a-fA-F0-9]{64}\z/', $env['IZZY_CRYPTO_KEY'] ?? '')
+            || !in_array('argon2id', password_algos(), true)) {
+            throw new RuntimeException('El retiro del cifrado heredado requiere una clave IZZY válida y Argon2id activo.');
+        }
+        return $base;
+    }
+    return array_merge($base, ['SECRET_KEY', 'SECRET_IV']);
 }
 
 function izzyMissingKeys(array $values, array $keys): array

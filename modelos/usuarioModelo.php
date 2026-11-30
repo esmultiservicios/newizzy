@@ -194,6 +194,12 @@ class usuarioModelo extends mainModel{
         
         try {
             $conexion->autocommit(false);
+            $id = (int)$datos['usuarios_id'];
+            $before = $conexion->prepare('SELECT privilegio_id,empresa_id,estado FROM users WHERE users_id=? FOR UPDATE');
+            $before->bind_param('i', $id);
+            $before->execute();
+            $old = $before->get_result()->fetch_assoc();
+            $before->close();
             
             $stmt = $conexion->prepare("UPDATE users SET 
                 email = ?,
@@ -218,6 +224,15 @@ class usuarioModelo extends mainModel{
                 throw new Exception($stmt->error);
             }
             
+            $roleChanged = $old && (int)$old['privilegio_id'] !== (int)$datos['privilegio_id'];
+            if ($old && ($roleChanged || (int)$old['estado'] !== (int)$datos['estado']
+                || (int)$old['empresa_id'] !== (int)$datos['empresa_id'])) {
+                require_once __DIR__.'/../core/IzzyTwoFactor.php';
+                $database = (string)$conexion->query('SELECT DATABASE()')->fetch_row()[0];
+                IzzyTwoFactor::revokeMobile($conexion, $database, $id, DB_MAIN);
+                IzzyWebRegistry::revoke($conexion, $database, $id, (int)$old['empresa_id'], 'all', 0, DB_MAIN);
+                if ($roleChanged) IzzySecurityEvents::add($conexion, $database, $id, 'role_changed', DB_MAIN);
+            }
             $conexion->commit();
             return true;
             

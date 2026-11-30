@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/IzzyCrypto.php';
+require_once __DIR__ . '/IzzyRecoveryCodes.php';
+require_once __DIR__ . '/IzzyTwoFactorPolicy.php';
+require_once __DIR__ . '/IzzyAuthenticatorQr.php';
 final class IzzyTwoFactor {
     public static function code(string $key, int $step): string {
         $hash = hash_hmac('sha1', pack('N2', intdiv($step, 4294967296), $step % 4294967296), $key, true);
@@ -42,6 +45,7 @@ final class IzzyTwoFactor {
     }
 
     private static function encryptionKey(): string {
+        if (IZZY_LEGACY_CRYPTO_RETIRED) throw new RuntimeException('El cifrado heredado fue retirado.');
         return hash_hkdf('sha256', SECRET_KEY, 32, 'IZZY TOTP v1');
     }
 
@@ -76,6 +80,57 @@ final class IzzyTwoFactor {
         return $next;
     }
 
+    public static function enrollment(mysqli $main, string $database, array $user, string $key): array
+    {
+        $email = trim((string)$user['email']);
+        $identity = filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : trim((string)$user['username']);
+        if ($identity === '') $identity = trim($user['display_name'] ?? '') ?: 'Acceso '.(int)$user['users_id'];
+        $company = '';
+        $code = '';
+        if ($database !== DB_MAIN) {
+            $stmt = $main->prepare("SELECT sc.codigo_cliente, COALESCE(NULLIF(c.empresa,''),c.nombre) name
+                FROM server_customers sc JOIN clientes c ON c.clientes_id=sc.clientes_id
+                WHERE BINARY sc.db=? AND sc.estado=1 AND sc.sistema_id=1 AND sc.db_imported=1
+                ORDER BY sc.server_customers_id LIMIT 1");
+            $stmt->bind_param('s', $database);
+            $stmt->execute();
+            $record = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $company = (string)($record['name'] ?? '');
+            $code = !empty($record['codigo_cliente']) ? '#'.$record['codigo_cliente'] : substr(hash('sha256', $database), 0, 8);
+        } elseif ($email !== '') {
+            $stmt = $main->prepare('SELECT e.nombre FROM empresa e WHERE e.empresa_id=?
+                AND EXISTS (SELECT 1 FROM users u WHERE BINARY u.email=? AND u.empresa_id<>e.empresa_id)');
+            $stmt->bind_param('is', $user['empresa_id'], $email);
+            $stmt->execute();
+            if ($record = $stmt->get_result()->fetch_assoc()) {
+                $company = $record['nombre'];
+                $code = '#'.$user['empresa_id'];
+            }
+            $stmt->close();
+        }
+        $secret = self::base32($key);
+        $uri = self::provisioningUri($secret, $identity, $company, IZZY_DEMO_SITE, $code);
+        return ['key'=>$secret,'qr'=>IzzyAuthenticatorQr::dataUrl($uri)];
+    }
+
+    public static function activate(mysqli $main, string $database, int $user, string $key, int $step): void
+    {
+        $secret = self::seal($key, $database, $user);
+        $main->begin_transaction();
+        try {
+            $stmt = $main->prepare('INSERT INTO user_two_factor (account_db,user_id,secret,last_step) VALUES (?,?,?,?)');
+            $stmt->bind_param('sisi', $database, $user, $secret, $step);
+            $stmt->execute();
+            $stmt->close();
+            IzzySecurityEvents::add($main, $database, $user, 'totp_enabled');
+            $main->commit();
+        } catch (Throwable $error) {
+            $main->rollback();
+            throw $error;
+        }
+    }
+
     public static function state(mysqli $db, string $database, int $id, bool $lock = false): ?array {
         $sql = 'SELECT secret, last_step, mobile_required, failures, blocked_until FROM user_two_factor WHERE account_db=? AND user_id=?';
         $stmt = $db->prepare($sql.($lock ? ' FOR UPDATE' : ''));
@@ -95,9 +150,11 @@ final class IzzyTwoFactor {
         return null;
     }
 
-    public static function revokeMobile(mysqli $main, string $database, int $id): void {
+    public static function revokeMobile(mysqli $main, string $database, int $id, ?string $owner = null): void {
+        if ($owner !== null && $owner !== DB_MAIN) throw new InvalidArgumentException();
+        $prefix = $owner === null ? '' : '`'.DB_MAIN.'`.';
         foreach (['api_auth_tokens','api_auth_refresh_tokens'] as $table) {
-            $stmt = $main->prepare("UPDATE $table SET revoked_at=NOW() WHERE db_cliente=? AND users_id=? AND revoked_at IS NULL");
+            $stmt = $main->prepare("UPDATE $prefix$table SET revoked_at=NOW() WHERE db_cliente=? AND users_id=? AND revoked_at IS NULL");
             $stmt->bind_param('si', $database, $id);
             $stmt->execute();
             $stmt->close();

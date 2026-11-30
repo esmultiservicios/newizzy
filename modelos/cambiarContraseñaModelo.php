@@ -53,6 +53,8 @@
                     if ($duplicates) throw new RuntimeException('Se encontró más de una credencial central.');
                 }
                 IzzyTwoFactor::revokeMobile($db, $database, $id);
+                IzzyWebRegistry::revoke($db, $database, $id, $company, 'others');
+                IzzySecurityEvents::add($db, $database, $id, 'password_changed');
                 $db->commit();
                 return ['email'=>$account['email'], 'name'=>$account['name']];
             } catch (Throwable $error) {

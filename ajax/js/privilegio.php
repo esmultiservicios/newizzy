@@ -1157,7 +1157,8 @@ function privilegiosAccesoToggle(tipo, itemId, asignadoActual) {
     var nuevoEstado = asignadoActual ? 0 : 1;
     var data = {
         privilegio_id: config.privilegioId,
-        estado: nuevoEstado
+        estado: nuevoEstado,
+        csrf: <?= json_encode((string)($_SESSION['token_sd'] ?? '')) ?>
     };
 
     data[config.parametroId] = itemId;
@@ -1187,7 +1188,7 @@ function privilegiosAccesoToggle(tipo, itemId, asignadoActual) {
         }
     })
     .fail(function (xhr) {
-        privilegiosNotificar('error', 'Error', 'No se pudo procesar la asignación.');
+        privilegiosNotificar('error', 'Privilegios', xhr.responseJSON?.message || 'No se pudo procesar la asignación.');
         console.error('Error al actualizar acceso:', xhr.responseText);
     });
 }

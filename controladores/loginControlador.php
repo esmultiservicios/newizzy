@@ -14,10 +14,28 @@ if($peticionAjax){
 class loginControlador extends loginModel{
     
     public function iniciar_sesion_controlador(?int $supportOperator = null) {
-        $username = isset($_POST['inputEmail']) ? mainModel::cleanString($_POST['inputEmail']) : "";
-        $password = isset($_POST['inputPassword']) ? mainModel::encryption($_POST['inputPassword']) : "";
+        $username = is_string($_POST['inputEmail'] ?? null) ? mainModel::cleanString($_POST['inputEmail']) : '';
+        $password = is_string($_POST['inputPassword'] ?? null) ? $_POST['inputPassword'] : '';
         $inputCliente = isset($_POST['inputCliente']) ? mainModel::cleanString($_POST['inputCliente']) : "";
         $inputPin = isset($_POST['inputPin']) ? mainModel::cleanString($_POST['inputPin']) : "";
+
+        if ($password === '' || strlen($password) > 4096 || strlen($username) > 254) {
+            return json_encode(['', 'ErrorS']);
+        }
+        $address = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        try {
+            IzzyAuthRateLimit::consume($supportOperator === null ? $username : (string)$supportOperator,
+                $address, $supportOperator === null ? 'web' : 'support');
+        } catch (OverflowException) {
+            return json_encode(['', 'ErrorS']);
+        } catch (Throwable) {
+            error_log('IZZY: no se pudo aplicar el límite de acceso web.');
+            return json_encode(['', 'ErrorS']);
+        }
+
+        if ($supportOperator === null && $this->validar_pago_pendiente_main_server_controlador() !== '1') {
+            return json_encode(['', 'ErrorS']);
+        }
 
         if (!isset($GLOBALS['db']) || empty($GLOBALS['db'])) {
             $GLOBALS['db'] = $GLOBALS['DB_MAIN'];
@@ -31,13 +49,13 @@ class loginControlador extends loginModel{
             }
 
             $main = $this->connectionDBLocal(DB_MAIN);
-            $stmt = $main->prepare('SELECT users_id FROM users WHERE users_id=? AND estado=1
-                AND privilegio_id=1 AND empresa_id=1 AND BINARY password=?');
-            $stmt->bind_param('is', $supportOperator, $password);
+            $stmt = $main->prepare('SELECT users_id,password FROM users WHERE users_id=? AND estado=1
+                AND privilegio_id=1 AND empresa_id=1');
+            $stmt->bind_param('i', $supportOperator);
             $stmt->execute();
             $operator = $stmt->get_result()->fetch_assoc();
             $stmt->close();
-            if (!$operator) return json_encode(['', 'SupportDenied']);
+            if (!$operator || !IzzyPassword::verify($password, $operator['password'])) return json_encode(['', 'SupportDenied']);
         }
 
         $respuesta = false;
@@ -118,18 +136,22 @@ class loginControlador extends loginModel{
                     $result = $this->iniciar_sesion_soporte_modelo($GLOBALS['db'], (int)$consultaServeruser['server_customers_id']);
                     if (!$result || $result->num_rows !== 1) return json_encode(['', 'SupportDenied']);
                     $mantenimiento = true;
+                    $row = $result->fetch_assoc();
                 } else {
-                    $result = loginModel::iniciar_sesion_modelo($datosLogin);
+                    $row = $this->iniciar_sesion_modelo($datosLogin);
                 }
 
-                if ($result && $result->num_rows != 0) {
-                    $row = $result->fetch_assoc();
-
+                if ($row) {
                     if (IZZY_PUBLIC_DEMO && ($GLOBALS['db'] !== DB_MAIN || (int)$row['users_id'] !== 1)) {
                         return json_encode(['', 'ErrorS']);
                     }
                     $factorError = $this->verifyLoginFactors($row, $operator, $inputCliente, $inputPin);
                     if ($factorError !== null) return json_encode(['', $factorError]);
+
+                    if (!$Consultacliente) {
+                        try { IzzyPassword::upgrade($GLOBALS['db'], $row, $password); }
+                        catch (Throwable) { error_log('IZZY: no se pudo actualizar el formato de una contraseña.'); }
+                    }
 
                     $fechaActual = date("Y-m-d");
                     $añoActual = date("Y");
@@ -299,6 +321,7 @@ class loginControlador extends loginModel{
             }
         }
 
+        if ($supportOperator === null && ($datos[1] ?? '') === 'ErrorC') $datos[1] = 'ErrorS';
         return json_encode($datos);
     }
 
@@ -720,7 +743,7 @@ class loginControlador extends loginModel{
     }
 
     public function validar_pago_pendiente_main_server_controlador(){
-        $username = isset($_POST['inputEmail']) ? mainModel::cleanString($_POST['inputEmail']) : "";
+        $username = is_string($_POST['inputEmail'] ?? null) ? mainModel::cleanString($_POST['inputEmail']) : '';
 
         if (!isset($GLOBALS['db']) || empty($GLOBALS['db'])) {
             $GLOBALS['db'] = $GLOBALS['DB_MAIN'];

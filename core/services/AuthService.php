@@ -71,7 +71,7 @@ final class IzzyApiLoginModel extends mainModel
         }
     }
 
-    public function autenticar(string $identificador, string $cifrado, string $db, bool $esCorreo)
+    public function autenticar(string $identificador, string $plain, string $db, bool $esCorreo)
     {
         $cn = $this->connectionDBLocal($db);
         try {
@@ -81,17 +81,16 @@ final class IzzyApiLoginModel extends mainModel
                     INNER JOIN tipo_user AS tu ON u.tipo_user_id = tu.tipo_user_id
                     INNER JOIN colaboradores AS c ON u.colaboradores_id = c.colaboradores_id
                     LEFT JOIN privilegio AS p ON p.privilegio_id = u.privilegio_id
-                    WHERE BINARY {$columna} = ? AND u.password = ? AND u.estado = 1
-                    LIMIT 1";
+                    WHERE BINARY {$columna} = ? AND u.estado = 1";
             $stmt = $cn->prepare($sql);
             if (!$stmt) {
                 throw new RuntimeException('No se pudo validar el inicio de sesión.');
             }
-            $stmt->bind_param('ss', $identificador, $cifrado);
+            $stmt->bind_param('s', $identificador);
             $stmt->execute();
-            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $account = IzzyPassword::match($stmt->get_result(), $plain);
             $stmt->close();
-            return $rows[0] ?? null;
+            return $account;
         } finally {
             $cn->close();
         }
@@ -135,23 +134,7 @@ final class IzzyApiAuthService {
     public function __construct() { $this->modelo = new IzzyApiLoginModel(); }
 
     public function limitarIntentos(string $correo, string $ip): void {
-        // Dos límites: 8 por combinación usuario/IP y 100 globales por IP.
-        // Así se evita eludir el primero cambiando continuamente el usuario.
-        $identificadores = [
-            [hash('sha256', 'account|'.strtolower(trim($correo)).'|'.$ip), 8],
-            [hash('sha256', 'ip|'.$ip), 100]
-        ];
-        $conn=$this->modelo->connectionDBLocal(DB_MAIN);
-        try {
-            foreach ($identificadores as [$identificador, $maximo]) {
-                $stmt=$conn->prepare('INSERT INTO api_auth_rate_limits (identifier_hash, window_start, attempts) VALUES (?, NOW(), 1) ON DUPLICATE KEY UPDATE attempts=IF(window_start < DATE_SUB(NOW(), INTERVAL 15 MINUTE), 1, attempts+1), window_start=IF(window_start < DATE_SUB(NOW(), INTERVAL 15 MINUTE), NOW(), window_start)');
-                if (!$stmt) throw new RuntimeException('No se configuró el límite de intentos del API.');
-                $stmt->bind_param('s',$identificador); $stmt->execute(); $stmt->close();
-                $stmt=$conn->prepare('SELECT attempts FROM api_auth_rate_limits WHERE identifier_hash=?');
-                $stmt->bind_param('s',$identificador); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
-                if ((int)($row['attempts']??0)>$maximo) throw new OverflowException('Demasiados intentos. Vuelva a intentarlo en 15 minutos.');
-            }
-        } finally { $conn->close(); }
+        IzzyAuthRateLimit::consume($correo, $ip);
     }
 
     public function login(string $correo, string $clave, string $otp = ""): array {
@@ -169,8 +152,7 @@ final class IzzyApiAuthService {
         if ($db !== DB_MAIN && (int)($cliente['server_customers_id'] ?? 0) <= 0) throw new DomainException('Cuenta sin asignación válida.');
         $GLOBALS['db'] = $db;
         // Resolver el tenant desde DB_MAIN y validar contra su base asignada.
-        $cifrado=$this->modelo->encryption($clave);
-        $u = $this->modelo->autenticar($correo, $cifrado, $db, $esCorreo);
+        $u = $this->modelo->autenticar($correo, $clave, $db, $esCorreo);
         if (!$u) throw new DomainException('Credenciales inválidas.');
         require_once dirname(__DIR__).'/IzzyTwoFactor.php';
         $factorDb = $this->modelo->connectionDBLocal(DB_MAIN);
@@ -183,6 +165,8 @@ final class IzzyApiAuthService {
         } finally {
             $factorDb->close();
         }
+        try { IzzyPassword::upgrade($db, $u, $clave); }
+        catch (Throwable) { error_log('IZZY: no se pudo actualizar el formato de una contraseña móvil.'); }
         $soloLectura = false;
         if ($db !== DB_MAIN && (int)($cliente['validar'] ?? 1) !== 2) {
             $soloLectura = $this->modelo->pagosVencidos($db);

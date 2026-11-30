@@ -193,10 +193,24 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
     </div>
   </div>
 </div>
-<div class="modal fade izzy-history-dialog" id="izzy-notifications-modal" tabindex="-1" role="dialog" aria-labelledby="izzy-notifications-title" aria-hidden="true" data-izzy-payment-readonly-allowed="1">
+<div class="modal fade izzy-standard-modal izzy-history-dialog" id="izzy-notifications-modal" tabindex="-1" role="dialog" aria-labelledby="izzy-notifications-title" aria-hidden="true" data-izzy-payment-readonly-allowed="1">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title" id="izzy-notifications-title"><i class="fas fa-bell mr-2"></i>Todas las notificaciones</h5><button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button></div>
-    <div class="modal-body"><p class="text-muted small">Avisos de facturación disponibles en esta sesión. El historial persistente se incorporará cuando se conecte la tabla de notificaciones.</p><div id="izzy-all-notification-items"></div></div>
+    <div class="modal-header">
+      <div class="izzy-standard-heading">
+        <span class="izzy-standard-heading-icon"><i class="far fa-bell" aria-hidden="true"></i></span>
+        <div><h5 class="modal-title" id="izzy-notifications-title">Todas las notificaciones</h5>
+          <p class="izzy-standard-subtitle">Consulta los avisos disponibles de tu cuenta.</p></div>
+      </div>
+      <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar" title="Cerrar"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="izzy-notifications-empty" id="izzy-all-notifications-empty">
+        <span><i class="far fa-bell" aria-hidden="true"></i></span>
+        <h6>Sin notificaciones pendientes</h6>
+        <p>Las novedades de tu cuenta aparecerán aquí.</p>
+      </div>
+      <div id="izzy-all-notification-items"></div>
+    </div>
     <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-2" aria-hidden="true"></i>Cerrar</button></div>
   </div></div>
 </div>

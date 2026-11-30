@@ -4,19 +4,9 @@ require_once '../core/configGenerales.php';
 
 if (isset($_POST['inputEmail']) && isset($_POST['inputPassword'])) {
 	require_once '../controladores/loginControlador.php';
-	require_once '../core/mainModel.php';
 
-	$login = new loginControlador();
-
-	if ($login->validar_pago_pendiente_main_server_controlador() == 1) {
-		echo $login->iniciar_sesion_controlador();
-	} else {
-		echo $login->validar_pago_pendiente_main_server_controlador();
-	}
-
-	$insMainModel = new mainModel();
-
-	// mainModel::guardar_historial_accesos("Inicio de Sesion");
+    $login = new loginControlador();
+    echo $login->iniciar_sesion_controlador();
 } else {
 	// Identificar campos faltantes
 	$missingFields = [];

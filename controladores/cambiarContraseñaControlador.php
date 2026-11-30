@@ -27,8 +27,7 @@
             $id = (int)$_SESSION['user_sd'];
             $company = (int)$_SESSION['empresa_id_sd'];
             $code = $input['factor'] ?? '';
-            $result = $this->cambiarClavePersonal($database, $id, $company, $this->encryption($previous),
-                $this->encryption($next), is_string($code) ? $code : '');
+            $result = $this->cambiarClavePersonal($database, $id, $company, $previous, $next, is_string($code) ? $code : '');
             if (!is_array($result)) return $result;
 
             // Una respuesta del proveedor de correo no forma parte del resultado de la actualización.

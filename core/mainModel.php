@@ -10,6 +10,8 @@ if (isset($peticionAjax)) {
 
 // Incluir archivos de configuración
 require_once $basePath . 'configAPP.php';
+require_once __DIR__ . '/IzzyPassword.php';
+require_once __DIR__ . '/IzzyAuthRateLimit.php';
 require_once $basePath . 'phpmailer/class.phpmailer.php';
 require_once $basePath . 'phpmailer/class.smtp.php';
 

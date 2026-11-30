@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/IzzyCrypto.php';
 final class IzzyTwoFactor {
     public static function code(string $key, int $step): string {
         $hash = hash_hmac('sha1', pack('N2', intdiv($step, 4294967296), $step % 4294967296), $key, true);
@@ -45,6 +46,7 @@ final class IzzyTwoFactor {
     }
 
     public static function seal(string $key, string $database, int $user): string {
+        if (IzzyCrypto::activeId() !== null) return IzzyCrypto::seal($key, 'totp', $database.':'.$user);
         $iv = random_bytes(12);
         $cipher = openssl_encrypt($key, 'aes-256-gcm', self::encryptionKey(), OPENSSL_RAW_DATA, $iv, $tag, $database.':'.$user);
         if ($cipher === false) throw new RuntimeException('No se pudo proteger la clave del autenticador.');
@@ -52,12 +54,26 @@ final class IzzyTwoFactor {
     }
 
     private static function open(string $stored, string $database, int $user): string {
+        if (IzzyCrypto::isEnvelope($stored)) return IzzyCrypto::open($stored, 'totp', $database.':'.$user);
         $bytes = base64_decode($stored, true);
         if ($bytes === false || strlen($bytes) !== 48) throw new RuntimeException('Clave del autenticador inválida.');
         $key = openssl_decrypt(substr($bytes, 28), 'aes-256-gcm', self::encryptionKey(), OPENSSL_RAW_DATA,
             substr($bytes, 0, 12), substr($bytes, 12, 16), $database.':'.$user);
         if ($key === false) throw new RuntimeException('No se pudo validar el autenticador.');
         return $key;
+    }
+
+    public static function rewrap(string $stored, string $database, int $user): string {
+        $plain = self::open($stored, $database, $user);
+        if (strlen($plain) !== 20 || IzzyCrypto::activeId() === null) {
+            throw new RuntimeException('No se puede migrar el autenticador.');
+        }
+        if (IzzyCrypto::isCurrent($stored)) return $stored;
+        $next = self::seal($plain, $database, $user);
+        if (!hash_equals($plain, self::open($next, $database, $user))) {
+            throw new RuntimeException('No se pudo verificar el autenticador migrado.');
+        }
+        return $next;
     }
 
     public static function state(mysqli $db, string $database, int $id, bool $lock = false): ?array {

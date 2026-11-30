@@ -14434,10 +14434,10 @@ $(document).on('click', '#izzy-mark-notifications-read', function(event) {
 
 $(document).on('click', '#izzy-view-all-notifications', function(event) {
     event.preventDefault();
-    $('#izzy-all-notification-items').empty().append(
-        $('#izzy-notification-items').children().clone()
-    );
-    $('#izzy-notifications-modal').modal('show');
+    const items = izzyAvisoFacturacionActual ? $('#izzy-notification-items').children().clone() : $();
+    $('#izzy-all-notification-items').empty().append(items);
+    $('#izzy-all-notifications-empty').prop('hidden', items.length > 0);
+    $('#izzy-notifications-modal').modal('show', document.getElementById('notification-bell'));
 });
 
 $(document).on('click', '#izzy-open-help-center', function(event) {
@@ -17515,8 +17515,12 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         }
         const instance = $(this).data('bs.modal');
         if (!instance || event.isDefaultPrevented()) return;
+        this.querySelectorAll('.modal-header :is(button.close, button.btn-close)[data-dismiss="modal"]').forEach(button => {
+            button.setAttribute('aria-label', 'Cerrar');
+            button.title = 'Cerrar';
+        });
         const parent = top();
-        const entry = {modal: this, focus: event.relatedTarget || document.activeElement, z: this.style.zIndex, zPriority: this.style.getPropertyPriority('z-index'), instance};
+        const entry = {modal: this, trigger: event.relatedTarget, focus: event.relatedTarget || document.activeElement, z: this.style.zIndex, zPriority: this.style.getPropertyPriority('z-index'), instance};
         instance._config.backdrop = 'static';
         if (parent) {
             const z = (parseInt(getComputedStyle(parent.modal).zIndex, 10) || 2000) + 20;
@@ -17575,6 +17579,10 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
             const focus = entry.focus;
             if (entry.parent.contains(focus) && focus.isConnected) focus.focus();
             else entry.parent.focus();
+        }
+        if (!entry.parent && this.matches(managed) && entry.trigger instanceof HTMLElement &&
+            entry.trigger.getClientRects().length && !(document.activeElement !== document.body && !this.contains(document.activeElement))) {
+            entry.trigger.focus({preventScroll:true});
         }
         this.querySelector('.modal-content')?.style.removeProperty('--account-open-height');
         $(this).removeData('izzyBaseline');

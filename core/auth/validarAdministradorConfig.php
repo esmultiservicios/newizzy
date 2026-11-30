@@ -246,8 +246,6 @@ try {
         ]);
     }
 
-    $password = $mainModel->encryption($passwordPlano);
-
     $usuarioSinArroba = $usuario;
 
     if (strpos($usuario, '@') !== false) {
@@ -262,6 +260,7 @@ try {
             u.email,
             u.tipo_user_id,
             u.empresa_id,
+            u.password,
             tu.nombre AS tipo_usuario
         FROM users AS u
         INNER JOIN tipo_user AS tu
@@ -270,7 +269,6 @@ try {
             u.estado = 1
             AND tu.estado = 1
             AND u.empresa_id = ?
-            AND u.password = ?
             AND (
                 BINARY u.username = ?
                 OR BINARY u.email = ?
@@ -280,7 +278,6 @@ try {
                 u.tipo_user_id IN (1, 2)
                 OR LOWER(TRIM(tu.nombre)) IN ('super administrador', 'administrador')
             )
-        LIMIT 1
     ";
 
     $stmt = $db->prepare($sql);
@@ -295,9 +292,8 @@ try {
     }
 
     $stmt->bind_param(
-        'issss',
+        'isss',
         $empresaId,
-        $password,
         $usuario,
         $usuario,
         $usuarioSinArroba
@@ -317,7 +313,8 @@ try {
 
     $result = $stmt->get_result();
 
-    if (!$result || $result->num_rows <= 0) {
+    $row = $result ? IzzyPassword::match($result, $passwordPlano) : null;
+    if (!$row) {
         $stmt->close();
 
         registrarAuditoriaAdminSistema($db, [
@@ -347,7 +344,6 @@ try {
         ]);
     }
 
-    $row = $result->fetch_assoc();
     $stmt->close();
 
     $token = bin2hex(random_bytes(32));

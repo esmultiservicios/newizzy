@@ -23,17 +23,19 @@
             $account = $stmt->get_result()->fetch_assoc();
             $stmt->close();
             if (!$account) return 'forbidden';
-            if (!hash_equals($account['password'], $previous)) return 'incorrect_password';
+            if (!IzzyPassword::verify($previous, $account['password'])) return 'incorrect_password';
 
             if (IzzyTwoFactor::state($db, $database, $id)) {
                 if ($factor === '') return 'factor_required';
                 if (!IzzyTwoFactor::verify($db, $database, $id, $factor)) return 'factor_invalid';
             }
 
+            $next = IzzyPassword::encode($next, $account['password']);
+            $stored = $account['password'];
             $db->begin_transaction();
             try {
                 $stmt = $db->prepare("UPDATE `$database`.users SET password=? WHERE users_id=? AND empresa_id=? AND estado=1 AND BINARY password=?");
-                $stmt->bind_param('siis', $next, $id, $company, $previous);
+                $stmt->bind_param('siis', $next, $id, $company, $stored);
                 $stmt->execute();
                 $changed = $stmt->affected_rows === 1;
                 $stmt->close();

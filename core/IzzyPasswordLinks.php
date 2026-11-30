@@ -104,7 +104,7 @@ final class IzzyPasswordLinks
             if (!$account || !$link || !hash_equals($link['token_hash'], hash('sha256', $parts[2]))
                 || !hash_equals($link['password_revision'], hash('sha256', $account['password']))) return false;
 
-            $encrypted = (new mainModel())->encryption($password);
+            $encrypted = IzzyPassword::encode($password, $account['password']);
             $tenant = $account['db'] ?: DB_MAIN;
             $tenantUser = $user;
             if ($tenant !== DB_MAIN) {

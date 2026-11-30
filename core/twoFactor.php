@@ -142,7 +142,7 @@ try {
     $password = (string)($_POST['password'] ?? '');
     if (!$user) $send(['message'=>'Cuenta inactiva.'], 403);
     if (!in_array($action, ['companies','users'], true) && ($password === '' || strlen($password) > 120
-        || !hash_equals((string)$user['password'], (string)$model->encryption($password)))) {
+        || !IzzyPassword::verify($password, $user['password']))) {
         $send(['message'=>'La contraseña actual no coincide.'], 403);
     }
     if ($action === 'start') {

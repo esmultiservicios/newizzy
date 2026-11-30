@@ -868,7 +868,7 @@ try {
         $stmt->close();
 
         $plain = apiGenerarPasswordComplejo();
-        $encrypted = $mainModel->encryption($plain);
+        $encrypted = IzzyPassword::encode($plain);
         $username = apiUsername($email);
         $userId = apiNextId($client, 'users', 'users_id');
         $stmt = $client->prepare("INSERT INTO users (users_id,colaboradores_id,privilegio_id,username,password,email,tipo_user_id,estado,fecha_registro,empresa_id,server_customers_id) VALUES (?,?,?,?,?,?,?,?,NOW(),?,?)");
@@ -898,7 +898,7 @@ try {
         $stmt->bind_param('i',$userId); $stmt->execute(); $info=$stmt->get_result()->fetch_assoc(); $stmt->close();
         if (!$info || !filter_var($info['email'], FILTER_VALIDATE_EMAIL)) throw new Exception('El usuario no tiene un correo válido para enviar la nueva contraseña.');
         $plain = apiGenerarPasswordComplejo();
-        $encrypted = $mainModel->encryption($plain);
+        $encrypted = IzzyPassword::encode($plain);
         $stmt = $client->prepare("UPDATE users SET password=? WHERE users_id=?");
         $stmt->bind_param('si',$encrypted,$userId);
         if (!$stmt->execute()) throw new Exception('No se pudo actualizar la contraseña local.');

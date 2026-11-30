@@ -6,32 +6,22 @@
     }
 
 	class loginModel extends mainModel{
-		protected function iniciar_sesion_modelo($datos){
-			$username = $datos['username'];
-			$password = $datos['password'];
-			$db = $datos['db'];
-			
-			$estatus = 1;
-		
-			$mysqli = mainModel::connectionDBLocal($db);
-			
-			$query = "SELECT u.*, tu.nombre AS 'cuentaTipo', c.identidad
-				FROM users AS u
-				INNER JOIN tipo_user AS tu
-				ON u.tipo_user_id = tu.tipo_user_id 
-				INNER JOIN colaboradores AS c
-				ON u.colaboradores_id = c.colaboradores_id
-				WHERE BINARY u.email = ? AND u.password = ? AND u.estado = ?
-				GROUP BY u.tipo_user_id";
-		
-			$stmt = $mysqli->prepare($query);
-			$stmt->bind_param("ssi", $username, $password, $estatus);
-			$stmt->execute();
-			$result = $stmt->get_result();
-			$stmt->close();
-		
-			return $result;
-		}		
+        protected function iniciar_sesion_modelo(array $datos): ?array {
+            $db = $this->connectionDBLocal($datos['db']);
+            try {
+                $stmt = $db->prepare("SELECT u.*, tu.nombre cuentaTipo, c.identidad
+                    FROM users u JOIN tipo_user tu ON u.tipo_user_id=tu.tipo_user_id
+                    JOIN colaboradores c ON u.colaboradores_id=c.colaboradores_id
+                    WHERE BINARY u.email=? AND u.estado=1");
+                $stmt->bind_param('s', $datos['username']);
+                $stmt->execute();
+                $account = IzzyPassword::match($stmt->get_result(), $datos['password']);
+                $stmt->close();
+                return $account;
+            } finally {
+                $db->close();
+            }
+        }
 
         protected function iniciar_sesion_soporte_modelo(string $database, int $customer): mysqli_result {
             $db = $this->connectionDBLocal($database);

@@ -726,3 +726,53 @@ En `sistema.izzycloud.app`, la verificación usa la conexión estándar de IZZY 
 - PHP debe tener OpenSSL con AES-256-GCM y MySQLi con mysqlnd. El QR se genera localmente en PHP como SVG y la validación TOTP usa el reloj del servidor.
 - La base principal contiene `user_two_factor` con `mobile_required` y `user_two_factor_audit`. El panel de seguridad usa también `api_auth_tokens` y `api_auth_refresh_tokens`. El directorio y el login usan las tablas existentes de usuarios y registro de empresas. Las migraciones incluidas en `DB_Cambios.sql` cubren estos requisitos. La v026 no cambia el SQL ni requiere volver a ejecutarlo en una instalación migrada.
 - En producción y Laragon funcionan los usuarios internos y los clientes con su configuración habitual. Las tres variables de Demo, Directory Privacy y el operador HTTP temporal `izzy_qa` pertenecen al procedimiento manual de Demo documentado arriba.
+
+
+### v029 · Transición de contraseñas y cifrado de autenticadores
+
+La entrega incorpora lectura compatible de contraseñas heredadas y Argon2id, cifrado versionado de TOTP y un verificador de migración para los autenticadores de DB_MAIN y de clientes. Las políticas de 2FA siguen siendo voluntarias. El historial de «Todas las notificaciones» representa los avisos de facturación disponibles en la sesión. Marcar como leído cambia la presentación de ese aviso. No existe un historial persistente general de notificaciones.
+
+#### Dependencias de las claves
+
+- **SECRET_KEY, SECRET_IV y METHOD.** Protegen datos heredados con el cifrado reversible de mainModel y las credenciales de correo. Los lectores de Graph y SMTP admiten valores antiguos en claro y cifrados. TOTP v1 depende de SECRET_KEY mediante HKDF, sin SECRET_IV. Cambiar la pareja actual impediría leer contraseñas todavía reversibles, autenticadores pendientes y valores cifrados de correo. La certeza de que ningún valor del correo depende de esta pareja requiere examinar cada base y verificar el envío con el proveedor correspondiente.
+- **Enlaces de contraseña.** El sistema deriva el validador y el selector inicial mediante SECRET_KEY. La base conserva el hash del validador y una revisión de la contraseña. El cambio de representación a Argon2id conserva la revisión de enlaces vigentes cuando el contenido de la contraseña es el mismo. Cambiar SECRET_KEY sigue afectando la emisión reproducible y los reintentos de alta. Los enlaces nuevos de alta y las colas pendientes deben revisarse antes de retirar la clave heredada.
+- **Soporte y cierre de sesión.** El paso intermedio de TOTP de soporte usa un HMAC con SECRET_KEY. Algunos enlaces del navegador presentan el token de cierre de sesión usando el cifrado heredado. Las sesiones web PHP se verifican por su registro local y los tokens móviles usan valores aleatorios con hashes en DB_MAIN.
+- **Integraciones y Cocina.** El proveedor externo usa IZZY_EXTERNAL_API_ENCRYPTION_KEY o el archivo privado que gestiona ese servicio para sus conexiones y operaciones cifradas. Cocina usa IZZY_COCINA_TOKEN_CIPHER_KEY para sus sobres. Las claves de estos servicios se conservan por separado.
+- **Alcance de migración.** La utilidad de esta versión procesa exclusivamente user_two_factor. La migración controlada de valores de correo, la retirada de la SECRET_KEY heredada y el registro central de sesiones requieren trabajo adicional. El archivo DB_Cambios.sql de esta entrega conserva todos los registros y columnas de correo.
+
+#### Configuración e instalación por entorno
+
+1. Identifica el archivo privado que usa PHP mediante IZZY_ACTIVE_ENV_FILE en un diagnóstico privado. Respalda el árbol de código y las bases principal y de clientes con un método coherente para el conjunto. Conserva fuera del directorio público una copia protegida de las claves necesarias para leer los respaldos.
+2. Aplica el ZIP manteniendo rutas. Verifica la presencia de user_two_factor, izzy_password_links y api_auth_rate_limits en DB_MAIN y capacidad para 255 caracteres en users.password de DB_MAIN y clientes. Las tablas pertenecen a migraciones existentes de DB_Cambios.sql. El sobre TOTP v2 cabe en la columna secret existente. No hay una migración SQL nueva para esta entrega.
+3. Comprueba la misma versión de PHP en CLI y servidor web, con OpenSSL y su cifra AES-256-GCM, MySQLi con mysqlnd y Argon2id antes de activar la escritura de hashes:
+
+   ~~~sh
+   php -r "echo implode(',', password_algos()), PHP_EOL; echo extension_loaded('openssl') ? 'OpenSSL OK' : 'Falta OpenSSL';"
+   ~~~
+
+   Los parámetros iniciales de Argon2id usan 19 MiB, dos iteraciones y un hilo. Mide el tiempo y la concurrencia con la capacidad real de WEB01 antes de pasar de prueba a producción.
+4. Conserva SECRET_KEY, SECRET_IV y METHOD existentes. En cada entorno agrega una IZZY_CRYPTO_KEY independiente de 64 dígitos hexadecimales en el archivo privado. Para una primera transición deja IZZY_CRYPTO_PREVIOUS_KEY ausente. Prueba el login, TOTP, cambio de contraseña web y recuperación y el acceso móvil. Establece IZZY_ARGON2ID=1 solo después de validar las pruebas del entorno; con la opción desactivada se conservan las lecturas de ambos formatos.
+5. En Laragon, usa una copia aislada y su archivo privado propio. Para Demo, usa el archivo privado de Demo y conserva IZZY_PUBLIC_DEMO=1 e IZZY_DEMO_2FA_TEST=0 si opera como Demo público. Prueba la migración de autenticadores en una copia aislada antes del Demo público. En producción usa únicamente el archivo privado de producción y revisa con el operador el respaldo, la disponibilidad de PHP, la carga y la ventana de aplicación. Directory Privacy y los operadores HTTP no son requisitos de producción.
+
+#### Migrar y verificar los autenticadores
+
+Ejecuta desde la raíz de IZZY, pasando la ruta de archivo privado del entorno. El modo check verifica y clasifica sin escribir. El modo apply comprueba que el valor descifrado se conserve y actualiza solo si la fila no cambió entre lectura y escritura. Los conteos no contienen secretos ni identificadores de cuenta.
+
+~~~sh
+php scripts/migrarCriptografia.php --check /ruta/privada/.env
+php scripts/migrarCriptografia.php --apply /ruta/privada/.env
+php scripts/migrarCriptografia.php --check /ruta/privada/.env
+~~~
+
+Verifica que pendientes, errores y cambios_concurrentes queden en cero. Repite el proceso tras una interrupción o cambio concurrente. En Laragon sustituye el argumento por la ruta absoluta de Windows entre comillas. Comprueba acceso con TOTP para una cuenta interna y una de cliente sin volver a vincular sus autenticadores.
+
+Para rotar una clave v2, mueve la activa a IZZY_CRYPTO_PREVIOUS_KEY, coloca la nueva en IZZY_CRYPTO_KEY y ejecuta la comprobación, aplicación y verificación. Mantén la clave anterior solo durante esta ventana y consérvala de forma protegida mientras existan respaldos que la necesiten. Retírala de la configuración en uso una vez que la comprobación devuelva cero pendientes y las pruebas de acceso pasen. Si necesitas revertir esa rotación, invierte cuál es la activa y anterior, repite la migración y verifica antes de retirar la clave de la rotación fallida.
+
+#### Reversión y límites
+
+- Para detener nuevas migraciones a Argon2id conserva esta versión y pon IZZY_ARGON2ID=0. Argon2id es un hash de una sola vía. Volver al código v028 tras escribir hashes requiere restaurar los respaldos de las credenciales o restablecer las cuentas que ya migraron. Detén escrituras y evalúa los cambios posteriores al respaldo antes de restaurar.
+- El código v028 no lee sobres v2. Para volver a v028 después de migrar TOTP, restaura los respaldos correspondientes y conserva la pareja de claves heredadas. Reconciliar altas, desactivaciones y cambios posteriores exige una restauración controlada.
+- Si la clave anterior estuvo comprometida, vuelve a vincular los autenticadores afectados, rota credenciales de servicio y revoca enlaces, sesiones y autorizaciones según los datos afectados. Recifrar una copia existente no invalida un secreto previamente expuesto.
+- Esta versión conserva los plazos web de 15 minutos de rotación, 30 minutos de inactividad y 12 horas absolutas, y los plazos móviles de 15 minutos y 30 días. La expiración y el rechazo de identificadores reemplazados reducen el uso de copias antiguas. La aplicación aún no ofrece un registro central de sesiones web con revocación remota, códigos de recuperación, políticas obligatorias por empresa ni una auditoría unificada. No hay un mecanismo que por sí solo impida el uso de una cookie activa robada.
+
+Referencias: [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) y [PHP password_hash](https://www.php.net/manual/en/function.password-hash.php).

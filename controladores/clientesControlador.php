@@ -1866,7 +1866,7 @@ class clientesControlador extends clientesModelo {
 
             $username = $this->generarUsername($correo, $nombre);
 
-            $password_hash = mainModel::encryption($password);
+            $password_hash = IzzyPassword::encode($password);
 
             $fecha_registro = date("Y-m-d H:i:s");
 

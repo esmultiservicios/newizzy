@@ -7916,49 +7916,50 @@ class mainModel
 
 	protected function getMenuAccesoLoginConsulta($privilegio_id, $menu)
 	{
-		$query = "SELECT am.acceso_menu_id AS 'acceso_menu_id', m.name AS 'name'
-				FROM acceso_menu AS am
-				INNER JOIN menu AS m
-				ON am.menu_id = m.menu_id
-				WHERE am.privilegio_id = '$privilegio_id' AND m.name = '$menu' AND am.estado = 1";
-
-		$sql = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-
-		return $sql;
+		return $this->consultarRutaAutorizada('menu', (int)$privilegio_id, $menu);
 	}
 
 	function getSubMenuAccesoLoginConsulta($privilegio_id, $menu)
 	{
-		$query = "SELECT asm.acceso_submenu_id AS 'acceso_menu_id', sm.name AS 'name'
-
-				FROM acceso_submenu AS asm
-
-				INNER JOIN submenu AS sm
-
-				ON asm.submenu_id = sm.submenu_id
-
-				WHERE asm.privilegio_id = '$privilegio_id' AND sm.name = '$menu' AND asm.estado = 1";
-
-		$sql = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-
-		return $sql;
+		return $this->consultarRutaAutorizada('submenu', (int)$privilegio_id, $menu);
 	}
 
 	function getSubMenu1AccesoLoginConsulta($privilegio_id, $menu)
 	{
-		$query = "SELECT asm.acceso_submenu1_id AS 'acceso_menu_id', sm.name AS 'name'
+		return $this->consultarRutaAutorizada('submenu1', (int)$privilegio_id, $menu);
+	}
 
-				FROM acceso_submenu1 AS asm
+	private function consultarRutaAutorizada(string $level, int $role, string $route): mysqli_result
+	{
+		$plan = $this->obtenerPlanSesionSeguro();
+		if ($plan <= 0 || $role <= 0) return $this->resultadoVacioModelo();
 
-				INNER JOIN submenu1 AS sm
-
-				ON asm.submenu1_id = sm.submenu1_id
-
-				WHERE asm.privilegio_id = '$privilegio_id' AND sm.name = '$menu' AND asm.estado = 1";
-
-		$sql = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-
-		return $sql;
+		$levels = match ($level) {
+			'menu' => ['menu'],
+			'submenu' => ['submenu', 'menu'],
+			'submenu1' => ['submenu1', 'submenu', 'menu'],
+		};
+		$sql = "SELECT a0.acceso_{$level}_id acceso_menu_id, n0.name FROM $level n0";
+		foreach ($levels as $index => $table) {
+			$key = $table.'_id';
+			if ($index > 0) {
+				$parent = $index - 1;
+				$sql .= " JOIN $table n$index ON n$index.$key=n$parent.$key";
+			}
+			$sql .= " JOIN acceso_$table a$index ON a$index.$key=n$index.$key AND a$index.estado=1 AND a$index.privilegio_id=$role";
+			$sql .= " JOIN {$table}_plan p$index ON p$index.$key=n$index.$key AND p$index.estado=1 AND p$index.planes_id=$plan";
+		}
+		$db = self::connection();
+		try {
+			$stmt = $db->prepare($sql.' WHERE BINARY n0.name=? LIMIT 1');
+			$stmt->bind_param('s', $route);
+			$stmt->execute();
+			$result = $stmt->get_result();
+			$stmt->close();
+			return $result;
+		} finally {
+			$db->close();
+		}
 	}
 
 	public function getTotalBills()

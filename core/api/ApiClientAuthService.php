@@ -34,11 +34,16 @@ final class IzzyApiClientAuthService
     {
         if (!preg_match('/^izzya_[a-f0-9]{64}$/D',$token)) throw new DomainException('Token inválido.');
         $hash=hash('sha256',$token);
-        $stmt=$this->db->prepare('SELECT i.server_customers_id,s.db,i.scopes FROM api_integration_tokens t INNER JOIN api_integrations i ON i.id=t.integration_id INNER JOIN api_empresa_autorizacion a ON a.server_customers_id=i.server_customers_id AND a.habilitada=1 INNER JOIN server_customers s ON s.server_customers_id=i.server_customers_id AND s.estado=1 AND s.sistema_id=1 WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>NOW() AND i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at>NOW()) LIMIT 1');
+        $stmt=$this->db->prepare('SELECT i.server_customers_id,s.db,i.scopes,t.scopes AS issued_scopes FROM api_integration_tokens t INNER JOIN api_integrations i ON i.id=t.integration_id INNER JOIN api_empresa_autorizacion a ON a.server_customers_id=i.server_customers_id AND a.habilitada=1 INNER JOIN server_customers s ON s.server_customers_id=i.server_customers_id AND s.estado=1 AND s.sistema_id=1 WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>NOW() AND i.revoked_at IS NULL AND (i.expires_at IS NULL OR i.expires_at>NOW()) LIMIT 1');
         $stmt->bind_param('s',$hash);$stmt->execute();$row=$stmt->get_result()->fetch_assoc();$stmt->close();
         if (!$row || !preg_match('/^[a-zA-Z0-9_]+$/D',(string)$row['db'])) throw new DomainException('Token no autorizado.');
-        if ($scope!=='' && !in_array($scope,preg_split('/\s+/',trim((string)$row['scopes'])),true)) throw new DomainException('Alcance no autorizado.');
-        return ['server_customers_id'=>(int)$row['server_customers_id'],'db_cliente'=>(string)$row['db'],'scopes'=>(string)$row['scopes']];
+        $current = preg_split('/\s+/', trim((string)$row['scopes']), -1, PREG_SPLIT_NO_EMPTY);
+        $issued = preg_split('/\s+/', trim((string)$row['issued_scopes']), -1, PREG_SPLIT_NO_EMPTY);
+        $effective = array_intersect($issued, $current);
+        if (!$effective || ($scope !== '' && !in_array($scope, $effective, true))) {
+            throw new DomainException('Alcance no autorizado.');
+        }
+        return ['server_customers_id'=>(int)$row['server_customers_id'],'db_cliente'=>(string)$row['db'],'scopes'=>implode(' ', $effective)];
     }
 
     public function __destruct()

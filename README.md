@@ -961,3 +961,34 @@ php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --usuarios BASE
    mantenimiento usa una cuenta restringida y revisa un `SELECT COUNT(*)` por
    fecha antes de purgar en lotes. Las claves e identificadores de sesión, y
    los códigos de recuperación, no forman parte del registro de eventos.
+
+
+## IZZY v031 · Navegación y comprobación de seguridad
+
+Aplica este paquete sobre v030. Para una instalación anterior, completa primero la
+estructura y los requisitos de v029 y v030 descritos en sus secciones. La v031 no
+requiere SQL, nuevas variables ni rotación de claves.
+
+1. Respalda los archivos que sustituirá el ZIP. Conserva el respaldo de base y el
+   archivo privado del ambiente según el procedimiento de v030.
+2. Copia los archivos conservando las rutas. Si el servidor mantiene PHP en
+   OPcache o almacena HTML en caché, renueva esa caché. Abre una sesión privada
+   para contrastar la versión servida.
+3. En una cuenta con ambos permisos, abre Compras en escritorio y en celular.
+   Confirma que aparecen Proveedores y Compras y que esta última abre
+   /facturaCompras/. En una cuenta con permisos limitados, confirma que una
+   opción retirada también queda fuera de la búsqueda. Comprueba el nivel 2 y
+   el menú de usuario mediante teclado y mouse.
+4. En Laragon valida primero contra una base aislada. En Demo conserva
+   IZZY_PUBLIC_DEMO de ese ambiente. En WEB01 aplica las comprobaciones de
+   correo, API, PIN, autenticadores, sesiones y migración de la v030 antes de
+   retirar claves. Conserva SECRET_KEY, SECRET_IV y METHOD durante esa revisión.
+5. Para revertir únicamente v031, restaura los archivos respaldados y renueva la
+   caché PHP y HTML. Conserva el estado de base y las claves de v030. Si el
+   entorno necesita revertir v030, sigue su procedimiento de restauración
+   coordinada de código, datos y claves.
+
+La ruta de un módulo registrado comprueba el permiso y el plan de dicha ruta y
+de sus ramas superiores. Las credenciales de integraciones API ya almacenan
+secretos y tokens como hashes. Un token solo conserva los alcances autorizados
+tanto al emitirlo como al utilizarlo.

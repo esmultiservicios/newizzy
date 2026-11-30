@@ -1371,104 +1371,8 @@ function init() {
   aplicar();
 }
 
-<!-- Responsive menú: móvil muestra #facturaMovil; escritorio muestra #facturas/#facturaCompras/#cotizacion -->
-(function () {
-  // ===== CONFIG =====
-  const BREAKPOINT_DESKTOP = 992;      // lg en Bootstrap 4.6
-  const MAX_TABLET_WIDTH   = 1366;     // iPad Pro 12.9 en landscape
-  const MAX_TABLET_HEIGHT  = 900;      // altura típica tablet en landscape
-
-  const menuItems = {
-    movil: ['facturaMovil'],
-    escritorio: ['facturas', 'facturaCompras', 'cotizacion']
-  };
-
-  // ====== UTILS ======
-  function getViewportSize(){
-    return {
-      w: Math.max(document.documentElement.clientWidth,  window.innerWidth  || 0),
-      h: Math.max(document.documentElement.clientHeight, window.innerHeight || 0)
-    };
-  }
-  function isCoarsePointer(){
-    // true en la mayoría de tablets/teléfonos
-    return window.matchMedia && matchMedia('(pointer: coarse)').matches;
-  }
-  function isLandscape(w, h){ return w > h; }
-
-  // Detecta "tablet en landscape" para forzar vista móvil de factura
-  function isTabletLandscape(w, h){
-    // Heurística: dispositivo de puntero "grueso", apaisado y dentro de rangos de tablet
-    return isCoarsePointer() && isLandscape(w, h) &&
-           w <= MAX_TABLET_WIDTH && h <= MAX_TABLET_HEIGHT;
-  }
-
-  function setVisible(id, visible) {
-    const el = document.getElementById(id);
-    if (!el) return;
-
-    if (visible) {
-      // Quitar ocultamientos previos
-      el.style.display = '';
-      el.classList.remove('hidden-by-responsive', 'perm-hidden', 'ocultar', 'd-none');
-
-      // Si algún padre quedó oculto por permisos/estilos, destaparlo también
-      const parentHidden = el.closest('.perm-hidden, .d-none, .ocultar');
-      if (parentHidden) {
-        parentHidden.classList.remove('perm-hidden', 'd-none', 'ocultar');
-        if (parentHidden.style && parentHidden.style.display === 'none') {
-          parentHidden.style.display = '';
-        }
-      }
-    } else {
-      el.style.display = 'none';
-      el.classList.add('hidden-by-responsive');
-    }
-  }
-
-  function applyResponsive() {
-    const { w, h } = getViewportSize();
-
-    // Regla base: móviles/tablets (ancho < 992) → facturaMovil
-    // Excepción/plus: tablet en landscape → también facturaMovil
-    const smallOrTabletLandscape = (w < BREAKPOINT_DESKTOP) || isTabletLandscape(w, h);
-
-    const show = smallOrTabletLandscape ? menuItems.movil      : menuItems.escritorio;
-    const hide = smallOrTabletLandscape ? menuItems.escritorio : menuItems.movil;
-
-    show.forEach(id => setVisible(id, true));
-    hide.forEach(id => setVisible(id, false));
-  }
-
-  function debounce(fn, wait = 200) {
-    let t;
-    return () => { clearTimeout(t); t = setTimeout(fn, wait); };
-  }
-
-  function startResponsive() {
-    applyResponsive();
-    // Ajusta al rotar o cambiar tamaño/zoom
-    window.addEventListener('resize',          debounce(applyResponsive, 200));
-    window.addEventListener('orientationchange', debounce(applyResponsive, 200));
-    // iPadOS a veces no dispara bien orientationchange; este extra ayuda
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) applyResponsive();
-    });
-  }
-
-  // Exportar para re-ejecutar cuando cargues permisos/menú dinámico
-  window.applyResponsive = applyResponsive;
-
-  // Iniciar cuando el DOM esté listo (sin jQuery/document.ready)
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startResponsive);
-  } else {
-    startResponsive();
-  }
-})();
-
 // Ejecutar al cargar
-actualizarPermisos();
+$(actualizarPermisos);
 
 // Actualizar permisos cada 5 minutos
 setInterval(actualizarPermisos, 300000); // 300000 ms = 5 minutos
@@ -1697,36 +1601,6 @@ function aplicarVisibilidad(filas, nivel) {
     });
 }
 
-// --- 3) Endpoints (mismo comportamiento, sólo parseo y aplicar)
-function getMenu(privilegio_id) {
-  return $.post('<?php echo SERVERURL;?>core/getMenuPrivilegios.php',
-    { privilegio_id },
-    function (registro) {
-      let data = []; try { data = JSON.parse(registro || '[]'); } catch(e) {}
-      aplicarVisibilidad(data, 'menu');
-    }
-  );
-}
-function getSubMenu(privilegio_id) {
-  return $.post('<?php echo SERVERURL;?>core/getSubMenuPrivilegios.php',
-    { privilegio_id },
-    function (registro) {
-      let data = []; try { data = JSON.parse(registro || '[]'); } catch(e) {}
-      aplicarVisibilidad(data, 'submenu');
-    }
-  );
-}
-function getSubMenu1(privilegio_id) {
-  return $.post('<?php echo SERVERURL;?>core/getSubMenuPrivilegios1.php',
-    { privilegio_id },
-    function (registro) {
-      let data = []; try { data = JSON.parse(registro || '[]'); } catch(e) {}
-      aplicarVisibilidad(data, 'submenu1');
-    }
-  );
-}
-
-// --- 4) Orquestador (cubre sidebar + topbar)
 function manejarSesionExpiradaPermisos() {
     swal({
         title: "⏳ Sesión Expirada",
@@ -1790,31 +1664,41 @@ function obtenerPrivilegioUsuarioAsync() {
     return izzyPrivilegioUsuarioPromise;
 }
 
-// --- 4) Orquestador (cubre sidebar + topbar) SIN AJAX SÍNCRONO
+// Un conjunto de permisos de la sesión para la barra lateral y los accesos rápidos.
+let izzyNavigationPending;
 function actualizarPermisos() {
+    if (izzyNavigationPending) return izzyNavigationPending;
     $('#sidenavAccordion, .sb-topnav').addClass('nav-loading');
     document.dispatchEvent(new Event('izzy:nav-permissions-start'));
     ocultarTodoNavbar();
 
-    Promise.resolve(obtenerPrivilegioUsuarioAsync())
-        .then(privilegio => privilegio > 0
-            ? Promise.allSettled([getMenu(privilegio), getSubMenu(privilegio), getSubMenu1(privilegio)])
-            : null)
-        .finally(() => {
-            const sidenav = document.getElementById('sidenavAccordion');
-            document.querySelectorAll('.izzy-topbar .link').forEach(link => {
-                const route = Array.from(link.classList).find(name => sidenav?.contains(document.getElementById(name)));
-                if (!route) return;
-                let node = document.getElementById(route);
-                while (node && !node.classList.contains('perm-hidden')) {
-                    const branch = node.closest('.collapse');
-                    node = branch ? document.getElementById(branch.getAttribute('aria-labelledby')) : null;
-                }
-                if (node) link.classList.add('perm-hidden');
-            });
-            $('#sidenavAccordion, .sb-topnav').removeClass('nav-loading');
-            document.dispatchEvent(new Event('izzy:nav-permissions-ready'));
+    izzyNavigationPending = $.ajax({
+        type: 'POST',
+        url: '<?php echo SERVERURL;?>core/getMenuPrivilegios.php',
+        dataType: 'json',
+        data: {all: 1},
+        timeout: 12000
+    }).then(function (navigation) {
+        for (const level of ['menu', 'submenu', 'submenu1']) aplicarVisibilidad(navigation[level], level);
+    }).catch(function (error) {
+        if (error.status === 401) manejarSesionExpiradaPermisos();
+    }).always(function () {
+        izzyNavigationPending = null;
+        const sidenav = document.getElementById('sidenavAccordion');
+        document.querySelectorAll('.izzy-topbar .link').forEach(link => {
+            const route = Array.from(link.classList).find(name => sidenav?.contains(document.getElementById(name)));
+            if (!route) return;
+            let node = document.getElementById(route);
+            while (node && !node.classList.contains('perm-hidden')) {
+                const branch = node.closest('.collapse');
+                node = branch ? document.getElementById(branch.getAttribute('aria-labelledby')) : null;
+            }
+            if (node) link.classList.add('perm-hidden');
         });
+        $('#sidenavAccordion, .sb-topnav').removeClass('nav-loading');
+        document.dispatchEvent(new Event('izzy:nav-permissions-ready'));
+    });
+    return izzyNavigationPending;
 }
 
 /*

@@ -207,6 +207,12 @@
                         </button>
                     </div>
 
+                    <?php elseif (IZZY_PUBLIC_DEMO): ?>
+                    <aside class="auth-demo-card">
+                        <span class="auth-demo-icon"><i class="fas fa-desktop" aria-hidden="true"></i></span>
+                        <div><strong>Explora IZZY sin compromiso</strong>
+                            <p>Las credenciales están listas. Inicia sesión y descubre las funcionalidades de nuestro sistema.</p></div>
+                    </aside>
                     <?php else: ?>
                     <p class="auth-account-block">Entra con los datos de demostración para recorrer el panel y los módulos de IZZY.</p>
                     <?php endif; ?>
@@ -445,6 +451,7 @@
                 </form>
                 <?php endif; ?>
 
+                <?php require __DIR__ . '/../plantilla/modulos/indicadorDemo.php'; ?>
                 <div class="auth-footer-mobile">
                     <span>© 2020 - <?php echo date("Y"); ?> IZZY</span>
                     <span>Una solución de ES MULTISERVICIOS</span>

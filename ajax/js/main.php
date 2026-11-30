@@ -1684,30 +1684,17 @@ function ocultarTodoNavbar() {
 }
 
 // --- 2) Aplica visibilidad por id o clase (en cualquier zona del DOM)
-function aplicarVisibilidad(filas, keyNombre) {
-  if (!Array.isArray(filas)) return;
+function aplicarVisibilidad(filas, nivel) {
+    if (!Array.isArray(filas)) return;
 
-  for (let i = 0; i < filas.length; i++) {
-    const row = filas[i] || {};
-    const nombre = row[keyNombre];
-    if (!nombre) continue;
-
-    const okAcceso = Number(row.estado) === 1;
-    const estadoPlan = row.estado_menu_plan ?? row.estado_submenu_plan ?? row.estado_submenu1_plan;
-    const okPlan = (estadoPlan === undefined) ? true : Number(estadoPlan) === 1;
-
-    const selId  = '#' + nombre;  // coincide con id="reporteVentas"
-    const selCls = '.' + nombre;  // coincide con class="reporteVentas"
-
-    if ($(selId).length === 0 && $(selCls).length === 0) {
-      
-      continue;
-    }
-
-    const mostrar = okAcceso && okPlan;
-    $(selId).toggleClass('perm-hidden', !mostrar);
-    $(selCls).toggleClass('perm-hidden', !mostrar);
-  }
+    const permissions = new Map(filas.filter(Boolean).map(row => [row[nivel], row]));
+    document.querySelectorAll('#sidenavAccordion [data-nav-level="' + nivel + '"], .izzy-topbar .link').forEach(link => {
+        const key = link.dataset.navLevel ? link.id : Array.from(link.classList).find(name => permissions.has(name));
+        const row = permissions.get(key);
+        if (!row) return;
+        const plan = row.estado_menu_plan ?? row.estado_submenu_plan ?? row.estado_submenu1_plan;
+        link.classList.toggle('perm-hidden', Number(row.estado) !== 1 || (plan !== undefined && Number(plan) !== 1));
+    });
 }
 
 // --- 3) Endpoints (mismo comportamiento, sólo parseo y aplicar)
@@ -1809,33 +1796,24 @@ function actualizarPermisos() {
     document.dispatchEvent(new Event('izzy:nav-permissions-start'));
     ocultarTodoNavbar();
 
-    obtenerPrivilegioUsuarioAsync()
-        .then(function(privilegio_id) {
-            if (!privilegio_id || privilegio_id <= 0) {
-                return $.Deferred().resolve().promise();
-            }
-
-            return $.when(
-                getMenu(privilegio_id),
-                getSubMenu(privilegio_id),
-                getSubMenu1(privilegio_id)
-            );
-        })
-        .always(function() {
+    Promise.resolve(obtenerPrivilegioUsuarioAsync())
+        .then(privilegio => privilegio > 0
+            ? Promise.allSettled([getMenu(privilegio), getSubMenu(privilegio), getSubMenu1(privilegio)])
+            : null)
+        .finally(() => {
+            const sidenav = document.getElementById('sidenavAccordion');
+            document.querySelectorAll('.izzy-topbar .link').forEach(link => {
+                const route = Array.from(link.classList).find(name => sidenav?.contains(document.getElementById(name)));
+                if (!route) return;
+                let node = document.getElementById(route);
+                while (node && !node.classList.contains('perm-hidden')) {
+                    const branch = node.closest('.collapse');
+                    node = branch ? document.getElementById(branch.getAttribute('aria-labelledby')) : null;
+                }
+                if (node) link.classList.add('perm-hidden');
+            });
             $('#sidenavAccordion, .sb-topnav').removeClass('nav-loading');
             document.dispatchEvent(new Event('izzy:nav-permissions-ready'));
-
-            /*
-             * El menú principal móvil se construye a partir de los enlaces
-             * permitidos del navbar superior. Debe refrescarse DESPUÉS
-             * de terminar de aplicar permisos para no quedar vacío.
-             */
-            if (
-                window.IZZYMobileMainMenu &&
-                typeof window.IZZYMobileMainMenu.refresh === 'function'
-            ) {
-                window.IZZYMobileMainMenu.refresh();
-            }
         });
 }
 
@@ -1890,14 +1868,11 @@ function getUserSessionStart() {
     $.ajax({
         type: "POST",
         url: url,
-        async: true,
-        success: function(data) {
-            $('#user_session').html(data);
-            // El menú premium utiliza el mismo dato existente de sesión.
-            var nombreVisible = $('<div>').html(data).text().trim();
-            if (nombreVisible) {
-                $('#izzy-user-menu-display-name').text(nombreVisible);
-            }
+        dataType: 'json',
+        data: {formato: 'navbar'},
+        success: function (data) {
+            if (data.nombre) $('#user_session, #izzy-user-menu-display-name').text(data.nombre);
+            $('#izzy-user-role').text(data.rol || '').prop('hidden', !data.rol);
         }
     });
 }
@@ -14359,6 +14334,7 @@ function formatNumber(number) {
    ========================================================= */
 /* Los avisos son calculados desde facturación, no inventados ni persistidos. */
 var izzyAvisoFacturacionActual = null;
+var izzyAvisoFacturacionLeido = null;
 
 function izzyPintarNotificacionesFacturacion() {
     var aviso = izzyAvisoFacturacionActual;
@@ -14382,9 +14358,15 @@ function izzyPintarNotificacionesFacturacion() {
     var icono = categoria === 'error' ? 'fa-exclamation-triangle' :
         categoria === 'warning' ? 'fa-bell' : 'fa-file-invoice';
     var $tarjeta = $('<div class="izzy-notification-card is-' + categoria + '"></div>');
+    $tarjeta.toggleClass('izzy-read', aviso === izzyAvisoFacturacionLeido);
     var $contenido = $('<div class="izzy-copy"></div>');
     $contenido.append($('<strong></strong>').text(aviso.titulo || 'Aviso de facturación'));
     $contenido.append($('<p></p>').text(aviso.mensaje || 'Revise su facturación.'));
+    if (/^\d{4}-\d{2}$/.test(aviso.periodo || '')) {
+        const mes = new Date(aviso.periodo + '-01T00:00:00Z');
+        $contenido.append($('<time>').attr('datetime', aviso.periodo).text(
+            new Intl.DateTimeFormat('es-HN', {month:'long', year:'numeric', timeZone:'UTC'}).format(mes)));
+    }
     $contenido.append($('<a></a>')
         .attr('href', '<?php echo SERVERURL; ?>DetallesFacturacion/')
         .attr('data-izzy-payment-readonly-allowed', '1')
@@ -14400,7 +14382,12 @@ function izzyActualizarAvisosFacturacion(response) {
     var $contenedor = $('#izzy-aviso-facturacion');
     var $estado = $('#izzy-estado-cuenta-facturacion');
 
-    izzyAvisoFacturacionActual = aviso && aviso.tipo ? aviso : null;
+    if (aviso && aviso.tipo) {
+        const previous = izzyAvisoFacturacionActual;
+        if (previous && ['tipo','etapa','periodo'].every(field => previous[field] === aviso[field]) &&
+            previous === izzyAvisoFacturacionLeido) izzyAvisoFacturacionLeido = aviso;
+        izzyAvisoFacturacionActual = aviso;
+    } else izzyAvisoFacturacionActual = null;
     izzyPintarNotificacionesFacturacion();
 
     if (!izzyAvisoFacturacionActual) {
@@ -14441,6 +14428,7 @@ function izzyActualizarAvisosFacturacion(response) {
 $(document).on('click', '#izzy-mark-notifications-read', function(event) {
     event.preventDefault();
     // "Leída" es solo preferencia visual; la deuda sigue estando pendiente.
+    izzyAvisoFacturacionLeido = izzyAvisoFacturacionActual;
     $('#izzy-notification-items .izzy-notification-card').addClass('izzy-read');
 });
 
@@ -14471,43 +14459,18 @@ function cargarContadorFacturasPendientes() {
         dataType: 'json',
         success: function(response) {
             if (response.type === 'success') {
-                const $campana = $('#notification-bell').closest('li');
                 const $contadorCampana = $('#notification-count');
                 const $contadorDropdown = $('#notification-dropdown-count');
                 const $badgeUsuario = $('#badge-facturas-pendientes-dropdown');
 
                 izzyActualizarAvisosFacturacion(response);
 
-                if (response.total_pendientes > 0 || (response.aviso_facturacion && response.aviso_facturacion.tipo)) {
-                    // Mostrar campana
-                    $campana.show();
+                const pendientes = Math.max(0, Number(response.total_pendientes) || 0);
+                $contadorCampana.text(pendientes).toggle(pendientes > 0);
+                $contadorDropdown.text(pendientes + ' pendientes').prop('hidden', pendientes === 0);
+                $badgeUsuario.text(pendientes).toggle(pendientes > 0);
+                $('#notification-bell').attr('aria-label', pendientes ? 'Notificaciones, ' + pendientes + ' pendientes' : 'Notificaciones');
 
-                    // Mostrar y actualizar contadores
-                    $contadorCampana.text(Math.max(1, Number(response.total_pendientes) || 0)).show();
-                    $contadorDropdown.text(response.total_pendientes);
-                    $badgeUsuario.text(response.total_pendientes).toggle(Number(response.total_pendientes) > 0);
-
-                    // Efecto visual
-                    $campana.addClass('new-notification');
-                    setTimeout(() => {
-                        $campana.removeClass('new-notification');
-                    }, 2000);
-
-                    // Cambiar icono a campana llena
-                    $('#notification-bell i')
-                        .removeClass('far fa-bell')
-                        .addClass('fas fa-bell text-warning');
-
-                } else {
-                    // Ocultar campana y contadores
-                    $contadorCampana.hide();
-                    $badgeUsuario.hide();
-
-                    // Cambiar icono a campana vacía
-                    $('#notification-bell i')
-                        .removeClass('fas fa-bell text-warning')
-                        .addClass('far fa-bell');
-                }
             }
         },
         error: function() {

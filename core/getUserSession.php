@@ -37,5 +37,17 @@ if ($result->num_rows > 0) {
         $usuario_sistema_nombre = $nombre_completo;
     }
 
+    if (($_POST['formato'] ?? '') === 'navbar') {
+        $id = (int)$_SESSION['user_sd'];
+        $connection = $insMainModel->connectionDBLocal($GLOBALS['db']);
+        $stmt = $connection->prepare('SELECT p.nombre FROM users u JOIN privilegio p ON p.privilegio_id=u.privilegio_id WHERE u.users_id=? AND u.estado=1');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $rol = $stmt->get_result()->fetch_assoc()['nombre'] ?? '';
+        $stmt->close();
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['nombre'=>$usuario_sistema_nombre, 'rol'=>$rol], JSON_INVALID_UTF8_SUBSTITUTE);
+        return;
+    }
     echo $usuario_sistema_nombre;
 }

@@ -116,14 +116,6 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     data-session-activity-token="<?= htmlspecialchars($_SESSION['izzy_activity_csrf'], ENT_QUOTES, 'UTF-8') ?>"
 <?php endif; ?>>
     <?php
-        if (defined('SISTEMA_PRUEBA_LABEL') && SISTEMA_PRUEBA_LABEL !== '') {
-            echo '<div class="env-badge" data-toggle="tooltip" data-placement="left" title="Entorno de demostración - Datos no reales">
-                    <i class="fas fa-flask"></i> ' . htmlspecialchars(SISTEMA_PRUEBA_LABEL, ENT_QUOTES, 'UTF-8') . '
-                </div>';
-        }
-    ?>
-
-    <?php
     $peticionAjax = false;
     require_once "./controladores/vitasControlador.php";
     $vt = new vistasControlador();
@@ -202,6 +194,7 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
                 ?>
 
                 <?php 
+                require "./vistas/plantilla/modulos/indicadorDemo.php";
                 if(is_file("./vistas/plantilla/modulos/".htmlspecialchars($ruta[0], ENT_QUOTES, 'UTF-8').".php")){
                     require_once "./vistas/plantilla/modulos/".htmlspecialchars($ruta[0], ENT_QUOTES, 'UTF-8').".php"; 
                 }else{

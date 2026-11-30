@@ -1,41 +1,12 @@
-<nav class="sb-topnav navbar navbar-expand navbar-dark bg-color-navarlateral nav-loading">
-  <div class="navbar-brand logo-container">
+<nav class="sb-topnav navbar izzy-topbar nav-loading" aria-label="Barra superior">
+  <div class="navbar-brand">
     <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>dashboard/">
       <img src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/img/logos/logo.svg"
            alt="IZZY" class="logo img-fluid">
     </a>
   </div>
 
-  <!-- ===== Botón Menú principal (solo tablets/móviles) ===== -->
-  <div class="mobile-mainmenu-wrapper d-lg-none d-flex justify-content-center">
-    <div class="dropdown">
-      <button id="mobile-mainmenu-btn" class="btn btn-light btn-md" type="button"
-              title="Menú principal" aria-label="Abrir menú principal"
-              aria-haspopup="true" aria-expanded="false">
-        <i class="fas fa-th-large" aria-hidden="true"></i>
-        <span class="izzy-mainmenu-text ml-2">Menú</span>
-      </button>
-      <div id="mobile-mainmenu" class="dropdown-menu dropdown-menu-center shadow"
-           aria-labelledby="mobile-mainmenu-btn"></div>
-    </div>
-  </div>
-
-  <!-- Botón de alternar menú lateral (sidebar) -->
-  <button class="btn izzy-navbar-menu-toggle order-1 order-lg-0" id="sidebarToggle"
-          type="button" title="Mostrar u ocultar menú lateral"
-          aria-label="Mostrar u ocultar menú lateral" aria-controls="sidenavAccordion" aria-expanded="false" disabled>
-    <i class="fas fa-bars" aria-hidden="true" style="color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;"></i>
-  </button>
-
-  <!-- Control de pantalla completa del navbar. Se mantiene al navegar la preferencia. -->
-  <button id="izzy-persistent-fullscreen" class="btn btn-primary btn-sm order-1 order-lg-0"
-          type="button" title="Activar pantalla completa" aria-label="Activar pantalla completa"
-          aria-pressed="false">
-    <i class="fas fa-expand" aria-hidden="true"></i>
-  </button>
-
-  <!-- Menú principal (versión desktop) -->
-  <ul class="navbar-nav d-none d-lg-flex">
+  <div class="izzy-quick-strip"><ul class="izzy-quick-items" data-quick-inline>
     <li class="nav-item"><a class="nav-link link menu-item reporteVentas" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" style="display:none"><i class="fas fa-file-invoice-dollar fa-lg mr-2"></i>Reporte Ventas</a></li>
     <li class="nav-item"><a class="nav-link link menu-item reporteCotizacion" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCotizacion/" style="display:none"><i class="fas fa-file-signature fa-lg mr-2"></i>Reporte Cotización</a></li>
     <li class="nav-item"><a class="nav-link link menu-item reporteCompras" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" style="display:none"><i class="fas fa-shopping-cart fa-lg mr-2"></i>Reporte Compras</a></li>
@@ -43,19 +14,56 @@
     <li class="nav-item"><a class="nav-link link menu-item pagarProveedores" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>pagarProveedores/" style="display:none"><i class="fas fa-file-invoice fa-lg mr-2"></i>CXP Proveedores</a></li>
     <li class="nav-item"><a class="nav-link link menu-item inventario" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>inventario/" style="display:none"><i class="fas fa-exchange-alt fa-lg mr-2"></i>Movimientos</a></li>
     <li class="nav-item"><a class="nav-link link menu-item transferencia" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>transferencia/" style="display:none"><i class="fas fa-boxes fa-lg mr-2"></i>Inventario</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nomina</a></li>
+    <li class="nav-item"><a class="nav-link link menu-item nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nómina</a></li>
     <li class="nav-item"><a class="nav-link link menu-item asistencia" href="#" id="marcarAsistencia"><i class="fas fa-user-clock fa-lg mr-2"></i>Asistencia</a></li>
-  </ul>
+  </ul></div>
+  <div class="izzy-top-more">
+    <button id="mobile-mainmenu-btn" class="izzy-top-control" type="button" title="Accesos rápidos"
+            aria-label="Accesos rápidos" aria-controls="mobile-mainmenu" aria-expanded="false" disabled>
+      <i class="fas fa-th-large" aria-hidden="true"></i><span class="izzy-more-desktop">Más</span><span class="izzy-more-mobile">Menú</span>
+    </button>
+    <div id="mobile-mainmenu" class="izzy-top-panel izzy-quick-panel" aria-labelledby="mobile-mainmenu-btn" hidden>
+      <strong class="izzy-panel-title">Accesos rápidos</strong>
+      <ul class="izzy-quick-items"></ul>
+      <p class="izzy-top-empty" data-quick-empty hidden>No hay accesos disponibles.</p>
+    </div>
+  </div>
+  <!-- Botón de alternar menú lateral (sidebar) -->
+  <button class="izzy-top-control" id="sidebarToggle"
+          type="button" title="Mostrar u ocultar menú lateral"
+          aria-label="Mostrar u ocultar menú lateral" aria-controls="sidenavAccordion" aria-expanded="false" disabled>
+    <i class="fas fa-bars" aria-hidden="true"></i>
+  </button>
 
-  <!-- Navbar usuario -->
-  <ul class="navbar-nav ml-auto mr-0 mr-md-3 my-2 my-md-0 navbar-nav-user">
-    <li class="nav-item dropdown mx-1">
-      <a class="nav-link dropdown-toggle position-relative izzy-nav-bell" id="notification-bell" href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+  <!-- Control de pantalla completa del navbar. Se mantiene al navegar la preferencia. -->
+  <button id="izzy-persistent-fullscreen" class="izzy-top-control"
+          type="button" title="Activar pantalla completa" aria-label="Activar pantalla completa"
+          aria-pressed="false">
+    <i class="fas fa-expand" aria-hidden="true"></i>
+  </button>
+
+  <div class="izzy-top-tools">
+    <button class="izzy-top-control" id="izzy-nav-search-button" type="button" title="Buscar en IZZY" aria-label="Buscar en IZZY"
+            aria-controls="izzy-nav-search" aria-expanded="false" disabled><i class="fas fa-search" aria-hidden="true"></i></button>
+    <section id="izzy-nav-search" class="izzy-top-panel izzy-search-panel" aria-label="Buscar en IZZY" hidden>
+      <label class="sr-only" for="izzy-nav-query">Buscar módulos, reportes o funciones</label>
+      <div class="izzy-search-field"><i class="fas fa-search" aria-hidden="true"></i>
+        <input id="izzy-nav-query" type="search" placeholder="Buscar módulos, reportes o funciones" autocomplete="off" role="combobox"
+               aria-autocomplete="list" aria-controls="izzy-nav-results" aria-expanded="false">
+        <button class="izzy-top-control" type="button" data-search-clear aria-label="Borrar búsqueda" title="Borrar búsqueda" hidden><i class="fas fa-times" aria-hidden="true"></i></button>
+      </div>
+      <p class="izzy-top-empty" data-search-status role="status"></p>
+      <ul id="izzy-nav-results" role="listbox" aria-label="Resultados"></ul>
+    </section>
+  </div>
+  <ul class="navbar-nav-user">
+    <li class="nav-item dropdown">
+      <button class="izzy-top-control izzy-nav-bell" id="notification-bell" type="button" aria-label="Notificaciones" title="Notificaciones" aria-controls="izzy-notifications-panel" aria-expanded="false">
         <i class="far fa-bell"></i><span id="notification-count" class="izzy-notification-badge" style="display:none;"></span>
-      </a>
-      <div class="dropdown-menu dropdown-menu-right notification-dropdown izzy-notification-panel" aria-labelledby="notification-bell">
+      </button>
+      <div id="izzy-notifications-panel" class="izzy-top-panel izzy-notification-panel" aria-labelledby="notification-bell" hidden>
         <div class="izzy-panel-heading">
-          <strong>Notificaciones</strong>
+          <strong>Notificaciones <span id="notification-dropdown-count" class="account-pill account-pill--info" hidden></span></strong>
           <button type="button" class="izzy-panel-link" id="izzy-mark-notifications-read">Marcar como leídas</button>
         </div>
         <div id="izzy-notification-items" aria-live="polite">
@@ -66,23 +74,22 @@
         <div id="izzy-aviso-facturacion" style="display:none" aria-live="polite">
           <span id="izzy-aviso-facturacion-texto" class="sr-only"></span>
         </div>
-        <a class="dropdown-item d-flex align-items-center" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>DetallesFacturacion/" style="display:none!important">
-          <span id="notification-dropdown-count">0</span>
-        </a>
         <button type="button" class="izzy-all-notifications" id="izzy-view-all-notifications">Ver todas las notificaciones <i class="fas fa-arrow-right ml-2"></i></button>
       </div>
     </li>
     <li class="nav-item dropdown">
-      <a class="nav-link dropdown-toggle d-flex align-items-center" id="userDropdown" href="#" role="button" aria-haspopup="true" aria-expanded="false" data-izzy-user-dropdown="1">
-        <span class="izzy-user-avatar"><i class="fas fa-building" aria-hidden="true"></i></span><span id="user_session" class="izzy-user-name mr-1"></span>
-      </a>
-      <div class="dropdown-menu dropdown-menu-right user-dropdown izzy-user-panel" aria-labelledby="userDropdown">
+      <button type="button" class="izzy-top-control" id="userDropdown" title="Mi cuenta" aria-label="Mi cuenta"
+              aria-controls="izzy-user-panel" aria-expanded="false">
+        <span class="izzy-user-avatar"><i class="fas fa-building" aria-hidden="true"></i></span><span id="user_session" class="izzy-user-name"></span><i class="fas fa-angle-down izzy-user-chevron" aria-hidden="true"></i>
+      </button>
+      <div id="izzy-user-panel" class="izzy-top-panel izzy-user-panel" aria-labelledby="userDropdown" hidden>
         <div class="izzy-user-panel-heading">
           <span class="izzy-user-panel-avatar"><i class="fas fa-building" aria-hidden="true"></i></span>
           <div class="izzy-user-panel-identity">
             <strong id="izzy-user-menu-display-name">Mi empresa</strong>
             <small>Mi cuenta</small>
           </div>
+          <span id="izzy-user-role" class="account-pill account-pill--info" hidden></span>
         </div>
         <a class="dropdown-item izzy-account-action" href="#" id="cambiar_contraseña_usuarios_sistema"><i class="fas fa-key izzy-account-icon izzy-account-icon-key"></i> Modificar Contraseña</a>
         <a href="#izzyAccountSecurity" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>

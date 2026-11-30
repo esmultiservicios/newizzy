@@ -32,10 +32,10 @@ class DynamicNavbar {
         
         $query = "
             SELECT m.menu_id, m.name, m.icon, m.descripcion
-            FROM plan p
-            INNER JOIN menu_plan mp ON p.planes_id = mp.planes_id
-            INNER JOIN menu m ON mp.menu_id = m.menu_id
-            WHERE m.visible = 1 AND mp.estado = 1
+            FROM menu m
+            WHERE m.visible = 1
+              AND EXISTS (SELECT 1 FROM menu_plan portal JOIN plan p ON p.planes_id = portal.planes_id
+                          WHERE portal.menu_id = m.menu_id AND portal.estado = 1)
             ORDER BY m.orden ASC, m.menu_id ASC";
         
         $result = $this->conexion->query($query);
@@ -55,11 +55,10 @@ class DynamicNavbar {
         
         $query = "
             SELECT sm.submenu_id, sm.name, sm.icon, sm.descripcion
-            FROM plan p
-            INNER JOIN submenu_plan sp ON p.planes_id = sp.planes_id
-            INNER JOIN submenu sm ON sp.submenu_id = sm.submenu_id
-            WHERE sm.visible = 1 AND sp.estado = 1 
-            AND sm.menu_id = ?
+            FROM submenu sm
+            WHERE sm.visible = 1 AND sm.menu_id = ?
+              AND EXISTS (SELECT 1 FROM submenu_plan portal JOIN plan p ON p.planes_id = portal.planes_id
+                          WHERE portal.submenu_id = sm.submenu_id AND portal.estado = 1)
             ORDER BY sm.orden ASC, sm.submenu_id ASC";
         
         $stmt = $this->conexion->prepare($query);
@@ -82,11 +81,10 @@ class DynamicNavbar {
         
         $query = "
             SELECT sm1.submenu1_id, sm1.name, sm1.icon, sm1.descripcion
-            FROM plan p
-            INNER JOIN submenu1_plan sp1 ON p.planes_id = sp1.planes_id
-            INNER JOIN submenu1 sm1 ON sp1.submenu1_id = sm1.submenu1_id
-            WHERE sm1.visible = 1 AND sp1.estado = 1 
-            AND sm1.submenu_id = ?
+            FROM submenu1 sm1
+            WHERE sm1.visible = 1 AND sm1.submenu_id = ?
+              AND EXISTS (SELECT 1 FROM submenu1_plan portal JOIN plan p ON p.planes_id = portal.planes_id
+                          WHERE portal.submenu1_id = sm1.submenu1_id AND portal.estado = 1)
             ORDER BY sm1.orden ASC, sm1.submenu1_id ASC";
         
         $stmt = $this->conexion->prepare($query);
@@ -101,13 +99,6 @@ class DynamicNavbar {
         }
         
         return $submenus1;
-    }
-    
-    // Determinar si el usuario actual tiene permisos para ver el menú
-    private function tienePermiso($id, $tipo) {
-        // Aquí puedes implementar la lógica para verificar permisos
-        // Por ahora asumimos que todos tienen permiso
-        return true;
     }
     
     // Generar el HTML del navbar dinámicamente
@@ -133,7 +124,7 @@ class DynamicNavbar {
             if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $menu_name)) continue;
             $menu_descripcion = $menu['descripcion'];
             $menu_icon = $menu['icon'];
-            $display = $this->tienePermiso($menu_id, 'menu') ? '' : 'style="display:none"';
+
             
             // Obtener los submenús de nivel 1 para este menú
             $submenus = $this->getSubmenus($menu_id);
@@ -141,7 +132,7 @@ class DynamicNavbar {
             // Si no hay submenús, es un enlace directo
             if (empty($submenus)) {
                 $html .= '
-                <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $menu_name . '/" id="' . $menu_name . '" ' . $display . '>
+                <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $menu_name . '/" id="' . $menu_name . '" data-nav-level="menu">
                     <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                     <span class="menu-text">' . htmlspecialchars($menu_descripcion, ENT_QUOTES, 'UTF-8') . '</span>
                 </a>';
@@ -149,7 +140,7 @@ class DynamicNavbar {
                 // Si tiene submenús, es un menú desplegable
                 $html .= '
                 <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
-                    aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" ' . $display . '>
+                    aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" data-nav-level="menu">
                     <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                     <span class="menu-text">' . htmlspecialchars(ucfirst($menu_descripcion), ENT_QUOTES, 'UTF-8') . '</span>
                     <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
@@ -163,7 +154,7 @@ class DynamicNavbar {
                     if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $submenu_name)) continue;
                     $submenu_descripcion = $submenu['descripcion'];
                     $submenu_icon = $submenu['icon'];
-                    $submenu_display = $this->tienePermiso($submenu_id, 'submenu') ? '' : 'style="display:none"';
+
                     
                     // Obtener los submenús de nivel 2 para este submenú
                     $submenus1 = $this->getSubmenus1($submenu_id);
@@ -171,14 +162,14 @@ class DynamicNavbar {
                     // Si no hay submenús de nivel 2, es un enlace directo
                     if (empty($submenus1)) {
                         $html .= '
-                        <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu_name . '/" id="' . $submenu_name . '" ' . $submenu_display . '>
+                        <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu_name . '/" id="' . $submenu_name . '" data-nav-level="submenu">
                             <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div><span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                         </a>';
                     } else {
                         // Si tiene submenús de nivel 2, es un menú desplegable
                         $html .= '
                         <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
-                            aria-expanded="false" aria-controls="' . $submenu_name . 'Collapse" id="' . $submenu_name . '" ' . $submenu_display . '>
+                            aria-expanded="false" aria-controls="' . $submenu_name . 'Collapse" id="' . $submenu_name . '" data-nav-level="submenu">
                             <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                             <span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                             <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down fa-lg"></i></div>
@@ -192,10 +183,10 @@ class DynamicNavbar {
                             if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $submenu1_name)) continue;
                             $submenu1_descripcion = $submenu1['descripcion'];
                             $submenu1_icon = $submenu1['icon'];
-                            $submenu1_display = $this->tienePermiso($submenu1_id, 'submenu1') ? '' : 'style="display:none"';
+
                             
                             $html .= '
-                            <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu1_name . '/" id="' . $submenu1_name . '" ' . $submenu1_display . '>
+                            <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu1_name . '/" id="' . $submenu1_name . '" data-nav-level="submenu1">
                                 <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu1_icon, ENT_QUOTES, 'UTF-8') . '"></i></div><span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu1_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                             </a>';
                         }

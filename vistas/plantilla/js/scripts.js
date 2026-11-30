@@ -126,7 +126,7 @@ document.addEventListener('DOMContentLoaded', function () {
         body.classList.toggle('izzy-sidebar-drawer', drawer);
         menu.setAttribute('aria-busy', String(!available() || (rail && !iconsReady)));
         toggle.setAttribute('aria-expanded', String(drawer));
-        const label = rail ? 'Expandir menú lateral' : 'Mostrar solo iconos';
+        const label = rail ? 'Expandir menú' : 'Contraer menú';
         compactButton.setAttribute('aria-label', label);
         compactButton.setAttribute('aria-pressed', String(rail));
         compactButton.title = label;
@@ -168,13 +168,22 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function openBranch(control) {
+    function openBranch(control, byHover = false) {
         const group = groupFor(control);
         if (!group) return;
         const depth = panels[0]?.group.contains(control) ? 1 : 0;
-        const opened = panels[depth]?.control === control;
+        const previous = panels[depth];
+        if (previous?.control === control) {
+            if (byHover) return;
+            if (previous.byHover) {
+                previous.byHover = false;
+                group.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
+                return;
+            }
+            closePanels(depth);
+            return;
+        }
         closePanels(depth);
-        if (opened) return;
         let marker;
         if (dock.matches) {
             marker = document.createComment('submenú lateral');
@@ -185,11 +194,11 @@ document.addEventListener('DOMContentLoaded', function () {
         group.classList.add('show');
         control.classList.remove('collapsed');
         control.setAttribute('aria-expanded', 'true');
-        panels.push({control, group, marker});
+        panels.push({control, group, marker, byHover});
         render();
         if (dock.matches) {
             placePanels();
-            if (panels[depth]?.group === group) group.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
+            if (!byHover && panels[depth]?.group === group) group.querySelector('a.nav-link:not(.perm-hidden)')?.focus({preventScroll:true});
         }
     }
 
@@ -203,6 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
     toggle.addEventListener('click', () => {
         if (hasModal() || dock.matches) return;
         if (mobileOpen) { closeDrawer(true); return; }
+        document.dispatchEvent(new Event('izzy:sidebar-open'));
         mobileOpen = true;
         render();
         requestAnimationFrame(() => { if (mobileOpen) closeButton.focus(); });
@@ -229,6 +239,35 @@ document.addEventListener('DOMContentLoaded', function () {
             else if (panels.length) closePanels();
         }
     }, true);
+    document.addEventListener('pointerover', event => {
+        if (event.pointerType !== 'mouse' || !dock.matches || !available() || hasModal() ||
+            document.querySelector('.izzy-topbar [aria-expanded="true"]')) return;
+        const link = event.target.closest('a.nav-link');
+        if (!link || link.contains(event.relatedTarget) || link.classList.contains('perm-hidden')) return;
+        const siblingPanel = panels.find(item => item.group.contains(link));
+        if (!sidebar.contains(link) && !siblingPanel) return;
+        if (link.hasAttribute('data-sidebar-branch')) openBranch(link, true);
+        else {
+            const depth = siblingPanel ? 1 : 0;
+            if (panels[depth]?.byHover) closePanels(depth);
+        }
+    });
+    document.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const firstHover = panels.findIndex(item => item.byHover);
+        if (firstHover < 0 || sidebar.contains(event.target) || panels.some(item => item.group.contains(event.target))) return;
+        const crossesGap = panels.some(({group}, depth) => {
+            const from = (depth ? panels[depth - 1].group : sidebar).getBoundingClientRect();
+            const to = group.getBoundingClientRect();
+            return event.clientX >= from.right && event.clientX <= to.left &&
+                event.clientY >= Math.min(from.top, to.top) && event.clientY <= Math.max(from.bottom, to.bottom);
+        });
+        if (!crossesGap) closePanels(firstHover);
+    }, {passive:true});
+    document.addEventListener('izzy:top-panel-open', () => {
+        if (mobileOpen) closeDrawer();
+        else closePanels();
+    });
     document.addEventListener('keydown', event => {
         if (event.key === ' ' && event.target.matches?.('[data-sidebar-branch]')) {
             event.preventDefault();
@@ -286,159 +325,3 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('pointerdown', trackActivity, true);
     document.addEventListener('keydown', trackActivity, true);
 });
-
-// === Botón "Menú principal" para el topnav (sin tocar tu HTML) ===
-(function () {
-    // Evita duplicar si el script se inyecta dos veces
-    if (window.__topMenuInjected) return;
-    window.__topMenuInjected = true;
-  
-    // 1) Localizar la topbar y el UL del menú principal (el PRIMERO, no el de usuario)
-    var $topbar   = $('.sb-topnav').first();
-    var $menuUL   = $topbar.find('> ul.navbar-nav').first(); // tu UL de Reporte Ventas, etc.
-    var $fsBtn    = $('#global-fullscreen-btn');             // para insertar el botón después
-    if (!$topbar.length || !$menuUL.length || !$fsBtn.length) return;
-  
-    // 2) Crear botón y contenedor colapsable
-    var $btn = $(
-      '<button id="topMenuBtn" type="button" class="btn btn-outline-light btn-sm ml-3 d-none" ' +
-        'data-toggle="collapse" data-target="#mainTopMenu" ' +
-        'aria-controls="mainTopMenu" aria-expanded="false" aria-label="Menú principal">' +
-        '<i class="fas fa-list mr-2"></i> Menú principal' +
-      '</button>'
-    );
-  
-    var $wrap = $('<div id="mainTopMenu" class="collapse navbar-collapse"></div>');
-  
-    // 3) Insertar en el DOM (después del botón de fullscreen)
-    $btn.insertAfter($fsBtn);
-    $wrap.insertAfter($btn);
-  
-    // 4) Mover TU UL dentro del contenedor colapsable
-    //    (le ponemos un id para referencias futuras)
-    $menuUL.attr('id', 'topMenuList').appendTo($wrap);
-  
-    // 5) Mostrar/ocultar el botón SOLO si hay items visibles (tras permisos)
-    function updateTopMenuVisibility() {
-      // .menu-item es la clase que ya tienen tus <a>; evaluamos si están visibles
-      var visibles = $wrap.find('.menu-item:visible').length;
-      if (visibles > 0) {
-        $btn.removeClass('d-none').show();
-      } else {
-        $btn.addClass('d-none').hide();
-        $wrap.collapse('hide');
-      }
-    }
-  
-    // 6) Cerrar al hacer clic fuera (cuando esté abierto)
-    $(document).on('click', function (e) {
-      var abierto = $wrap.hasClass('show');
-      if (!abierto) return;
-      var clickEnWrap = $wrap.is(e.target) || $wrap.has(e.target).length > 0;
-      var clickEnBtn  = $btn.is(e.target)  || $btn.has(e.target).length > 0;
-      if (!clickEnWrap && !clickEnBtn) $wrap.collapse('hide');
-    });
-  
-    // 7) Desktop vs móvil
-    function syncDesktopMobile() {
-      var isDesktop = window.innerWidth >= 992; // >= lg
-      if (isDesktop) {
-        // en desktop mantenemos el menú visible inline
-        if (!$wrap.hasClass('show')) $wrap.addClass('show');
-      } else {
-        // en tablet/móvil arranca cerrado
-        $wrap.removeClass('show');
-      }
-    }
-  
-    // 8) Observador de cambios de estilo/permisos (si tus permisos cambian display:none)
-    var node = $wrap.get(0);
-    if (node && 'MutationObserver' in window) {
-      var obs = new MutationObserver(function (muts) {
-        var needs = muts.some(function (m) {
-          return (m.type === 'attributes' && m.attributeName === 'style') || m.type === 'childList';
-        });
-        if (needs) updateTopMenuVisibility();
-      });
-      obs.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
-    }
-  
-    // 9) Hooks públicos: llama esto después de actualizar permisos
-    window.updateTopMenuVisibility = updateTopMenuVisibility;
-    window.syncTopMenuLayout = syncDesktopMobile;
-  
-    // 10) Arranque
-    $(function () {
-      syncDesktopMobile();
-      updateTopMenuVisibility();
-    });
-  
-    // 11) Redimensionado
-    var t;
-    $(window).on('resize', function () {
-      clearTimeout(t);
-      t = setTimeout(function () {
-        syncDesktopMobile();
-        updateTopMenuVisibility();
-      }, 120);
-    });
-  })();
-
-  // ===== Menú principal móvil: clona los .menu-item del menú desktop =====
-(function () {
-    function buildMobileMenu() {
-      var container = document.getElementById('mobile-mainmenu');
-      if (!container) return;
-  
-      container.innerHTML = '';
-      // Todos los links con clase .menu-item del menú grande
-      var links = document.querySelectorAll('.navbar-nav.d-none.d-lg-flex .nav-link.menu-item');
-  
-      links.forEach(function (a) {
-        var item = a.cloneNode(true);           // conserva clases (reporteVentas, transferencia, etc.)
-        item.classList.remove('nav-link');
-        item.classList.add('dropdown-item');
-  
-        // Respeta display:none (permisos)
-        var s = window.getComputedStyle(a);
-        item.style.display = (s.display === 'none') ? 'none' : '';
-  
-        container.appendChild(item);
-      });
-  
-      // Cerrar dropdown al hacer clic en un ítem visible
-      container.addEventListener('click', function (e) {
-        var t = e.target.closest('.dropdown-item');
-        if (t && t.style.display !== 'none') {
-          var btn = document.getElementById('mobile-mainmenu-btn');
-          if (btn && typeof $ === 'function' && $.fn.dropdown) $(btn).dropdown('hide');
-        }
-      });
-    }
-  
-    // Construir al cargar
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', buildMobileMenu);
-    } else {
-      buildMobileMenu();
-    }
-  
-    // Si tu app llama a actualizarPermisos(), reconstruir después
-    if (typeof window.actualizarPermisos === 'function') {
-      var original = window.actualizarPermisos;
-      window.actualizarPermisos = function () {
-        var p = original.apply(this, arguments);
-        try {
-          if (p && typeof p.then === 'function') {
-            p.finally(buildMobileMenu);
-          } else {
-            setTimeout(buildMobileMenu, 0);
-          }
-        } catch (_) {
-          setTimeout(buildMobileMenu, 0);
-        }
-        return p;
-      };
-    }
-  })();
-  

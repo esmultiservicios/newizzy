@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/mainModel.php';
+require_once __DIR__.'/IzzyTwoFactor.php';
 require_once __DIR__.'/correo/emailTemplates.php';
 
 /** Los enlaces se verifican en DB_MAIN. El validador nunca se guarda en la cola. */
@@ -105,6 +106,7 @@ final class IzzyPasswordLinks
 
             $encrypted = (new mainModel())->encryption($password);
             $tenant = $account['db'] ?: DB_MAIN;
+            $tenantUser = $user;
             if ($tenant !== DB_MAIN) {
                 if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $tenant) || (int)$account['db_imported'] !== 1 || (int)$account['customer_active'] !== 1) return false;
                 $stmt = $this->main->prepare("SELECT users_id FROM `$tenant`.users
@@ -128,6 +130,7 @@ final class IzzyPasswordLinks
             $stmt->bind_param('i', $user);
             $stmt->execute();
             $stmt->close();
+            IzzyTwoFactor::revokeMobile($this->main, $tenant, $tenantUser);
             $this->main->commit();
             return true;
         } finally {

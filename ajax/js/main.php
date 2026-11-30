@@ -1473,7 +1473,6 @@ actualizarPermisos();
 // Actualizar permisos cada 5 minutos
 setInterval(actualizarPermisos, 300000); // 300000 ms = 5 minutos
 
-let renovar = false;
 let tiempoRestante = 0;
 
 async function mostrarNotificacionRenovacion(tiempoRestante) {
@@ -1493,12 +1492,7 @@ async function mostrarNotificacionRenovacion(tiempoRestante) {
             closeOnClickOutside: false            
         }).then(async (value) => {
             if (value) {
-                // Si el usuario elige renovar
-                const renovacionExitosa = await renovarSesion();
-                if (renovacionExitosa) {
-                    // Solo actualizamos la bitácora si la renovación fue exitosa
-                    await actualizarBitacora();
-                }
+                await renovarSesion();
             }
             resolve(value);
         });
@@ -1507,7 +1501,10 @@ async function mostrarNotificacionRenovacion(tiempoRestante) {
 
 async function renovarSesion() {
     try {
-        const response = await fetch('<?php echo SERVERURL;?>core/renovar_sesion.php');
+        const response = await fetch('<?php echo SERVERURL;?>core/renovar_sesion.php', {
+            method:'POST', credentials:'same-origin',
+            headers:{'X-Izzy-Activity':document.body.dataset.sessionActivityToken || ''}
+        });
         const data = await response.json();
 
         if (data.success) {
@@ -1573,21 +1570,13 @@ async function actualizarBitacora() {
 }
 
 async function validarSesion() {
-    const response = await fetch('<?php echo SERVERURL;?>core/verificar_sesion.php?renovar=' + renovar.toString());
+    const response = await fetch('<?php echo SERVERURL;?>core/verificar_sesion.php');
     const data = await response.json();
 
     if (data.estado === 'expired') {
         mostrarNotificacionExpiracion();
     } else if (data.estado === 'show_notification') {
-        const isRenewed = await mostrarNotificacionRenovacion(data.tiempoRestante);
-
-        if (isRenewed) {
-            renovar = true;
-            // Llamar a renovarSesion solo si la renovación no está en curso
-            if (!data.renovar) {
-                renovarSesion();
-            }
-        }
+        await mostrarNotificacionRenovacion(data.tiempoRestante);
     }
 }
 
@@ -1817,6 +1806,7 @@ function obtenerPrivilegioUsuarioAsync() {
 // --- 4) Orquestador (cubre sidebar + topbar) SIN AJAX SÍNCRONO
 function actualizarPermisos() {
     $('#sidenavAccordion, .sb-topnav').addClass('nav-loading');
+    document.dispatchEvent(new Event('izzy:nav-permissions-start'));
     ocultarTodoNavbar();
 
     obtenerPrivilegioUsuarioAsync()
@@ -1833,6 +1823,7 @@ function actualizarPermisos() {
         })
         .always(function() {
             $('#sidenavAccordion, .sb-topnav').removeClass('nav-loading');
+            document.dispatchEvent(new Event('izzy:nav-permissions-ready'));
 
             /*
              * El menú principal móvil se construye a partir de los enlaces
@@ -3122,27 +3113,44 @@ $('#formProveedores #departamento_proveedores').on('change', function() {
 //FIN PROVEEDORES
 
 //INICIO FORMULARIO CAMBIAR CONTRAEÑA
-let previousPasswordValid = false;
-let passwordCheck = 0;
-$('#contranaterior').on('input', function () {
-    passwordCheck++;
-    previousPasswordValid = false;
-    $(this).removeClass('is-valid is-invalid');
-}).on('blur', async function () {
-    const version = ++passwordCheck;
-    if (!this.value) return;
-    try {
-        const response = await $.post('<?= SERVERURL ?>core/consultar_pass.php', {contranaterior: this.value});
-        if (version !== passwordCheck) return;
-        previousPasswordValid = String(response).trim() === '1';
-        $(this).toggleClass('is-valid', previousPasswordValid).toggleClass('is-invalid', !previousPasswordValid);
-        if (!previousPasswordValid) showNotify('warning', 'Cambiar contraseña', 'Revisa tu contraseña actual.');
-    } catch {
-        if (version !== passwordCheck) return;
-        previousPasswordValid = false;
-        showNotify('error', 'Cambiar contraseña', 'No se pudo verificar la contraseña actual.');
-    }
+let changingPassword = false;
+let passwordModalVersion = 0;
+const $passwordForm = $('#form-cambiarcontra');
+const $passwordModal = $('#ModalContraseña');
+const $passwordFactor = $('#izzy-password-code');
+
+$passwordForm.on('submit', async function (event) {
+    event.preventDefault();
+    if (changingPassword || $('#Modalcambiarcontra_Edit').prop('disabled') || !this.reportValidity()) return;
+    changingPassword = true;
     mostrarRequisitos();
+    const version = passwordModalVersion;
+    try {
+        const response = await $.ajax({url: this.action, method: 'POST', data: $(this).serialize(), dataType: 'json'});
+        showNotify('success', 'Cambiar contraseña', response.message);
+        if (version === passwordModalVersion) {
+            $passwordModal.trigger('izzy:form-baseline').modal('hide');
+        }
+    } catch (error) {
+        if (version !== passwordModalVersion) return;
+        const response = error.responseJSON;
+        if (response?.code === 'factor_required') {
+            $('#izzy-password-factor').prop('hidden', false);
+            $passwordFactor.prop({disabled: false, required: true}).trigger('focus');
+        } else if (response?.code === 'factor_invalid') {
+            $passwordFactor.val('').trigger('focus');
+        } else if (response?.code === 'incorrect_password' || response?.code === 'credential_changed') {
+            $('#contranaterior').addClass('is-invalid').trigger('focus');
+        }
+        const fallback = error.status === 401 ? 'Tu sesión terminó. Vuelve a iniciar sesión.'
+            : error.status === 403 ? 'La solicitud no está autorizada.'
+            : error.status === 503 ? 'El servidor está temporalmente fuera de servicio.'
+            : 'No se pudo comunicar con el servidor. Inténtalo de nuevo.';
+        showNotify(error.status >= 500 || !error.status ? 'error' : 'warning', 'Cambiar contraseña', response?.message || fallback);
+    } finally {
+        changingPassword = false;
+        mostrarRequisitos();
+    }
 });
 
 // Mantener los requisitos visibles y validar las tres entradas conjuntamente.
@@ -3173,13 +3181,19 @@ function mostrarRequisitos() {
         this.classList.toggle('is-complete', index < count);
     });
     form.find('#mensaje_cambiar_contra').text(count + ' de 5 requisitos cumplidos');
-    $('#Modalcambiarcontra_Edit').prop('disabled', !previousPasswordValid || password === form.find('#contranaterior').val() || !match || !checked.every(Boolean));
+    const previous = form.find('#contranaterior').val();
+    const missingFactor = !$passwordFactor.prop('disabled') && !/^[0-9]{6}$/.test($passwordFactor.val());
+    $('#Modalcambiarcontra_Edit').prop('disabled', changingPassword || !previous || password === previous || !match || missingFactor || !checked.every(Boolean));
 }
 
-$('#form-cambiarcontra').on('input', 'input[type="password"], input[type="text"]', mostrarRequisitos);
+$passwordForm.on('input', 'input[type="password"], input[type="text"]', function () {
+    if (this.id === 'contranaterior') $(this).removeClass('is-invalid');
+    mostrarRequisitos();
+});
 $('#ModalContraseña').on('hidden.bs.modal', function () {
-    passwordCheck++;
-    previousPasswordValid = false;
+    passwordModalVersion++;
+    $('#izzy-password-factor').prop('hidden', true);
+    $passwordFactor.prop({disabled: true, required: false}).val('');
     $('#contranaterior, #nuevacontra, #repcontra').removeClass('is-valid is-invalid').val('').attr('type', 'password');
     mostrarRequisitos();
 });
@@ -3694,7 +3708,7 @@ function modal_colaboradores() {
 }
 
 function getPuestoColaboradores() {
-    $.ajax({
+    return $.ajax({
         url: "<?php echo SERVERURL; ?>core/getPuestoColaboradores.php",
         type: "POST",
         dataType: "json",
@@ -3704,11 +3718,7 @@ function getPuestoColaboradores() {
             
             if(response.success) {
                 response.data.forEach(puesto => {
-                    select.append(`
-                        <option value="${puesto.puestos_id}">
-                            ${puesto.nombre}
-                        </option>
-                    `);
+                    select.append(new Option(puesto.nombre, puesto.puestos_id));
                 });
             } else {
                 select.append('<option value="">No hay colaboradores disponibles</option>');
@@ -3725,7 +3735,7 @@ function getPuestoColaboradores() {
 }
 
 function getEmpresaColaboradores() {
-    $.ajax({
+    return $.ajax({
         url: "<?php echo SERVERURL; ?>core/getEmpresa.php",
         type: "POST",
         dataType: "json",
@@ -3735,11 +3745,7 @@ function getEmpresaColaboradores() {
             
             if(response.success) {
                 response.data.forEach(empresa => {
-                    select.append(`
-                        <option value="${empresa.empresa_id}">
-                            ${empresa.nombre}
-                        </option>
-                    `);
+                    select.append(new Option(empresa.nombre, empresa.empresa_id));
                 });
                 
                 // Establecer valor por defecto si existe
@@ -3767,12 +3773,6 @@ function getEmpresaColaboradores() {
 $('#cambiar_contraseña_usuarios_sistema, [data-account-password]').on('click', function(e) {
     e.preventDefault();
 
-    $('#form-cambiarcontra').attr({
-        'data-form': 'update'
-    });
-    $('#form-cambiarcontra').attr({
-        'action': '<?php echo SERVERURL;?>ajax/modificarContrasenaAjax.php'
-    });
     // Resto del código para abrir el modal
     $('#ModalContraseña').modal({
         show: true,
@@ -4202,22 +4202,19 @@ $('#modal_registrar_colaboradores').on('hidden.bs.modal', function() {
     $('#izzy-colaborador-modal-title').text('Gestión de colaboradores');
 });
 $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
-    $('#izzy-colaborador-modal-title').text('Mi perfil');
     e.preventDefault();
-    $('#formColaboradores')[0].reset();
-    $('#estado_colaboradores').hide();
-
+    const trigger = this;
+    const $trigger = $(trigger);
+    if ($trigger.attr('aria-busy') === 'true' || $('#modal_registrar_colaboradores').hasClass('show')) return;
+    $trigger.attr('aria-busy', 'true');
+    const $profile = $('#modal_registrar_colaboradores');
     try {
-        // 1. Cargar código de cliente (espera a que termine)
-        await getCodigoCliente();
-        
-        // 2. Cargar datos del colaborador
-        const registro = await $.ajax({
-            url: '<?php echo SERVERURL;?>core/editarColaboradoresUsuario.php',
-            type: 'POST'
-        });
-
-        const valores = typeof registro === 'string' ? JSON.parse(registro) : registro;
+        const [valores] = await Promise.all([
+            $.ajax({url: '<?php echo SERVERURL;?>core/editarColaboradoresUsuario.php', type: 'POST', dataType: 'json'}),
+            getCodigoCliente(), getPuestoColaboradores(), getEmpresaColaboradores()
+        ]);
+        $('#izzy-colaborador-modal-title').text('Mi perfil');
+        $('#estado_colaboradores').hide();
         $('#modal_registrar_colaboradores').addClass('izzy-profile-modal');
         $('#izzy-profile-summary').removeClass('d-none');
         const nombre = String(valores[0] || 'Mi perfil').trim();
@@ -4237,12 +4234,14 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
         $('#edi_colaborador').show();
         $('#delete_colaborador').hide();
         
+        izzyRefreshSelect2($('#formColaboradores').find('select'));
+
         // Llenar valores del formulario
         $('#formColaboradores #nombre_colaborador_perfil').val(valores[0]).attr('readonly', false);
         $('#formColaboradores #identidad_colaborador').val(valores[1]).attr('readonly', false);
         $('#formColaboradores #telefono_colaborador').val(valores[2]).attr('readonly', false);
-        $('#formColaboradores #puesto_colaborador').val(valores[3]).attr('disabled', true);
-        $('#formColaboradores #colaborador_empresa_id').val(valores[4]).attr('disabled', true);
+        $('#formColaboradores #puesto_colaborador').val(valores[3]).prop('disabled', true).trigger('change.select2');
+        $('#formColaboradores #colaborador_empresa_id').val(valores[4]).prop('disabled', true).trigger('change.select2');
         $('#formColaboradores #colaborador_id').val(valores[9]);
         $('#formColaboradores #fecha_ingreso_colaborador').val(valores[7]).attr('disabled', true);
         $('#formColaboradores #fecha_egreso_colaborador').val(valores[8]).attr('disabled', true);
@@ -4261,16 +4260,12 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
 
         $('#formColaboradores #estado_colaborador').hide();
         
-        // Mostrar modal
-        $('#modal_registrar_colaboradores').modal({
-            show: true,
-            keyboard: false,
-            backdrop: 'static'
-        });
-
-    } catch (error) {
-        
-        showNotify("error", "Error", "No se pudo cargar el perfil");
+        await $profile.triggerHandler('izzy:profile-prepare');
+        $profile.modal({show: true, keyboard: false, backdrop: 'static'}, trigger);
+    } catch {
+        showNotify('error', 'Mi perfil', 'No se pudo cargar el perfil. Inténtalo de nuevo.');
+    } finally {
+        $trigger.removeAttr('aria-busy');
     }
 });
 
@@ -17206,6 +17201,7 @@ function esc(v) {
                 $('#izzyTwoFactorCode').trigger('focus');
             } else {
                 render(response.enabled === true, response.mobile);
+                if (action === 'confirm' || action === 'disable') reflectAuthenticator(response.enabled === true);
                 renderCompany(response.context);
                 $('#izzyTwoFactorQr').removeAttr('src');
                 $('#izzyTwoFactorKey').empty();
@@ -17300,14 +17296,28 @@ function esc(v) {
             if (version === centerGeneration) showNotify('error', 'Seguridad', 'No se pudo cargar el historial.');
         } finally { $older.prop('disabled', false); }
     });
-    async function loadCenter() {
+    function reflectAuthenticator(enabled) {
+        const protection = enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador';
+        $center.find('[data-security-status]').addClass('account-pill').removeAttr('title')
+            .toggleClass('is-enabled', enabled).text(enabled ? 'Activa' : 'Desactivada');
+        $center.find('[data-security-protection]').prop('hidden', false).toggleClass('is-enabled', enabled).text(protection);
+        $revoke.find('[data-revoke-code]').prop('hidden', !enabled);
+        $revoke.find('#revokeMobileCode').prop('required', enabled);
+        if ($('.izzy-profile-modal.show').length) {
+            $('[data-account-profile-state]').text(enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
+            $('[data-profile-protection]').prop('hidden', false).toggleClass('is-enabled', enabled).text(protection);
+        }
+    }
+    async function loadCenter(preserveHistory = false) {
         const version = ++centerGeneration;
-        $older.prop('hidden', true);
-        $center.find('[data-activity-count]').text('');
-        $center.find('[data-security-activity]').empty();
-        $center.find('[data-security-status]').removeClass('account-pill is-enabled').text('Consultando seguridad…');
-        showRevocation(false);
-        $showRevoke.prop('hidden', true);
+        const $list = $center.find('[data-security-activity]');
+        const hasHistory = preserveHistory && $list.children().length > 0;
+        if (!hasHistory) {
+            $older.prop('hidden', true);
+            $center.find('[data-activity-count]').text('');
+            $list.empty();
+        }
+        if (!preserveHistory) $center.find('[data-security-status]').removeClass('account-pill is-enabled').text('Consultando seguridad…');
         try {
             const result = await securityPost('overview');
             if (version !== centerGeneration) return;
@@ -17321,19 +17331,21 @@ function esc(v) {
                 $center.find('[data-security-' + field + ']').text(value || '');
                 $center.find('[data-security-' + field + '-row]').prop('hidden', !value);
             });
-            $center.find('[data-security-status]').addClass('account-pill').toggleClass('is-enabled', result.enabled).text(result.enabled ? 'Activa' : 'Desactivada');
-            $center.find('[data-security-protection]').prop('hidden', false).toggleClass('is-enabled', result.enabled)
-                .text(result.enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador');
+            reflectAuthenticator(result.enabled);
             $center.find('[data-mobile-count]').text('Sesiones móviles activas: ' + result.mobileSessions);
             $showRevoke.prop('hidden', !result.mobileSessions);
-            $revoke.find('[data-revoke-code]').prop('hidden', !result.enabled);
-            $revoke.find('#revokeMobileCode').prop('required', result.enabled);
-            renderActivity(result);
+            if (!hasHistory) renderActivity(result);
         } catch (error) {
-            if (version === centerGeneration) $center.find('[data-security-status]').text(error.responseJSON?.message || 'No se pudo consultar la cuenta.');
+            if (version !== centerGeneration) return;
+            const message = error.responseJSON?.message || 'No se pudo consultar la cuenta.';
+            if (!preserveHistory) $center.find('[data-security-status]').text(message);
+            else {
+                $center.find('[data-security-status]').attr('title', 'Último estado registrado');
+                showNotify('warning', 'Seguridad de la cuenta', message);
+            }
         }
     }
-    $center.on('show.bs.modal', loadCenter).on('hidden.bs.modal', () => {
+    $center.on('show.bs.modal', () => loadCenter()).on('hidden.bs.modal', () => {
         centerGeneration++;
         showRevocation(false);
         $revoke[0].reset();
@@ -17346,29 +17358,34 @@ function esc(v) {
             const response = await securityPost('revoke_mobile', {password: $('#revokeMobilePassword').val(), code: $('#revokeMobileCode').val()});
             this.reset();
             showNotify('success', 'Seguridad', response.message);
-            await loadCenter();
+            showRevocation(false);
+            await loadCenter(true);
         } catch (error) {
             showNotify('error', 'Seguridad', error.responseJSON?.message || 'No se pudo cerrar la sesión móvil.');
         } finally { button.prop('disabled', false); }
     });
-    function profileState() {
+    async function profileState() {
         const field = $('[data-account-profile-state]');
-        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
-        field.text('Consultando estado…');
-        securityPost('overview').done(response => {
+        if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) {
+            field.text('Estado no disponible en Demo público');
+            return;
+        }
+        try {
+            const response = await securityPost('overview');
             field.text(response.enabled ? 'Verificación en dos pasos activa' : 'Verificación en dos pasos desactivada');
             $('[data-account-profile-email]').val(response.identity.email || '');
-            $('[data-profile-protection]').prop('hidden', false).toggleClass('is-enabled', response.enabled).text(response.enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador');
+            $('[data-profile-protection]').prop('hidden', false).toggleClass('is-enabled', response.enabled)
+                .text(response.enabled ? 'Cuenta protegida por 2FA' : 'Cuenta sin autenticador');
             $('[data-profile-activity]').prop('hidden', !response.activity[0]?.fecha);
             $('[data-account-profile-role]').text(response.identity.role);
             $('[data-account-profile-last]').text(response.activity[0]?.fecha || '');
-        }).fail(() => field.text('Estado no disponible'));
+        } catch {
+            field.text('Estado no disponible');
+        }
     }
-    $('#modal_registrar_colaboradores').on('shown.bs.modal', function () {
-        if ($(this).hasClass('izzy-profile-modal')) profileState();
-    });
+    $('#modal_registrar_colaboradores').on('izzy:profile-prepare', profileState);
     $dialog.on('hidden.bs.modal', () => {
-        if ($center.hasClass('show')) loadCenter();
+        if ($center.hasClass('show')) loadCenter(true);
         if ($('.izzy-profile-modal.show').length) profileState();
     });
     $('#izzy-profile-security').on('click', function () {
@@ -17433,6 +17450,7 @@ function esc(v) {
     let challenged = false;
     const messages = {
         SupportDenied: 'Verifica tu contraseña y que tu cuenta tenga permisos de soporte.',
+        SupportEnrollmentRequired: 'Configura la verificación en dos pasos para el operador y para la cuenta autorizada del cliente antes de cambiar de perfil.',
         ErrorPinInvalido: 'El código o el PIN del cliente no coincide o ya venció.',
         ErrorVacio: 'Completa el código del cliente, el PIN y tu contraseña.',
         ErrorS: 'La cuenta de soporte del cliente no está disponible.',

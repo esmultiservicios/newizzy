@@ -112,7 +112,14 @@ class DynamicNavbar {
     
     // Generar el HTML del navbar dinámicamente
     public function generarNavbar() {
+        $base = htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8');
         $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion" aria-label="Menú lateral">
+            <div class="izzy-sidebar-header">
+                <a class="izzy-sidebar-brand" href="' . $base . 'dashboard/" aria-label="IZZY, ir al Dashboard"><span class="izzy-sidebar-mark" aria-hidden="true"><img src="' . $base . 'vistas/plantilla/img/logos/logo.svg" alt="" width="126" height="33"></span><strong>IZZY</strong></a>
+                <button class="izzy-sidebar-control" data-sidebar-compact type="button" aria-pressed="false" aria-label="Mostrar solo iconos" title="Mostrar solo iconos"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
+                <button class="izzy-sidebar-control" data-sidebar-close type="button" aria-label="Cerrar menú lateral" title="Cerrar menú lateral"><i class="fas fa-times" aria-hidden="true"></i></button>
+            </div>
+            <span class="izzy-sidebar-loading" role="status">Cargando navegación…</span>
             <div class="sb-sidenav-menu">
                 <div class="nav">';
 
@@ -123,6 +130,7 @@ class DynamicNavbar {
         foreach ($menus as $menu) {
             $menu_id = $menu['menu_id'];
             $menu_name = $menu['name'];
+            if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $menu_name)) continue;
             $menu_descripcion = $menu['descripcion'];
             $menu_icon = $menu['icon'];
             $display = $this->tienePermiso($menu_id, 'menu') ? '' : 'style="display:none"';
@@ -134,16 +142,16 @@ class DynamicNavbar {
             if (empty($submenus)) {
                 $html .= '
                 <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $menu_name . '/" id="' . $menu_name . '" ' . $display . '>
-                    <div class="sb-nav-link-icon"><i class="' . $menu_icon . '"></i></div>
-                    <span class="menu-text">' . $menu_descripcion . '</span>
+                    <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
+                    <span class="menu-text">' . htmlspecialchars($menu_descripcion, ENT_QUOTES, 'UTF-8') . '</span>
                 </a>';
             } else {
                 // Si tiene submenús, es un menú desplegable
                 $html .= '
                 <a class="nav-link collapsed link" href="#" data-toggle="collapse" data-target="#collapse' . ucfirst($menu_name) . '"
                     aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" ' . $display . '>
-                    <div class="sb-nav-link-icon"><i class="' . $menu_icon . '"></i></div>
-                    <span class="menu-text">' . ucfirst($menu_descripcion) . '</span>
+                    <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
+                    <span class="menu-text">' . htmlspecialchars(ucfirst($menu_descripcion), ENT_QUOTES, 'UTF-8') . '</span>
                     <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
                 </a>
                 <div class="collapse" id="collapse' . ucfirst($menu_name) . '" aria-labelledby="' . $menu_name . '" data-parent="#sidenavAccordion">
@@ -152,6 +160,7 @@ class DynamicNavbar {
                 foreach ($submenus as $submenu) {
                     $submenu_id = $submenu['submenu_id'];
                     $submenu_name = $submenu['name'];
+                    if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $submenu_name)) continue;
                     $submenu_descripcion = $submenu['descripcion'];
                     $submenu_icon = $submenu['icon'];
                     $submenu_display = $this->tienePermiso($submenu_id, 'submenu') ? '' : 'style="display:none"';
@@ -163,15 +172,15 @@ class DynamicNavbar {
                     if (empty($submenus1)) {
                         $html .= '
                         <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu_name . '/" id="' . $submenu_name . '" ' . $submenu_display . '>
-                            <div class="sb-nav-link-icon"><i class="' . $submenu_icon . '"></i></div><span class="menu-text">' . ucfirst(str_replace('_', ' ', $submenu_descripcion)) . '</span>
+                            <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div><span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                         </a>';
                     } else {
                         // Si tiene submenús de nivel 2, es un menú desplegable
                         $html .= '
                         <a class="nav-link collapsed link" href="#" data-toggle="collapse" data-target="#' . $submenu_name . 'Collapse"
                             aria-expanded="false" aria-controls="' . $submenu_name . 'Collapse" id="' . $submenu_name . '" ' . $submenu_display . '>
-                            <div class="sb-nav-link-icon"><i class="' . $submenu_icon . '"></i></div>
-                            <span class="menu-text">' . ucfirst(str_replace('_', ' ', $submenu_descripcion)) . '</span>
+                            <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
+                            <span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                             <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down fa-lg"></i></div>
                         </a>
                         <div class="collapse" id="' . $submenu_name . 'Collapse" aria-labelledby="' . $submenu_name . '">
@@ -180,13 +189,14 @@ class DynamicNavbar {
                         foreach ($submenus1 as $submenu1) {
                             $submenu1_id = $submenu1['submenu1_id'];
                             $submenu1_name = $submenu1['name'];
+                            if (!preg_match('/^[a-zA-Z0-9_-]+$/D', $submenu1_name)) continue;
                             $submenu1_descripcion = $submenu1['descripcion'];
                             $submenu1_icon = $submenu1['icon'];
                             $submenu1_display = $this->tienePermiso($submenu1_id, 'submenu1') ? '' : 'style="display:none"';
                             
                             $html .= '
                             <a class="nav-link link" href="' . htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') . $submenu1_name . '/" id="' . $submenu1_name . '" ' . $submenu1_display . '>
-                                <div class="sb-nav-link-icon"><i class="' . $submenu1_icon . '"></i></div><span class="menu-text">' . ucfirst(str_replace('_', ' ', $submenu1_descripcion)) . '</span>
+                                <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu1_icon, ENT_QUOTES, 'UTF-8') . '"></i></div><span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu1_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                             </a>';
                         }
                         
@@ -203,14 +213,11 @@ class DynamicNavbar {
         }
         
         $nombre_db_final = (string)$GLOBALS['db'];
-        if (DB_PREFIX !== null && str_starts_with($nombre_db_final, DB_PREFIX . "_")) {
-            $nombre_db_final = substr($nombre_db_final, strlen(DB_PREFIX) + 1);
-        }
+
         
         // Variables para WhatsApp
         $telefono_ws = "50489136844";
         $mensaje_ws = "Hola ES MULTISERVICIOS, nos gustaría que nos puedan brindar asistencia técnica, muchas gracias.";
-        $title = "ES MULTISERVICIOS";
         
         // Codificar mensaje para URL
         $mensaje_codificado = urlencode($mensaje_ws);
@@ -222,18 +229,14 @@ class DynamicNavbar {
             </div>
         </div>
         <div class="sb-sidenav-footer">
-            <div class="db-badge">
-                <i class="fas fa-database db-icon"></i>
-                <div class="db-info">
-                    <span class="db-label">Base de Datos:</span>
-                    <span class="db-name">' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</span>
-                </div>
-            </div>
+            <a href="' . $url_ws . '" class="izzy-sidebar-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="Soporte por WhatsApp" title="Soporte por WhatsApp">
+                <i class="fab fa-whatsapp" aria-hidden="true"></i>
+            </a>
+            <details class="izzy-sidebar-database">
+                <summary aria-label="Base de datos" title="Base de datos"><i class="fas fa-database" aria-hidden="true"></i><span><small>Base de datos</small><strong>' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</strong></span></summary>
+                <span class="izzy-sidebar-db-detail">' . htmlspecialchars($nombre_db_final, ENT_QUOTES, 'UTF-8') . '</span>
+            </details>
         </div>
-        
-        <a href="' . $url_ws . '" class="float-ws" target="_blank" data-toggle="tooltip" data-placement="top" title="'.$title.'">
-           <i class="fab fa-whatsapp my-float-ws"></i>
-        </a>
         </nav>';        
         
         return $html;

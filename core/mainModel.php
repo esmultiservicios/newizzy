@@ -106,23 +106,11 @@ class mainModel
 
 	// En tu mainModel.php agregamos:
 	public static function validarSesion() {
-		// Verificar si la sesión no está iniciada
-		if(session_status() === PHP_SESSION_NONE) {
-			session_start([
-				'name' => 'SD', 
-				'cookie_lifetime' => 86400,
-				'cookie_secure' => true,
-				'cookie_httponly' => true,
-				'cookie_samesite' => 'Lax'
-			]);
-			
-			if(!isset($_SESSION['user_sd'])) {
-				$_SESSION['user_sd'] = null;
-			}
-		}
-		
+		IzzyWebSession::start();
+		IzzyWebSession::enforce(time());
+
 		// Verificar si el usuario está logueado
-		if($_SESSION['user_sd'] === null) {
+		if(empty($_SESSION['user_sd'])) {
 			return [
 				"error" => true,
 				"mensaje" => "Debe iniciar sesión para acceder a esta función",

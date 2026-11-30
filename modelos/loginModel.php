@@ -33,32 +33,19 @@
 			return $result;
 		}		
 
-		protected function iniciar_sesion_admin_modelo($datos){
-			$username = $datos['username'];
-			$password = $datos['password'];
-			$db = $datos['db'];
-			
-			$estatus = 1;
-		
-			$mysqli = mainModel::connectionDBLocal($db);
-			
-			$query = "SELECT u.*, tu.nombre AS 'cuentaTipo', c.identidad
-				FROM users AS u
-				INNER JOIN tipo_user AS tu
-				ON u.tipo_user_id = tu.tipo_user_id 
-				INNER JOIN colaboradores AS c
-				ON u.colaboradores_id = c.colaboradores_id
-				WHERE BINARY u.username = ? AND u.password = ? AND u.estado = ?
-				GROUP BY u.tipo_user_id";
-		
-			$stmt = $mysqli->prepare($query);
-			$stmt->bind_param("ssi", $username, $password, $estatus);
-			$stmt->execute();
-			$result = $stmt->get_result();
-			$stmt->close();
-		
-			return $result;
-		}
+        protected function iniciar_sesion_soporte_modelo(string $database, int $customer): mysqli_result {
+            $db = $this->connectionDBLocal($database);
+            $stmt = $db->prepare("SELECT u.*, tu.nombre cuentaTipo, c.identidad
+                FROM users u JOIN tipo_user tu ON tu.tipo_user_id=u.tipo_user_id
+                JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id
+                WHERE BINARY u.username='admin' AND u.privilegio_id=1 AND u.estado=1 AND u.server_customers_id=?
+                LIMIT 2");
+            $stmt->bind_param('i', $customer);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            $stmt->close();
+            return $result;
+        }
 
         protected function obtener_server_customer_por_email_modelo($username){
             $mysqli_main = mainModel::connect_mysqli_main_server();

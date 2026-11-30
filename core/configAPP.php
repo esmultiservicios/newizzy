@@ -29,28 +29,12 @@
  * el contenido de la sesión y podría sobrescribir user_sd con null,
  * provocando que el login regrese nuevamente a la pantalla de acceso.
  */
-if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
-    $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
-    session_start([
-        'name' => 'SD',
-        'use_strict_mode' => 1,
-        'use_only_cookies' => 1,
-        'cookie_secure' => $https,
-        'cookie_httponly' => true,
-        'cookie_samesite' => 'Lax',
-    ]);
-}
-
-// Renovar el identificador de la sesión en la navegación web, una vez por intervalo.
-if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user_sd'])
-    && ($_SERVER['SCRIPT_FILENAME'] ?? '') !== ''
-    && realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__DIR__.'/../index.php')
-    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-    $now = time();
-    $_SESSION['izzy_session_rotated_at'] ??= $now;
-    if ($now - $_SESSION['izzy_session_rotated_at'] >= 900 && session_regenerate_id(true)) {
-        $_SESSION['izzy_session_rotated_at'] = $now;
-    }
+require_once __DIR__.'/IzzyWebSession.php';
+IzzyWebSession::start();
+IzzyWebSession::enforce(time());
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_SERVER['SCRIPT_FILENAME'] ?? '') !== ''
+    && realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__DIR__.'/../index.php')) {
+    IzzyWebSession::touch(time());
 }
 
 if (!isset($_SESSION['user_sd'])) {

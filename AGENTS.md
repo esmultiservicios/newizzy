@@ -57,3 +57,10 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 - Cliente / PIN se usa en producción desde Mi cuenta → Cambiar al perfil de un cliente. El servidor requiere una sesión autorizada de DB_MAIN, la contraseña actual y los TOTP activos para el operador y la cuenta de soporte del cliente. Este acceso cambia la sesión al perfil de soporte. Para volver al administrador, cierra sesión e inicia de nuevo.
 - Las altas TOTP usan IZZY como emisor. La etiqueta toma el correo o nombre de usuario y añade (Demo) en ese entorno. Una cuenta cliente incorpora su referencia empresarial para distinguir cuentas que comparten correo. Las entradas vinculadas anteriormente pueden conservar su etiqueta local. No hace falta desactivar ni volver a vincular el autenticador.
+
+## Cambios de contraseña, sesiones y navegación
+
+- Comprueba la contraseña vigente en el mismo POST que guarda el cambio. Usa la cuenta y empresa de la sesión, CSRF y TOTP cuando esté activo. Responde en JSON, separa los errores de sesión, permisos, Demo, credenciales y transporte. Mantén separados el guardado y el aviso por correo.
+- Prepara los datos y Select2 antes de presentar Mi perfil. Al actualizar Seguridad de la cuenta desde un diálogo hijo, conserva el historial paginado, el foco y el desplazamiento. Actualiza los indicadores en el mismo modal.
+- Reutiliza IzzyWebSession para iniciar, expirar y rotar las sesiones web. El tráfico periódico no sustituye la interacción del usuario. Los identificadores rotados permanecen marcados para rechazar su uso sin invalidar la cookie nueva.
+- Conserva un solo controlador del menú, actualiza sus controles cuando terminen los permisos y reutiliza el mismo DOM para los dos niveles. Persiste exclusivamente la preferencia visual de escritorio y tablet. En móvil el drawer se inicia cerrado.

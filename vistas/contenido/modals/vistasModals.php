@@ -765,6 +765,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL BUSQUEDA DE CLIENTES EN FACTURACION-->
 
 <!--INICIO MODAL CAMBIAR CONTRASEÑA -->
+<?php $_SESSION['izzy_password_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <div class="modal fade izzy-standard-modal izzy-standard-modal-md" id="ModalContraseña" tabindex="-1" aria-labelledby="ModalContraseña-title">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
@@ -776,11 +777,9 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
             </div>
 
             <div class="modal-body">
-                <form class="FormularioAjax" id="form-cambiarcontra" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
+                <form id="form-cambiarcontra" method="POST" action="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>ajax/modificarContrasenaAjax.php" autocomplete="off">
                     <div class="izzy-password-layout">
-                        
-                        <input type="hidden" name="id" id="id" value="<?php echo (int)$_SESSION['colaborador_id_sd']; ?>">
-                    <input type="hidden" id="id-registro" name="id-registro">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_password_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                         <div class="form-row account-card account-password-fields"><div class="col-12 mb-3">
                         <div class="account-section-heading"><span><i class="fas fa-lock"></i></span><div><strong>Seguridad de la cuenta</strong><p>Confirma tu contraseña actual y elige una nueva.</p></div></div><label class="required" for="contranaterior">Contraseña actual</label>
                         <div class="input-group">
@@ -799,6 +798,10 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             <input type="password" class="form-control" name="repcontra" id="repcontra" autocomplete="new-password" required>
                             <div class="input-group-append"><button type="button" class="btn btn-primary btn-toggle-password" aria-pressed="false" id="show_password3" data-input="repcontra" data-icon="icon3" aria-label="Mostrar u ocultar confirmar contraseña" title="Mostrar u ocultar confirmar contraseña"><i id="icon3" class="fas fa-eye" aria-hidden="true"></i></button></div>
                         </div><small id="izzy-password-match" role="status"></small>
+                    </div>
+                    <div class="col-12 mb-3" id="izzy-password-factor" hidden>
+                        <label class="required" for="izzy-password-code">Código de tu autenticador</label>
+                        <input type="text" class="form-control" name="factor" id="izzy-password-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled>
                     </div></div>
                         <div class="izzy-password-requirements"><div class="account-section-heading"><span><i class="fas fa-shield-alt" aria-hidden="true"></i></span><div><strong>Requisitos de seguridad</strong><p>Completa los cinco requisitos de protección.</p></div></div><div class="account-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
                             <div id="mensaje_cambiar_contra" aria-live="polite">0 de 5 requisitos cumplidos</div><ul title="La contraseña debe cumplir con todas estas características" id="list">

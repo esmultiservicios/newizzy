@@ -114,18 +114,10 @@ class loginControlador extends loginModel{
                 ];
 
                 if ($Consultacliente) {
-                    $datosLogin = [
-                        "username" => "admin",
-                        "password" => mainModel::encryption("C@M1Cl1n1c@r3"),
-                        "db" => $GLOBALS['db'],
-                    ];
-
-                    $result = loginModel::iniciar_sesion_admin_modelo($datosLogin);
-
-                    if ($result && $result->num_rows > 0) {
-                        $mantenimiento = true;
-                    }
-
+                    if ($GLOBALS['db'] === DB_MAIN) return json_encode(['', 'SupportDenied']);
+                    $result = $this->iniciar_sesion_soporte_modelo($GLOBALS['db'], (int)$consultaServeruser['server_customers_id']);
+                    if (!$result || $result->num_rows !== 1) return json_encode(['', 'SupportDenied']);
+                    $mantenimiento = true;
                 } else {
                     $result = loginModel::iniciar_sesion_modelo($datosLogin);
                 }
@@ -161,7 +153,7 @@ class loginControlador extends loginModel{
 
                     $insertarBitacora = mainModel::guardar_bitacora($datosBitacora);
 
-                    if ($insertarBitacora && session_regenerate_id(true)) {
+                    if ($insertarBitacora && IzzyWebSession::rotate(time())) {
                         if ($Consultacliente) $_SESSION = [];
                         $_SESSION['izzy_session_rotated_at'] = time();
                         $_SESSION['users_id_sd'] = $row['users_id'];
@@ -176,7 +168,11 @@ class loginControlador extends loginModel{
                         $_SESSION['codigo_bitacora_sd'] = $codigoB;
                         $_SESSION['identidad'] = $row['identidad'];
                         $_SESSION['codigoCliente'] = $codigoCliente;
+                        unset($_SESSION['izzy_obsolete_at']);
                         $_SESSION['session_time'] = time();
+                        $_SESSION['izzy_session_started_at'] = $_SESSION['session_time'];
+                        $_SESSION['izzy_last_activity'] = $_SESSION['session_time'];
+                        $_SESSION['izzy_activity_csrf'] = bin2hex(random_bytes(32));
 
                         if ($Consultacliente) {
                             $_SESSION['server_customers_id'] = $consultaServeruser['server_customers_id'];
@@ -323,20 +319,22 @@ class loginControlador extends loginModel{
             }
 
             $actorEnabled = IzzyTwoFactor::state($main, DB_MAIN, $actor) !== null;
+            if (!$actorEnabled || !$targetEnabled) {
+                unset($_SESSION['izzy_support_factor']);
+                return 'SupportEnrollmentRequired';
+            }
             $scope = hash_hmac('sha256', json_encode([$actor, $database, $target, $client, $pin]), SECRET_KEY);
             $grant = $_SESSION['izzy_support_factor'] ?? [];
             $hasGrant = ($grant['expires'] ?? 0) > time() && hash_equals($scope, $grant['scope'] ?? '');
 
-            if ($actorEnabled && !$hasGrant) {
+            if (!$hasGrant) {
                 unset($_SESSION['izzy_support_factor']);
                 $status = $this->checkLoginCode($main, DB_MAIN, $actor, 'izzy_otp', 'TwoFactor');
                 if ($status !== null) return $status;
-                if ($targetEnabled) $_SESSION['izzy_support_factor'] = ['scope'=>$scope, 'expires'=>time()+90];
+                $_SESSION['izzy_support_factor'] = ['scope'=>$scope, 'expires'=>time()+90];
             }
-            if ($targetEnabled) {
-                $status = $this->checkLoginCode($main, $database, $target, 'izzy_support_otp', 'SupportFactor');
-                if ($status !== null) return $status;
-            }
+            $status = $this->checkLoginCode($main, $database, $target, 'izzy_support_otp', 'SupportFactor');
+            if ($status !== null) return $status;
 
             unset($_SESSION['izzy_support_factor']);
             return null;
@@ -375,7 +373,7 @@ class loginControlador extends loginModel{
                       AND p.pin = ?
                       AND p.fecha_hora_inicio <= NOW()
                       AND p.fecha_hora_fin > NOW()
-                      AND sc.estado = 1
+                      AND sc.estado = 1 AND sc.sistema_id = 1 AND sc.db_imported = 1
                       LIMIT 1";
 
             $stmt = $mysqli->prepare($query);

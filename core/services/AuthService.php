@@ -369,7 +369,7 @@ final class IzzyApiAuthService {
         $hash = hash('sha256', $token);
         $conn = $this->modelo->connectionDBLocal(DB_MAIN);
         try {
-            $stmt=$conn->prepare('SELECT users_id, empresa_id, server_customers_id, db_cliente FROM api_auth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1');
+            $stmt=$conn->prepare('SELECT users_id, empresa_id, server_customers_id, db_cliente FROM api_auth_tokens WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW() AND created_at > NOW()-INTERVAL 15 MINUTE LIMIT 1');
             $stmt->bind_param('s',$hash); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
             if ($row) $this->validarEmpresaRegistradaEnConexion($conn, (string)$row['db_cliente'], (int)$row['server_customers_id']);
         } finally { $conn->close(); }
@@ -403,7 +403,7 @@ final class IzzyApiAuthService {
     }
 
     /**
-     * Crea una sesión móvil: Access Token (60 min) + Refresh Token (30 días).
+     * Crea una sesión móvil: Access Token (15 min) + familia de renovación (30 días absolutos).
      * Se guarda únicamente el hash SHA-256 de cada token.
      */
     private function crearSesionMovil(int $userId, int $empresaId, int $clienteId, string $db): array
@@ -433,7 +433,7 @@ final class IzzyApiAuthService {
                 $stmt = $cn->prepare(
                     'INSERT INTO api_auth_tokens '
                     . '(token_hash, users_id, empresa_id, server_customers_id, db_cliente, expires_at, refresh_family_id) '
-                    . 'VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE), ?)'
+                    . 'VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE), ?)'
                 );
                 if (!$stmt) {
                     throw new RuntimeException('Falta instalar la actualización SQL de la API.');
@@ -454,7 +454,7 @@ final class IzzyApiAuthService {
         return [
             'access_token' => $accessToken,
             'token_type' => 'Bearer',
-            'expires_in' => 3600,
+            'expires_in' => 900,
             'refresh_token' => $refreshToken,
             'refresh_expires_in' => 2592000
         ];
@@ -502,6 +502,16 @@ final class IzzyApiAuthService {
                     throw new DomainException('La sesión de renovación venció o fue revocada.');
                 }
 
+                $stmt = $cn->prepare('SELECT LEAST(DATE_ADD(MIN(created_at), INTERVAL 30 DAY), ?) AS deadline,
+                    TIMESTAMPDIFF(SECOND, NOW(), LEAST(DATE_ADD(MIN(created_at), INTERVAL 30 DAY), ?)) AS ttl
+                    FROM api_auth_refresh_tokens WHERE family_id=?');
+                $stmt->bind_param('sss', $sesion['expires_at'], $sesion['expires_at'], $familia);
+                $stmt->execute();
+                $lifetime = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                $refreshSeconds = (int)$lifetime['ttl'];
+                if ($refreshSeconds < 1) throw new DomainException('La sesión de renovación alcanzó su duración máxima.');
+
                 $userId = (int) $sesion['users_id'];
                 $empresaId = (int) $sesion['empresa_id'];
                 $clienteId = (int) $sesion['server_customers_id'];
@@ -530,18 +540,18 @@ final class IzzyApiAuthService {
                 $stmt = $cn->prepare(
                     'INSERT INTO api_auth_refresh_tokens '
                     . '(token_hash, family_id, users_id, empresa_id, server_customers_id, db_cliente, expires_at) '
-                    . 'VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))'
+                    . 'VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
-                $stmt->bind_param('ssiiis', $nuevoRefreshHash, $familia, $userId, $empresaId, $clienteId, $db);
+                $stmt->bind_param('ssiiiss', $nuevoRefreshHash, $familia, $userId, $empresaId, $clienteId, $db, $lifetime['deadline']);
                 $stmt->execute();
                 $stmt->close();
 
                 $stmt = $cn->prepare(
                     'INSERT INTO api_auth_tokens '
                     . '(token_hash, users_id, empresa_id, server_customers_id, db_cliente, expires_at, refresh_family_id) '
-                    . 'VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE), ?)'
+                    . 'VALUES (?, ?, ?, ?, ?, LEAST(DATE_ADD(NOW(), INTERVAL 15 MINUTE), ?), ?)'
                 );
-                $stmt->bind_param('siiiss', $nuevoAccessHash, $userId, $empresaId, $clienteId, $db, $familia);
+                $stmt->bind_param('siiisss', $nuevoAccessHash, $userId, $empresaId, $clienteId, $db, $lifetime['deadline'], $familia);
                 $stmt->execute();
                 $stmt->close();
 
@@ -559,9 +569,9 @@ final class IzzyApiAuthService {
                 return [
                     'access_token' => $nuevoAccess,
                     'token_type' => 'Bearer',
-                    'expires_in' => 3600,
+                    'expires_in' => min(900, $refreshSeconds),
                     'refresh_token' => $nuevoRefresh,
-                    'refresh_expires_in' => 2592000
+                    'refresh_expires_in' => $refreshSeconds
                 ];
             } catch (Throwable $e) {
                 if (!$transaccionFinalizada) {

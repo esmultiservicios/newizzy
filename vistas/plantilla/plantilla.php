@@ -83,13 +83,17 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
 
     <style>
         .perm-hidden { display: none !important; }
-        #sidenavAccordion.nav-loading,
-        .sb-topnav.nav-loading { visibility: hidden; }
+        #sidenavAccordion.nav-loading .sb-sidenav-menu { visibility: hidden; }
     </style>
 
 </head>
 
-<body class="sb-nav-fixed<?php echo $modoSoloLecturaPagoActivo ? ' izzy-payment-readonly' : ''; ?>">
+<body class="sb-nav-fixed<?php echo $modoSoloLecturaPagoActivo ? ' izzy-payment-readonly' : ''; ?>"
+<?php if (!empty($_SESSION['user_sd'])):
+    $_SESSION['izzy_activity_csrf'] ??= bin2hex(random_bytes(32)); ?>
+    data-session-activity="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>core/renovar_sesion.php"
+    data-session-activity-token="<?= htmlspecialchars($_SESSION['izzy_activity_csrf'], ENT_QUOTES, 'UTF-8') ?>"
+<?php endif; ?>>
     <?php
         if (defined('SISTEMA_PRUEBA_LABEL') && SISTEMA_PRUEBA_LABEL !== '') {
             echo '<div class="env-badge" data-toggle="tooltip" data-placement="left" title="Entorno de demostración - Datos no reales">

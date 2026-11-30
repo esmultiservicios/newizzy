@@ -101,8 +101,10 @@ try {
         $stmt->close();
         $activity = array_slice($rows, 0, 5);
         $next = count($rows)>5 ? (int)$activity[4]['id'] : null;
-        $stmt = $main->prepare('SELECT COUNT(DISTINCT family_id) total FROM api_auth_refresh_tokens
-            WHERE db_cliente=? AND users_id=? AND rotated_at IS NULL AND revoked_at IS NULL AND expires_at>NOW()');
+        $stmt = $main->prepare('SELECT COUNT(DISTINCT r.family_id) total FROM api_auth_refresh_tokens r
+            WHERE r.db_cliente=? AND r.users_id=? AND r.rotated_at IS NULL AND r.revoked_at IS NULL AND r.expires_at>NOW()
+            AND NOT EXISTS (SELECT 1 FROM api_auth_refresh_tokens origin
+                WHERE origin.family_id=r.family_id AND origin.created_at<=NOW()-INTERVAL 30 DAY)');
         $stmt->bind_param('si', $database, $id);
         $stmt->execute();
         $mobileSessions = (int)$stmt->get_result()->fetch_assoc()['total'];

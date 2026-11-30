@@ -23,7 +23,7 @@
   <!-- Botón de alternar menú lateral (sidebar) -->
   <button class="btn izzy-navbar-menu-toggle order-1 order-lg-0" id="sidebarToggle"
           type="button" title="Mostrar u ocultar menú lateral"
-          aria-label="Mostrar u ocultar menú lateral" aria-controls="layoutSidenav_nav">
+          aria-label="Mostrar u ocultar menú lateral" aria-controls="sidenavAccordion" aria-expanded="false" disabled>
     <i class="fas fa-bars" aria-hidden="true" style="color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;"></i>
   </button>
 

@@ -11,25 +11,48 @@
 	
 	class cambiarContraseñaModelo extends mainModel{
 
-        protected function cambiarClavePersonal(int $id, string $anterior, string $nueva): bool {
-            $db = $this->connection();
+        protected function cambiarClavePersonal(string $database, int $id, int $company, string $previous, string $next, string $factor): array|string {
+            require_once __DIR__.'/../core/IzzyTwoFactor.php';
+            if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $database) || $id < 1 || $company < 1) return 'forbidden';
+            $db = $this->connectionDBLocal(DB_MAIN);
+            $stmt = $db->prepare("SELECT u.password,u.email,u.server_customers_id,COALESCE(NULLIF(c.nombre,''),u.username) name
+                FROM `$database`.users u LEFT JOIN `$database`.colaboradores c ON c.colaboradores_id=u.colaboradores_id
+                WHERE u.users_id=? AND u.empresa_id=? AND u.estado=1");
+            $stmt->bind_param('ii', $id, $company);
+            $stmt->execute();
+            $account = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$account) return 'forbidden';
+            if (!hash_equals($account['password'], $previous)) return 'incorrect_password';
+
+            if (IzzyTwoFactor::state($db, $database, $id)) {
+                if ($factor === '') return 'factor_required';
+                if (!IzzyTwoFactor::verify($db, $database, $id, $factor)) return 'factor_invalid';
+            }
+
             $db->begin_transaction();
             try {
-                $stmt = $db->prepare('UPDATE users SET password=? WHERE users_id=? AND estado=1 AND BINARY password=?');
-                $stmt->bind_param('sis', $nueva, $id, $anterior);
+                $stmt = $db->prepare("UPDATE `$database`.users SET password=? WHERE users_id=? AND empresa_id=? AND estado=1 AND BINARY password=?");
+                $stmt->bind_param('siis', $next, $id, $company, $previous);
                 $stmt->execute();
                 $changed = $stmt->affected_rows === 1;
                 $stmt->close();
-                if ($changed && $GLOBALS['db'] !== DB_MAIN) {
-                    $main = str_replace(chr(96), chr(96).chr(96), DB_MAIN);
-                    $stmt = $db->prepare("UPDATE `$main`.users central JOIN users local ON local.email=central.email
-                        AND local.server_customers_id=central.server_customers_id SET central.password=? WHERE local.users_id=?");
-                    $stmt->bind_param('si', $nueva, $id);
-                    $stmt->execute();
-                    $stmt->close();
+                if (!$changed) {
+                    $db->rollback();
+                    return 'credential_changed';
                 }
+                if ($database !== DB_MAIN) {
+                    $stmt = $db->prepare('UPDATE users u JOIN server_customers sc ON sc.server_customers_id=u.server_customers_id
+                        SET u.password=? WHERE BINARY u.email=? AND u.server_customers_id=? AND BINARY sc.db=? AND sc.estado=1');
+                    $stmt->bind_param('ssis', $next, $account['email'], $account['server_customers_id'], $database);
+                    $stmt->execute();
+                    $duplicates = $stmt->affected_rows > 1;
+                    $stmt->close();
+                    if ($duplicates) throw new RuntimeException('Se encontró más de una credencial central.');
+                }
+                IzzyTwoFactor::revokeMobile($db, $database, $id);
                 $db->commit();
-                return $changed;
+                return ['email'=>$account['email'], 'name'=>$account['name']];
             } catch (Throwable $error) {
                 $db->rollback();
                 throw $error;

@@ -13,190 +13,51 @@
 	
 	class cambiarContraseñaControlador extends cambiarContraseñaModelo{
 
-		public function edit_contraseña_controlador(){
-
-			$validacion = mainModel::validarSesion();
-
-			if($validacion['error']) {
-				return mainModel::showNotification([
-					"title" => "Error de sesión",
-					"text" => $validacion['mensaje'],
-					"type" => "error",
-					"funcion" => "window.location.href = '".$validacion['redireccion']."'"
-				]);
-			}
-
-            $anterior = $_POST['contranaterior'] ?? null;
-            $nueva = $_POST['nuevacontra'] ?? null;
-            if (!is_string($anterior) || !is_string($nueva) || $anterior === '' || $nueva === $anterior
-                || $nueva !== ($_POST['repcontra'] ?? null) || !preg_match('/^.{8,}$/uD', $nueva)
-                || !preg_match('/[A-Z]/', $nueva) || !preg_match('/[a-z]/', $nueva)
-                || !preg_match('/[0-9]/', $nueva) || !preg_match('~[!@#$%&*¡?¿|°/+.:,;()\~<>-]~u', $nueva)) {
-                return $this->showNotification(['type'=>'warning','title'=>'Cambiar contraseña',
-                    'text'=>'Comprueba los requisitos y confirma una contraseña nueva diferente de la actual.']);
+        public function edit_contraseña_controlador(array $input): string {
+            $previous = $input['contranaterior'] ?? null;
+            $next = $input['nuevacontra'] ?? null;
+            if (!is_string($previous) || !is_string($next) || $previous === '' || strlen($previous) > 1024
+                || strlen($next) > 120 || $next === $previous || $next !== ($input['repcontra'] ?? null)
+                || !preg_match('/^.{8,}$/uD', $next) || !preg_match('/[A-Z]/', $next)
+                || !preg_match('/[a-z]/', $next) || !preg_match('/[0-9]/', $next)
+                || !preg_match('~[!@#$%&*¡?¿|°/+.:,;()\\~<>-]~u', $next)) {
+                return 'invalid_new';
             }
-            $database = new Database();
-            $users_id = (int)$_SESSION['user_sd'];
-            $query = $this->cambiarClavePersonal($users_id, $this->encryption($anterior), $this->encryption($nueva));
+            $database = (string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN);
+            $id = (int)$_SESSION['user_sd'];
+            $company = (int)$_SESSION['empresa_id_sd'];
+            $code = $input['factor'] ?? '';
+            $result = $this->cambiarClavePersonal($database, $id, $company, $this->encryption($previous),
+                $this->encryption($next), is_string($code) ? $code : '');
+            if (!is_array($result)) return $result;
 
-			if($query){
-
-				/* =========================================================
-				   OBTENER NOMBRE DEL COLABORADOR
-				   OJO: La tabla colaboradores NO tiene apellido
-				========================================================= */
-
-				$tablColaborador = "colaboradores";
-				$camposColaborador = ["nombre"];
-				$condicionesColaborador = ["colaboradores_id" => (int)$_SESSION['colaborador_id_sd']];
-				$orderBy = "";
-				$tablaJoin = "";
-				$condicionesJoin = [];
-
-				$resultadoColaborador = $database->consultarTabla(
-					$tablColaborador,
-					$camposColaborador,
-					$condicionesColaborador,
-					$orderBy,
-					$tablaJoin,
-					$condicionesJoin
-				);
-
-				$colaborador_nombre = "";
-
-				if (!empty($resultadoColaborador)) {
-					$colaborador_nombre = trim($resultadoColaborador[0]['nombre']);
-				}
-
-				if ($colaborador_nombre == "") {
-					$colaborador_nombre = "Usuario";
-				}
-			
-				/* =========================================================
-				   OBTENER CORREO DEL USUARIO
-				========================================================= */
-
-				$tablaUsuario = "users";
-				$camposUsuario = ["email", "server_customers_id"];
-				$condicionesUsuario = ["users_id" => $users_id];
-				$orderBy = "";
-				$tablaJoin = "";
-				$condicionesJoin = [];
-
-				$resultadoUsuario = $database->consultarTabla(
-					$tablaUsuario,
-					$camposUsuario,
-					$condicionesUsuario,
-					$orderBy,
-					$tablaJoin,
-					$condicionesJoin
-				);
-
-				$correo_usuario = "";
-				$server_customers_id = 0;
-				$estado = 1;
-
-				if (!empty($resultadoUsuario)) {
-					$correo_usuario = trim($resultadoUsuario[0]['email']);
-					$server_customers_id = trim($resultadoUsuario[0]['server_customers_id']);
-				}
-				
-				/* =========================================================
-				   OBTENER NOMBRE DE LA EMPRESA
-				========================================================= */
-
-				$empresa_id_sesion = $_SESSION['empresa_id_sd'];
-
-				$tablaEmpresa = "empresa";
-				$camposEmpresa = ["nombre"];
-				$condicionesEmpresa = ["empresa_id" => $empresa_id_sesion];
-				$orderBy = "";
-				$tablaJoin = "";
-				$condicionesJoin = [];
-
-				$resultadoEmpresa = $database->consultarTabla(
-					$tablaEmpresa,
-					$camposEmpresa,
-					$condicionesEmpresa,
-					$orderBy,
-					$tablaJoin,
-					$condicionesJoin
-				);
-			
-				$empresa_nombre = "";
-			
-				if (!empty($resultadoEmpresa)) {
-					$empresa_nombre = strtoupper(trim($resultadoEmpresa[0]['nombre']));
-				}
-
-				if ($empresa_nombre == "") {
-					$empresa_nombre = "IZZY";
-				}
-
-				/* =========================================================
-				   ENVÍO DE CORREO
-				   Si el correo falla, NO debe deshacer el cambio.
-				========================================================= */
-
-				if ($correo_usuario != "" && filter_var($correo_usuario, FILTER_VALIDATE_EMAIL)) {
-					try {
-						$sendEmail = new sendEmail();
-
-						$correo_tipo_id = "1";
-
-						$destinatarios = [
-							$correo_usuario => $colaborador_nombre
-						];
-
-						$bccDestinatarios = [];
-
-						$asunto = "Contraseña actualizada";
-                        $mensaje = emailTemplates::title($asunto, 'Cambio confirmado', 'success')
-                            .emailTemplates::card(['Cuenta afectada'=>$correo_usuario])
+            // Una respuesta del proveedor de correo no forma parte del resultado de la actualización.
+            unset($_SESSION['izzy_password_failures']);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                IzzyWebSession::rotate(time());
+                session_write_close();
+            }
+            if (filter_var($result['email'], FILTER_VALIDATE_EMAIL)) {
+                register_shutdown_function(static function () use ($result, $database, $company): void {
+                    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+                    ob_start();
+                    try {
+                        $title = 'Contraseña actualizada';
+                        $body = emailTemplates::title($title, 'Cambio confirmado', 'success')
+                            .emailTemplates::card(['Cuenta afectada'=>$result['email']])
                             .emailTemplates::notice('¿No reconoce este cambio?', 'Contacte con soporte para proteger su cuenta.', 'warning')
                             .emailTemplates::action('Revisar mi cuenta', emailTemplates::origin().'/login/', true);
-
-                        $archivos_adjuntos = [];
-
-						$sendEmail->enviarCorreo(
-							$destinatarios,
-							$bccDestinatarios,
-							$asunto,
-							$mensaje,
-							$correo_tipo_id,
-							$empresa_id_sesion,
-							$archivos_adjuntos,
-							'success'
-						);
-
-					} catch (Exception $e) {
-
-					} catch (Error $e) {
-
-					}
-				}
-				
-				$alert = [
-					"alert" => "cerrar",
-					"title" => "Registro modificado",
-					"text" => "La contraseña se ha cambiado satisfactoriamente",
-					"type" => "success",
-					"btn-class" => "btn-primary",
-					"btn-text" => "¡Bien Hecho!",
-				];
-
-			}else{
-				$alert = [
-					"alert" => "simple",
-					"title" => "Ocurrió un error inesperado",
-					"text" => "No hemos podido procesar su solicitud",
-					"type" => "error",
-					"btn-class" => "btn-danger"
-				];
-			}
-			
-			return mainModel::sweetAlert($alert);
-		}
+                        (new sendEmail($database))->enviarCorreo([$result['email']=>$result['name']], [],
+                            $title, $body, 1, $company, [], 'success');
+                    } catch (Throwable $error) {
+                        error_log('IZZY: no se pudo enviar el aviso de cambio de contraseña.');
+                    } finally {
+                        ob_end_clean();
+                    }
+                });
+            }
+            return 'changed';
+        }
 
         public function resetear_contraseña_controlador(){
             $result = static function (bool $ok, string $message): string {

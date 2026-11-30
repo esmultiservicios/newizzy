@@ -63,6 +63,30 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="description" content="" />
     <meta name="author" content="" />
+    <script>
+        const izzySidebarPreferences = (() => {
+            const dock = matchMedia('(min-width: 768px)');
+            const keys = {desktop: 'izzy.sidebar.compact', mobile: 'izzy.sidebar.mobile.compact'};
+            const preferences = {desktop: false, mobile: false};
+            for (const [mode, key] of Object.entries(keys)) {
+                try { preferences[mode] = localStorage.getItem(key) === '1'; } catch {}
+            }
+            const mode = () => dock.matches ? 'desktop' : 'mobile';
+            const compact = () => preferences[mode()];
+            const apply = () => document.documentElement.classList.toggle('izzy-sidebar-compact', compact());
+            apply();
+            dock.addEventListener('change', apply);
+            return {
+                dock, compact,
+                toggle() {
+                    const current = mode();
+                    preferences[current] = !preferences[current];
+                    try { localStorage.setItem(keys[current], preferences[current] ? '1' : '0'); } catch {}
+                    apply();
+                }
+            };
+        })();
+    </script>
     <title><?php echo htmlspecialchars(COMPANY, ENT_QUOTES, 'UTF-8');?></title>
     <link href="<?php echo $serverUrlSafe; ?>ajax/bootstrap/css/bootstrap.min.css?v=<?php echo rawurlencode($izzyAssetVersion('ajax/bootstrap/css/bootstrap.min.css')); ?>" rel="stylesheet" crossorigin="anonymous" />
     <link href="<?php echo $serverUrlSafe; ?>ajax/bootstrap/css/dataTables.bootstrap4.min.css?v=<?php echo rawurlencode($izzyAssetVersion('ajax/bootstrap/css/dataTables.bootstrap4.min.css')); ?>" rel="stylesheet" crossorigin="anonymous" />
@@ -82,11 +106,6 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     <link rel="shortcut icon" href="<?php echo $serverUrlSafe; ?>vistas/plantilla/img/icono.png?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/img/icono.png')); ?>">
 
     <style>.perm-hidden { display: none !important; } .sb-topnav.nav-loading .link { visibility: hidden; }</style>
-    <script>
-        try {
-            document.documentElement.classList.toggle('izzy-sidebar-pref-compact', localStorage.getItem('izzy.sidebar.compact') === '1');
-        } catch {}
-    </script>
 
 </head>
 

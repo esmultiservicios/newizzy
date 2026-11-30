@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const toggle = document.getElementById('sidebarToggle');
     if (!sidebar || !toggle || sidebar.dataset.ready) return;
 
-    const dock = matchMedia('(min-width: 768px)');
+    const {dock, compact, toggle: toggleCompact} = izzySidebarPreferences;
     const body = document.body;
     const root = document.documentElement;
     const compactButton = sidebar.querySelector('[data-sidebar-compact]');
@@ -93,11 +93,9 @@ document.addEventListener('DOMContentLoaded', function () {
         [/recursos|usuario|cliente|personal|empleado/, 'cyan'], [/reporte|consulta/, 'yellow'],
         [/cocina|produccion/, 'red'], [/conf|sistema|permiso/, 'blue']
     ];
-    let desktopCompact = root.classList.contains('izzy-sidebar-pref-compact');
-    let mobileCompact = false;
     let mobileOpen = false;
+    let iconsReady = !document.fonts;
 
-    const compact = () => dock.matches ? desktopCompact : mobileCompact;
     const path = value => value.replace(/\/+$/, '');
     const hasModal = () => document.querySelector('.modal.show, .swal-overlay--show-modal');
     const available = () => !sidebar.classList.contains('nav-loading');
@@ -121,22 +119,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function render() {
         const drawer = !dock.matches && mobileOpen;
         const rail = compact();
-        root.classList.toggle('izzy-sidebar-pref-compact', desktopCompact);
         sidebar.classList.toggle('show-mobile', drawer);
-        sidebar.classList.toggle('collapsed', rail);
         sidebar.classList.toggle('izzy-sidebar-inline-open', drawer && panels.length > 0);
         sidebar.inert = !dock.matches && !drawer;
         body.classList.toggle('sb-sidenav-toggled', drawer);
         body.classList.toggle('izzy-sidebar-drawer', drawer);
-        const loading = !available();
-        menu.setAttribute('aria-busy', String(loading));
-        toggle.disabled = compactButton.disabled = loading;
+        menu.setAttribute('aria-busy', String(!available() || (rail && !iconsReady)));
         toggle.setAttribute('aria-expanded', String(drawer));
         const label = rail ? 'Expandir menú lateral' : 'Mostrar solo iconos';
         compactButton.setAttribute('aria-label', label);
         compactButton.setAttribute('aria-pressed', String(rail));
         compactButton.title = label;
-        compactButton.querySelector('i').className = rail ? 'fas fa-angle-double-right' : 'fas fa-angle-double-left';
     }
 
     function closePanels(from = 0, restoreFocus = false) {
@@ -208,21 +201,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     toggle.addEventListener('click', () => {
-        if (!available() || hasModal() || dock.matches) return;
+        if (hasModal() || dock.matches) return;
         if (mobileOpen) { closeDrawer(true); return; }
         mobileOpen = true;
         render();
         requestAnimationFrame(() => { if (mobileOpen) closeButton.focus(); });
     });
     compactButton.addEventListener('click', () => {
-        if (dock.matches) {
-            desktopCompact = !desktopCompact;
-            try { localStorage.setItem('izzy.sidebar.compact', desktopCompact ? '1' : '0'); } catch {}
-            closePanels();
-        } else {
-            mobileCompact = !mobileCompact;
-            render();
-        }
+        toggleCompact();
+        if (dock.matches) closePanels();
+        else render();
     });
     closeButton.addEventListener('click', () => closeDrawer(true));
 
@@ -263,10 +251,20 @@ document.addEventListener('DOMContentLoaded', function () {
         if (panels.some(item => item.group === event.target)) placePanels();
     }, true);
     $(document).on('show.bs.modal', () => { if (mobileOpen) closeDrawer(); else closePanels(); });
-    document.addEventListener('izzy:nav-permissions-start', resetLayout);
+    document.addEventListener('izzy:nav-permissions-start', () => closePanels());
     document.addEventListener('izzy:nav-permissions-ready', render);
     render();
     sidebar.dataset.ready = 'true';
+    toggle.disabled = compactButton.disabled = false;
+
+    // The compact menu needs the glyphs to identify links when labels are hidden.
+    if (document.fonts) {
+        const finishIcons = () => {
+            iconsReady = true;
+            render();
+        };
+        document.fonts.load('900 1rem "Font Awesome 6 Free"').then(finishIcons, finishIcons);
+    }
 });
 
 document.addEventListener('DOMContentLoaded', function () {

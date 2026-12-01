@@ -17,7 +17,7 @@
     <li class="nav-item"><a class="nav-link link menu-item nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nómina</a></li>
     <li class="nav-item"><a class="nav-link link menu-item asistencia" href="#" id="marcarAsistencia"><i class="fas fa-user-clock fa-lg mr-2"></i>Asistencia</a></li>
   </ul></div>
-  <div class="izzy-top-more">
+  <div class="izzy-top-more is-empty">
     <button id="mobile-mainmenu-btn" class="izzy-top-control" type="button" title="Accesos rápidos"
             aria-label="Accesos rápidos" aria-controls="mobile-mainmenu" aria-expanded="false" disabled>
       <i class="fas fa-th-large" aria-hidden="true"></i><span class="izzy-more-desktop">Más</span><span class="izzy-more-mobile">Menú</span>

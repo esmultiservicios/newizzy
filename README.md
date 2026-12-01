@@ -760,7 +760,7 @@ Ejecuta desde la raíz de IZZY, pasando la ruta de archivo privado del entorno. 
 
 ~~~sh
 php scripts/migrarCriptografia.php --check /ruta/privada/.env
-php scripts/migrarCriptografia.php --apply /ruta/privada/.env
+php scripts/migrarCriptografia.php --apply /ruta/privada/.env --confirmar-base=DB_MAIN
 php scripts/migrarCriptografia.php --check /ruta/privada/.env
 ~~~
 
@@ -861,9 +861,9 @@ php scripts/migrarCriptografia.php --check "/ruta/privada/.env"
 php scripts/migrarCriptografia.php --check "/ruta/privada/.env" --correo BASE
 php scripts/migrarCriptografia.php --check "/ruta/privada/.env" --usuarios BASE
 
-php scripts/migrarCriptografia.php --apply "/ruta/privada/.env"
-php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --correo BASE
-php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --usuarios BASE
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --confirmar-base=DB_MAIN
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --correo BASE --confirmar-base=DB_MAIN
+php scripts/migrarCriptografia.php --apply "/ruta/privada/.env" --usuarios BASE --confirmar-base=DB_MAIN
 ```
 
 - Sin alcance adicional el comando migra TOTP en DB_MAIN. Correo y usuarios se
@@ -992,3 +992,134 @@ La ruta de un módulo registrado comprueba el permiso y el plan de dicha ruta y
 de sus ramas superiores. Las credenciales de integraciones API ya almacenan
 secretos y tokens como hashes. Un token solo conserva los alcances autorizados
 tanto al emitirlo como al utilizarlo.
+
+## IZZY v033 · Preparación de seguridad en Demo y producción
+
+### Administración del esquema
+
+DB_Cambios.sql es el SQL oficial para instalaciones existentes. La plantilla
+plantilla/plantilla_izzy.sql contiene el esquema final de cada cliente nuevo.
+Toda modificación estructural de cliente actualiza ambos archivos. La prueba
+de entrega importa la plantilla en una base nueva, actualiza una instalación
+anterior aislada y compara las dos. Conserva registros y configuración
+particular. Evita ejecutar el histórico completo como paso rutinario.
+
+| Bloque autorizado | Dónde | Contenido |
+| --- | --- | --- |
+| credenciales | DB_MAIN y clientes IZZY existentes | users y correo, InnoDB, tamaño de hash, configuración SMTP y Graph |
+| central-api | DB_MAIN | Tokens web de API móvil y renovación, límites de intentos, integraciones, autorización de empresas, proveedores, notificaciones de documentos y despacho |
+| central-seguridad | DB_MAIN | user_two_factor, user_two_factor_audit, izzy_password_links, izzy_web_sessions, izzy_mobile_sessions, izzy_two_factor_policies, izzy_recovery_codes, izzy_security_events, izzy_security_alert_state |
+
+Para inicializar un DB_MAIN vacío, importa la plantilla base en la base recién
+creada y aplica ambos bloques centrales de DB_Cambios.sql. La plantilla ya
+incorpora las columnas de credenciales. Una base de cliente se crea con el
+aprovisionador y la plantilla. Aplica los bloques centrales solo a DB_MAIN.
+Si una base de cliente antigua tiene copias de tablas centrales, consérvalas
+hasta revisar sus datos. La actualización no las borra.
+
+### Diagnóstico y bloques pendientes
+
+Diagnostica primero. Un resultado de inventario vacío o un error de visibilidad
+requiere comprobar el DB_MAIN declarado, el usuario de la conexión y el archivo
+SQL realmente utilizado. Las seis tablas de v030 estaban al final del SQL local;
+una copia antigua, un error anterior de importación o una selección de base
+equivocada son hipótesis hasta contrastar el registro de WEB01.
+
+**Laragon.** Ejecuta contra una copia aislada con un archivo de entorno privado e
+IZZY_ENV_FILE apuntando a esa copia. El diagnóstico incluye clientes IZZY ya
+importados aunque estén inactivos y excluye otros sistemas.
+
+```powershell
+Set-Location C:\laragon\www\newizzy
+php scripts/validar_configuracion.php --entorno=local --medir-argon2
+php scripts/diagnostico_esquema.php --entorno=local
+php scripts/diagnostico_esquema.php --entorno=local --base=CLIENTE_ACTUALIZADO --comparar=CLIENTE_NUEVO
+```
+
+**Demo.** Trabaja con la política del Demo público existente.
+
+```bash
+cd /home/esmultiservicios/public_html/demo.izzycloud.app
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/validar_configuracion.php --entorno=demo --medir-argon2
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/diagnostico_esquema.php --entorno=demo
+```
+
+Usa el DB_MAIN que devuelva ese entorno para sustituir BASE_DEMO y aplica
+solamente el bloque que corresponda al hallazgo. Ejemplo para las seis tablas
+de seguridad faltantes.
+
+```bash
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/diagnostico_esquema.php --entorno=demo --base=BASE_DEMO --aplicar=central-seguridad --confirmar-base=BASE_DEMO
+```
+
+**Producción.** Tras validar Demo y aprobar la ventana de producción:
+
+```bash
+cd /home/esmultiservicios/public_html/sistema.izzycloud.app
+df -h /home
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/validar_configuracion.php --entorno=produccion --medir-argon2
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/diagnostico_esquema.php --entorno=produccion
+```
+
+Ejemplos para bloques pendientes. Sustituye todos los nombres por los resultados
+del diagnóstico. El segundo comando aplica a la base IZZY registrada que lo
+necesita, incluida DB_MAIN si aparece con desajustes de credenciales.
+
+```bash
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/diagnostico_esquema.php --entorno=produccion --base=BASE_MAIN --aplicar=central-seguridad --confirmar-base=BASE_MAIN --confirmar-principal=BASE_MAIN
+/opt/cpanel/ea-php82/root/usr/bin/php scripts/diagnostico_esquema.php --entorno=produccion --base=BASE_IZZY --aplicar=credenciales --confirmar-base=BASE_IZZY --confirmar-principal=BASE_MAIN
+```
+
+Si falta la API central, usa central-api en el primer comando. Cada invocación
+reporta también lo que sigue pendiente en la base seleccionada. Un código 1
+indica diferencias o pendientes y un código 2 indica un error de ejecución o de
+confirmación. Usa de nuevo el diagnóstico tras cualquier DDL interrumpido.
+
+### Activación por etapas
+
+1. Respalda código, DB_MAIN, bases de clientes afectadas y archivos privados de
+   claves, incluida la llave externa si vive en archivo separado. Comprueba
+   capacidad con df, mantén una copia verificable fuera de WEB01 y ensaya su
+   restauración. Coordina pausa de cron de altas, escrituras y transacciones
+   con el operador. MariaDB confirma implícitamente gran parte del DDL. Registra
+   cada bloque aplicado e identifica escrituras posteriores al respaldo para
+   reconciliarlas si hay que restaurar.
+   [Confirmación implícita de MariaDB](https://mariadb.com/docs/server/reference/sql-statements/transactions/sql-statements-that-cause-an-implicit-commit)
+2. Conserva SECRET_KEY, SECRET_IV y METHOD. Configura una IZZY_CRYPTO_KEY de 64
+   caracteres hexadecimales generada de forma independiente por ambiente con
+   openssl rand -hex 32. Guarda el resultado fuera de capturas y registros.
+   En la primera transición deja IZZY_CRYPTO_PREVIOUS_KEY ausente. Mantén
+   IZZY_LEGACY_CRYPTO_RETIRED=0, IZZY_ARGON2ID=0 e IZZY_WEB_REGISTRY=0 para la
+   primera comprobación.
+3. Con el operador de WEB01 identifica el usuario del pool PHP-FPM y del cron.
+   Comprueba propietario, grupo y recorrido de directorios con stat y namei -l
+   sobre cada archivo privado. Si ambos procesos autorizados pueden leer como
+   el propietario, aplica chmod 600 al archivo concreto y repite el diagnóstico
+   CLI y un acceso web. Verifica también cron y los ficheros privados de Cocina
+   y API externa. El benchmark CLI informa una mediana y máximo de cinco
+   muestras. Para medir FPM usa accesos de prueba autorizados en Demo con la
+   concurrencia esperada y registra latencia, errores y memoria de los workers
+   antes de activar la producción.
+   [Configuración de pools PHP-FPM](https://www.php.net/manual/en/install.fpm.configuration.php)
+4. Habilita IZZY_ARGON2ID=1 tras el diagnóstico estructural y las pruebas de
+   recursos. Prueba inicio interno, cliente y móvil, cambio y recuperación de
+   contraseña. Habilita IZZY_WEB_REGISTRY=1 en una ventana separada. Los usuarios
+   con sesiones previas deben entrar otra vez. Prueba con dos navegadores y
+   confirma revocación central. Conserva 2FA voluntaria y la política pública
+   de Demo.
+5. Usa primero --check en scripts/migrarCriptografia.php para TOTP, --correo
+   BASE y --usuarios BASE según lo documentado en v030. Para --apply añade como
+   último argumento --confirmar-base=BASE_MAIN con el DB_MAIN real del entorno,
+   incluso al migrar un cliente. Aplica usuarios de clientes antes de DB_MAIN.
+   Repite --check hasta obtener cero pendientes, errores y concurrencias.
+   Conserva las claves independientes de Cocina e integraciones externas.
+6. Verifica Graph y SMTP con buzón controlado, autenticadores existentes, API,
+   aplicación instalada, PIN y cron en el entorno autorizado. Revisa trabajos
+   pendientes, enlaces emitidos y la ventana de 48 horas. Solo con autorización
+   expresa y respaldo verificable cambia IZZY_LEGACY_CRYPTO_RETIRED=1 y retira
+   SECRET_KEY y SECRET_IV del entorno activo. Conserva sus valores en un respaldo
+   protegido mientras alguna restauración dependa de ellos.
+7. Para revertir solo el retiro, restaura los valores históricos y pon el
+   indicador de retiro en 0. Para restaurar una versión que no lee Argon2id o
+   sobres nuevos, restaura coordinadamente datos, código y claves del mismo
+   punto tras reconciliar lo escrito después. Argon2id no es reversible.

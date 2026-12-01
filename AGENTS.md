@@ -11,7 +11,8 @@
 ## Implementación y entrega
 
 - Sigue la arquitectura actual y conserva los identificadores, las acciones documentadas y las políticas de seguridad existentes. Centraliza comportamientos compartidos y limita los cambios a módulos relacionados.
-- Versiona los cambios SQL de instalaciones existentes en DB_Cambios.sql y mantén plantilla/plantilla_izzy.sql actualizada para instalaciones nuevas.
+- Toda modificación estructural se versiona en DB_Cambios.sql y, cuando aplica a clientes, se incorpora al esquema final de plantilla/plantilla_izzy.sql. Mantén las estructuras exclusivas de DB_MAIN en los bloques centrales del SQL oficial.
+- Prueba la actualización de una base aislada y el alta con la plantilla. Compara tablas, columnas, motores, índices, restricciones y valores predeterminados con el diagnóstico estructural. Documenta diferencias intencionales. Aplica exclusivamente los bloques pendientes al esquema autorizado y preserva datos, permisos y configuraciones particulares.
 - Verifica sintaxis y comportamiento con los estados normales y de error. Cuando sea posible, comprueba la interfaz en escritorio, tablet y móvil, incluido el teclado, el desplazamiento y el cierre. Declara las pruebas que no se pudieron ejecutar.
 - Entrega un único ZIP comprimido con los cambios y proporciona título y descripción del commit con emojis.
 

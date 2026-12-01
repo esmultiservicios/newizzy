@@ -86,7 +86,7 @@ function izzyOptionalEnv(string $key): ?string
     return $value === false || $value === null || trim((string)$value) === '' ? null : (string)$value;
 }
 
-function izzyLoadEnvFile(string $envFile): array
+function izzyLoadEnvFile(string $envFile, ?array &$duplicates = null): array
 {
     if (!is_file($envFile)) {
         throw new RuntimeException(
@@ -138,6 +138,7 @@ function izzyLoadEnvFile(string $envFile): array
             }
         }
 
+        if ($duplicates !== null && array_key_exists($key, $values)) $duplicates[] = $key;
         $values[$key] = $value;
     }
     return $values;

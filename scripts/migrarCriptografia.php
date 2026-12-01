@@ -4,8 +4,13 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+$confirmation = null;
+if ($argc > 3 && str_starts_with($argv[$argc-1], '--confirmar-base=')) {
+    $confirmation = substr(array_pop($argv), strlen('--confirmar-base='));
+    $argc--;
+}
 if (!in_array($argc, [3, 5], true) || ($argc === 5 && !in_array($argv[3], ['--correo', '--usuarios'], true)) || !in_array($argv[1], ['--check', '--apply'], true) || !is_file($argv[2])) {
-    fwrite(STDERR, "Uso: php scripts/migrarCriptografia.php --check|--apply /ruta/privada/.env [--correo|--usuarios BASE]\n");
+    fwrite(STDERR, "Uso: php scripts/migrarCriptografia.php --check|--apply /ruta/privada/.env [--correo|--usuarios BASE] [--confirmar-base=DB_MAIN]\n");
     exit(2);
 }
 $apply = $argv[1] === '--apply';
@@ -20,6 +25,10 @@ try {
     require_once dirname(__DIR__).'/core/mainModel.php';
     require_once dirname(__DIR__).'/core/IzzyTwoFactor.php';
 
+    if ($apply && $confirmation !== DB_MAIN) {
+        fwrite(STDERR, "Para escribir confirma el DB_MAIN del entorno con --confirmar-base=DB_MAIN.\n");
+        exit(2);
+    }
     if (IzzyCrypto::activeId() === null) throw new RuntimeException();
     $connection = (new mainModel())->connectionDBLocal(DB_MAIN);
     if ($argc === 5) {

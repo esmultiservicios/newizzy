@@ -1350,6 +1350,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `impresora` WHERE `tipo` = 7);
 -- Consolidada en este archivo, no mantener scripts SQL separados.
 -- IMPORTANTE: respaldo previo de DB_MAIN y revisión de bloques históricos.
 -- ==============================================================
+-- IZZY BLOQUE INICIO central-api
 -- IZZY API | Script consolidado Fases 1 y 2, solo DB_MAIN.
 -- Respalde DB_MAIN antes de ejecutar. CREATE IF NOT EXISTS no borra registros.
 -- En instalaciones con tablas V007 existentes, no se reconstruyen ni vacían.
@@ -1590,6 +1591,8 @@ CREATE TABLE IF NOT EXISTS api_external_operations (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- IZZY BLOQUE FIN central-api
+
 -- Registro de cuentas IZZY. Aplicar antes de publicar el formulario.
 -- Ejecutar este bloque en DB_MAIN y en las bases de clientes existentes.
 -- Solo amplía campos presentes y convierte las tablas del alta si corresponde.
@@ -1705,6 +1708,7 @@ PREPARE izzy_stmt FROM @izzy_ddl;
 EXECUTE izzy_stmt;
 DEALLOCATE PREPARE izzy_stmt;
 
+-- IZZY BLOQUE INICIO central-seguridad
 -- IZZY | Verificación en dos pasos. Este bloque se aplica en DB_MAIN de cada entorno.
 CREATE TABLE IF NOT EXISTS user_two_factor (
     account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -1809,17 +1813,45 @@ CREATE TABLE IF NOT EXISTS izzy_mobile_sessions (
     KEY ix_izzy_mobile_sessions_started (started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-SET @izzy_correo_engine = IF(EXISTS (
-    SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-      AND TABLE_NAME='correo' AND ENGINE <> 'InnoDB'
-), 'ALTER TABLE correo ENGINE=InnoDB', 'SELECT 1');
-PREPARE izzy_correo_ddl FROM @izzy_correo_engine;
-EXECUTE izzy_correo_ddl;
-DEALLOCATE PREPARE izzy_correo_ddl;
-
 CREATE TABLE IF NOT EXISTS izzy_security_alert_state (
     account_db VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     user_id INT NOT NULL,
     last_read BIGINT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (account_db,user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- IZZY BLOQUE FIN central-seguridad
+
+-- IZZY BLOQUE INICIO credenciales
+
+-- Común a DB_MAIN y cada base IZZY existente. El CLI verifica users y correo.
+ALTER TABLE users ENGINE=InnoDB;
+ALTER TABLE users MODIFY password VARCHAR(255) COLLATE utf8mb4_spanish_ci NOT NULL;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='metodo_envio'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN metodo_envio ENUM(''SMTP'',''GRAPH'') COLLATE utf8mb4_spanish_ci NOT NULL DEFAULT ''SMTP'' AFTER correo_tipo_id');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='tenant_id'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN tenant_id VARCHAR(512) COLLATE utf8mb4_spanish_ci NULL AFTER smtp_secure');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='client_id'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN client_id VARCHAR(512) COLLATE utf8mb4_spanish_ci NULL AFTER tenant_id');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='client_secret'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN client_secret TEXT COLLATE utf8mb4_spanish_ci NULL AFTER client_id');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='graph_user'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN graph_user VARCHAR(150) COLLATE utf8mb4_spanish_ci NULL AFTER client_secret');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+SET @izzy_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='correo' AND COLUMN_NAME='save_to_sent_items'), 'SELECT 1', 'ALTER TABLE correo ADD COLUMN save_to_sent_items TINYINT(1) NOT NULL DEFAULT 1 AFTER graph_user');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+ALTER TABLE correo ENGINE=InnoDB, MODIFY password TEXT COLLATE utf8mb4_spanish_ci NOT NULL,
+    MODIFY tenant_id VARCHAR(512) COLLATE utf8mb4_spanish_ci NULL,
+    MODIFY client_id VARCHAR(512) COLLATE utf8mb4_spanish_ci NULL,
+    MODIFY client_secret TEXT COLLATE utf8mb4_spanish_ci NULL;
+-- IZZY BLOQUE FIN credenciales

@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') {
 
 require_once dirname(__DIR__) . '/core/izzyEnvironment.php';
 
-$options = getopt('', ['entorno:', 'exigir:']);
+$options = getopt('', ['entorno:', 'exigir:', 'medir-argon2']);
 $target = $options['entorno'] ?? (PHP_OS_FAMILY === 'Windows' ? 'local' : 'produccion');
 $requiredModule = $options['exigir'] ?? '';
 if (!is_string($target) || !in_array($target, ['produccion','demo','local'], true)
@@ -19,21 +19,45 @@ echo "Entorno solicitado: {$target}\nArchivo seleccionado: {$path}\n";
 if (getenv('IZZY_ENV_FILE')) echo "Aviso: IZZY_ENV_FILE tiene prioridad sobre la ruta predeterminada del entorno.\n";
 try {
     $file = izzyPrivateEnvFile($path);
-    $env = izzyLoadEnvFile($file);
+    $duplicates = [];
+    $env = izzyLoadEnvFile($file, $duplicates);
+    $required = izzyRequiredKeys($env);
 } catch (RuntimeException $error) {
     fwrite(STDERR, "CRÍTICO: ".$error->getMessage()."\n");
     exit(1);
 }
 
 echo "Archivo existente, privado y legible.\n";
+$securityIssues = array_map(static fn($key)=>"variable duplicada: ".$key, array_unique($duplicates));
+foreach (['IZZY_CRYPTO_KEY','IZZY_CRYPTO_PREVIOUS_KEY'] as $key) {
+    if (!empty($env[$key]) && !preg_match('/^[a-f0-9]{64}$/iD', $env[$key])) $securityIssues[] = "$key inválida";
+    echo "$key ".(empty($env[$key]) ? 'ausente' : 'configurada').PHP_EOL;
+}
+if (!empty($env['IZZY_CRYPTO_PREVIOUS_KEY']) && (empty($env['IZZY_CRYPTO_KEY'])
+    || strcasecmp($env['IZZY_CRYPTO_KEY'],$env['IZZY_CRYPTO_PREVIOUS_KEY'])===0)) {
+    $securityIssues[] = 'clave anterior sin clave activa distinta';
+}
+foreach (['IZZY_ARGON2ID','IZZY_WEB_REGISTRY','IZZY_LEGACY_CRYPTO_RETIRED'] as $key) {
+    $flag = $env[$key] ?? '0';
+    if (!in_array($flag,['0','1'],true)) $securityIssues[] = "$key debe ser 0 o 1";
+    echo "$key ".($flag==='1' ? 'activo' : 'inactivo').PHP_EOL;
+}
+if (($env['IZZY_ARGON2ID'] ?? '')==='1' && !in_array('argon2id',password_algos(),true)) $securityIssues[]='Argon2id no disponible';
+foreach ($securityIssues as $issue) echo "CRÍTICO: $issue".PHP_EOL;
+if (PHP_OS_FAMILY !== 'Windows') {
+    $owner = fileowner($file);
+    $group = filegroup($file);
+    printf("Archivo privado: UID %d · GID %d · modo %04o\n", $owner, $group, fileperms($file) & 0777);
+}
+
 if (PHP_OS_FAMILY !== 'Windows') {
     $permissions = fileperms($file);
     if ($permissions !== false && ($permissions & 0037) !== 0) {
         echo "Aviso: revise los permisos del archivo para limitar su acceso.\n";
     }
 }
-$missing = izzyMissingKeys($env, izzyRequiredKeys($env));
-echo 'Variables base presentes: '.implode(', ', array_diff(izzyRequiredKeys($env),$missing))."\n";
+$missing = izzyMissingKeys($env, $required);
+echo 'Variables base presentes: '.implode(', ', array_diff($required,$missing))."\n";
 if ($missing) echo 'CRÍTICO: faltan '.implode(', ', $missing).".\n";
 $extensions = ['mysqli','openssl','mbstring'];
 $missingExtensions = array_values(array_filter($extensions, static fn(string $name): bool => !extension_loaded($name)));
@@ -77,8 +101,22 @@ echo 'Opcionales sin ajustar en archivo: '.implode(', ', izzyMissingKeys($env, $
 $obsolete = array_intersect(['MYSQL_USER','MYSQL_PASS','CPANEL_PASSWORD','SSL_VERIFICATION','SISTEMA_PRUEBA','IZZY_ZYNKO_TEST_NUMBERS'],array_keys($env));
 if ($obsolete) echo 'Heredadas detectadas: '.implode(', ', $obsolete)."\n";
 $moduleLabels=['cpanel'=>'cPanel','whm'=>'WHM','cocina'=>'Cocina','api-externa'=>'API externa / ZYNKO','cron'=>'Cron de altas'];
-$failed = $missing || $missingExtensions || ($requiredModule !== '' && $modules[$moduleLabels[$requiredModule]]);
+$failed = $securityIssues || $missing || $missingExtensions || ($requiredModule !== '' && $modules[$moduleLabels[$requiredModule]]);
 echo $failed ? "Resultado: requiere corrección.\n" : "Resultado: configuración base disponible. Revise los módulos que utilizará.\n";
+if (array_key_exists('medir-argon2',$options)) {
+    if (!in_array('argon2id',password_algos(),true)) exit(1);
+    require_once dirname(__DIR__).'/core/IzzyPassword.php';
+    $samples = [];
+    for ($i=0;$i<5;$i++) {
+        $sample = bin2hex(random_bytes(32));
+        $start = hrtime(true);
+        $hash = IzzyPassword::encode($sample,'$argon2id$');
+        if (!IzzyPassword::verify($sample,$hash)) exit(1);
+        $samples[] = (hrtime(true)-$start)/1e6;
+    }
+    sort($samples);
+    printf("Argon2id CLI, hash + comprobación: mediana %.1f ms · máximo %.1f ms\n",$samples[2],$samples[4]);
+}
 echo "Alcance: comprobación local. Use process_jobs.php --check para confirmar la conexión a DB_MAIN y la cola.\n";
 exit($failed ? 1 : 0);
 

@@ -95,7 +95,8 @@
         <button type="button" class="izzy-all-notifications" id="izzy-view-all-notifications">Ver todas las notificaciones <i class="fas fa-arrow-right ml-2"></i></button>
       </div>
     </li>
-    <li class="nav-item dropdown">
+    <li class="nav-item dropdown izzy-account-nav">
+      <?php $izzyDemoPosition = 'navbar'; require __DIR__.'/indicadorDemo.php'; ?>
       <button type="button" class="izzy-top-control" id="userDropdown" title="Mi cuenta" aria-label="Mi cuenta"
               aria-controls="izzy-user-panel" aria-expanded="false">
         <span class="izzy-user-avatar"><i class="fas fa-building" aria-hidden="true"></i></span><span id="user_session" class="izzy-user-name"></span><i class="fas fa-angle-down izzy-user-chevron" aria-hidden="true"></i>
@@ -105,6 +106,7 @@
           <span class="izzy-user-panel-avatar"><i class="fas fa-building" aria-hidden="true"></i></span>
           <div class="izzy-user-panel-identity">
             <strong id="izzy-user-menu-display-name">Mi empresa</strong>
+            <?php $izzyDemoPosition = 'menu'; require __DIR__.'/indicadorDemo.php'; ?>
             <small>Mi cuenta</small>
           </div>
           <span id="izzy-user-role" class="account-pill account-pill--info" hidden></span>

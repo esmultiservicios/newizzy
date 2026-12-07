@@ -1,3 +1,3 @@
 <?php if (IZZY_DEMO_SITE): ?>
-<div class="izzy-demo-marker"><span class="env-badge" title="Entorno de demostración"><i class="fas fa-flask" aria-hidden="true"></i> Demo</span></div>
+<span class="env-badge env-badge--<?= $izzyDemoPosition === 'navbar' ? 'navbar' : 'menu' ?>" title="Entorno de demostración"><i class="fas fa-flask" aria-hidden="true"></i> DEMO</span>
 <?php endif; ?>

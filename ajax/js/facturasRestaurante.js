@@ -266,7 +266,7 @@ document.addEventListener('DOMContentLoaded', function () {
   // ===========================================================
   const RS_MOBILE_QUERY = '(max-width: 599px)';
   let rsMobileMedia = null;
-  let rsMobileStep = 'servicio';
+  let rsMobileStep = document.body.dataset.rsMobileStep || 'servicio';
   let rsMobileObserver = null;
 
   function isMobileAssistantActive(){
@@ -333,87 +333,9 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function rsMobileCreate(){
-    if(document.getElementById('rs-mobile-assistant')) return;
-
-    const main = document.querySelector('.main-content');
-    if(!main) return;
-
-    const assistant = document.createElement('section');
-    assistant.id = 'rs-mobile-assistant';
-    assistant.className = 'rs-mobile-assistant';
-    assistant.setAttribute('aria-label','Asistente de venta');
-    assistant.innerHTML = `
-      <div class="rs-mobile-progress">
-        <button type="button" class="rs-mobile-progress-step" data-rs-step="servicio">
-          <span class="rs-mobile-step-number">1</span><span>Servicio</span>
-        </button>
-        <button type="button" class="rs-mobile-progress-step" data-rs-step="productos">
-          <span class="rs-mobile-step-number">2</span><span>Productos</span>
-        </button>
-        <button type="button" class="rs-mobile-progress-step" data-rs-step="pedido">
-          <span class="rs-mobile-step-number">3</span><span>Pedido</span>
-        </button>
-        <button type="button" class="rs-mobile-progress-step" data-rs-step="caja">
-          <span class="rs-mobile-step-number">4</span><span>Cliente / Caja</span>
-        </button>
-      </div>
-
-      <div class="rs-mobile-context">
-        <span><i class="fas fa-concierge-bell"></i><b id="rs-mobile-context-service">Para llevar</b></span>
-        <span><i class="fas fa-user"></i><b id="rs-mobile-context-client">Consumidor final</b></span>
-      </div>
-
-      <div class="rs-mobile-quick-actions">
-        <button type="button" data-rs-proxy="#btn-cuentas-abiertas"><i class="fas fa-folder-open"></i><span>Cuentas</span></button>
-        <button type="button" data-rs-proxy="#btn-factura-recurrente"><i class="fas fa-calendar-alt"></i><span>Recurrente</span></button>
-      </div>
-    `;
-    main.insertBefore(assistant, main.firstChild);
-
-    const cajaCard = document.createElement('section');
-    cajaCard.id = 'rs-mobile-caja-card';
-    cajaCard.className = 'rs-mobile-caja-card';
-    cajaCard.innerHTML = `
-      <div class="rs-mobile-caja-title"><i class="fas fa-user-check"></i><span>Cliente de la venta</span></div>
-      <div class="rs-mobile-caja-client">
-        <strong id="rs-mobile-caja-client-name">Consumidor final</strong>
-        <span id="rs-mobile-caja-client-rtn" style="display:none"></span>
-      </div>
-      <button type="button" id="rs-mobile-change-client"><i class="fas fa-exchange-alt"></i> Cambiar cliente</button>
-      <div id="rs-mobile-invoice-type" class="rs-mobile-invoice-type" style="display:none;">
-        <span><i class="fas fa-file-invoice-dollar"></i> Condición de factura</span>
-        <div class="rs-mobile-invoice-type-options">
-          <button type="button" id="rs-mobile-tipo-contado" data-rs-tipo-factura="contado" class="is-active" aria-pressed="true"><i class="fas fa-money-bill-wave"></i> Contado</button>
-          <button type="button" id="rs-mobile-tipo-credito" data-rs-tipo-factura="credito" aria-pressed="false"><i class="fas fa-calendar-check"></i> Crédito</button>
-        </div>
-      </div>
-      <div class="rs-mobile-caja-note">Puedes cambiar el cliente y, si está habilitado, la condición de factura antes de finalizar.</div>
-    `;
-
-    const panelComandaLocal = document.getElementById('panel-comanda');
-    if(panelComandaLocal && panelComandaLocal.parentNode){
-      panelComandaLocal.parentNode.insertBefore(cajaCard, panelComandaLocal);
-    }
-
-    const bottom = document.createElement('nav');
-    bottom.id = 'rs-mobile-bottom';
-    bottom.className = 'rs-mobile-bottom';
-    bottom.setAttribute('aria-label','Acciones del asistente');
-    bottom.innerHTML = `
-      <button type="button" id="rs-mobile-back" class="rs-mobile-action rs-mobile-action-back">
-        <i class="fas fa-arrow-left"></i><span>Atrás</span>
-      </button>
-      <div class="rs-mobile-sale-summary">
-        <small id="rs-mobile-count">0 productos</small>
-        <strong id="rs-mobile-total">L 0.00</strong>
-      </div>
-      <button type="button" id="rs-mobile-secondary" class="rs-mobile-action rs-mobile-action-secondary" hidden></button>
-      <button type="button" id="rs-mobile-next" class="rs-mobile-action rs-mobile-action-next">
-        <span>Continuar</span><i class="fas fa-arrow-right"></i>
-      </button>
-    `;
-    const navegacion = main.closest('.rs-workspace').querySelector('.rs-pos-mobile-nav');
-    navegacion.before(bottom);
+    if (rsMobileObserver) return;
+    const assistant = document.getElementById("rs-mobile-assistant");
+    if (!assistant) return;
 
     assistant.addEventListener('click',function(e){
       const proxy = e.target.closest('[data-rs-proxy]');
@@ -659,11 +581,7 @@ document.addEventListener('DOMContentLoaded', function () {
         rsMobileCreate();
         document.body.classList.add('rs-mobile-assistant-enabled');
         rsMobileSetStep(rsMobileStep);
-        window.requestAnimationFrame(function(){
-          document.body.classList.add('rs-mobile-ready');
-        });
       }else{
-        document.body.classList.remove('rs-mobile-ready');
         document.body.classList.remove('rs-mobile-assistant-enabled');
         document.body.removeAttribute('data-rs-mobile-step');
         if(panelProductos) panelProductos.style.display = '';
@@ -1194,6 +1112,15 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // ==== ESTACIONES (Cocina/Barra) ====
+  function formatearOcupacion(value) {
+    const minutes = Number(value);
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor(minutes % 1440 / 60);
+    const remaining = minutes % 60;
+    return [days && days + " d", hours && hours + " h", (remaining || (!days && !hours)) && remaining + " min"]
+      .filter(Boolean).join(" ");
+  }
+
   function normalizeEstacion(cat){
     // tomar la mejor fuente, recortar y bajar a minúsculas
     let est = (cat.estacion || cat.station || cat.ruta || cat.tipo || '')
@@ -2074,19 +2001,13 @@ function initHotkeys(){
     $(document).off('input.promoPickerCategorias','#pc-buscar-categoria').on('input.promoPickerCategorias','#pc-buscar-categoria',function(){ renderPromoCategoriasPicker(window.__promoCategoriasPicker || [], this.value); });
 
     const categoriaActiva = () => categoriaCatalogo?.value || null;
-    let buscarPendiente;
     const aplicarBusqueda = () => {
-      clearTimeout(buscarPendiente);
       if (buscarProductoInput?.isConnected) filtrarProductos(buscarProductoInput.value, categoriaActiva());
     };
-    buscarProductoInput?.addEventListener('input', () => {
-      clearTimeout(buscarPendiente);
-      buscarPendiente = setTimeout(aplicarBusqueda, 120);
-    });
+    buscarProductoInput?.addEventListener('input', aplicarBusqueda);
     buscarProductoInput?.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
-      clearTimeout(buscarPendiente);
       if (tryBarcodeAdd(buscarProductoInput.value)) buscarProductoInput.value = '';
       aplicarBusqueda();
     });
@@ -2316,7 +2237,9 @@ function initHotkeys(){
   /**
    * Carga las promociones vigentes desde el servidor
    */
+  let lecturaPromociones = 0;
   function fetchPromosVigentesProductos() {
+    const lectura = ++lecturaPromociones;
     return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -2324,7 +2247,7 @@ function initHotkeys(){
     })
     .then(r => r.json())
     .then(data => {
-      if (data.status && data.promociones) {
+      if (lectura === lecturaPromociones && data.status && data.promociones) {
         PROMOS_VIGENTES = data.promociones;
       }
       return data;
@@ -3044,7 +2967,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         <div class="mesa-info">
           <span class="sr-only">${escapeHtml(ubic)}</span>
           <span class="mesa-estado estado ${estado}"><i class="${iconFor(estado)}" aria-hidden="true"></i> ${estado === 'disponible' ? 'Libre' : estado === 'reservada' ? 'Reserva' : escapeHtml(estado)}</span>
-          ${estado === 'ocupada' && mesa.minutos_ocupada != null ? `<span class="rs-mesa-tiempo"><i class="fas fa-clock" aria-hidden="true"></i> ${Number(mesa.minutos_ocupada)} min</span>` : ''}
+          ${estado === 'ocupada' && mesa.minutos_ocupada != null ? `<span class="rs-mesa-tiempo"><i class="fas fa-clock" aria-hidden="true"></i> ${formatearOcupacion(mesa.minutos_ocupada)}</span>` : ''}
         </div>
         ${reservaHtml}`;
 
@@ -3376,57 +3299,46 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     editarCategoriaCatalogo.hidden = !categoriaCatalogo.value;
   }
 
-  function cargarProductos() {
-    productosContainer?.setAttribute("aria-busy", "true");
-    return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'action=loadProductos'
-    })
-    .then(r => r.json())
-    .then(async data => {
-      if (data.status) {
-        const contratoCombos = window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.includes('combos');
-        productos = (data.productos || []).filter(producto => contratoCombos || !producto.combo_id);
-        window.__comboProductoIds = new Set(productos.filter(producto => producto.combo_id).map(producto => Number(producto.productos_id)));
-  
-        // === CARGAR PROMOCIONES ===
-        try {
-          await fetchPromosVigentesProductos();
-        } catch (e) {
-          // Continuar aunque falle las promociones
-        }
-  
-        renderizarProductos(productos);
+  let lecturaCatalogo = 0;
+  let catalogoDisponible = false;
+  const firmasTarjeta = new WeakMap();
+  const errorCatalogo = productosContainer?.querySelector('[data-catalogo-error]');
+  errorCatalogo?.querySelector('button').addEventListener('click', cargarProductos);
 
-  
-        // Iniciar contador de promociones
-        try {
-          startPromosTicker();
-        } catch (e) {
-
-        }
-  
-        if (!categorias.length) {
-          const map = new Map();
-          productos.forEach(p => { map.set(p.categoria_id, true); });
-          categorias = [...map.keys()].map(id => ({ id, nombre: `Cat. ${id}`, estacion: 'ninguna' }));
-          renderizarCategorias();
-        }
-      } else {
-        throw new Error('No se pudieron cargar los productos');
+  async function cargarProductos() {
+    const lectura = ++lecturaCatalogo;
+    catalogoDisponible = false;
+    productosContainer?.setAttribute('aria-busy','true');
+    if (errorCatalogo) errorCatalogo.hidden = true;
+    for (const tarjeta of productosContainer?.querySelectorAll('.producto-item[data-producto-id]') || []) tarjeta.inert = true;
+    try {
+      const [respuesta] = await Promise.all([
+        fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
+          method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'action=loadProductos'
+        }),
+        fetchPromosVigentesProductos()
+      ]);
+      const data = await respuesta.json();
+      if (lectura !== lecturaCatalogo) return;
+      if (!data.status) throw new Error('No se pudieron cargar los productos');
+      const contratoCombos = window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.includes('combos');
+      productos = (data.productos || []).filter(producto => contratoCombos || !producto.combo_id);
+      window.__comboProductoIds = new Set(productos.filter(producto => producto.combo_id).map(producto => Number(producto.productos_id)));
+      if (!categorias.length) {
+        categorias = [...new Set(productos.map(p => p.categoria_id))].map(id => ({id, nombre:`Cat. ${id}`, estacion:'ninguna'}));
+        renderizarCategorias();
       }
-    })
-    .catch(error => {
-      if (!productosContainer) return;
-      console.error('[Restaurante] Catálogo:', error);
-      productosContainer.innerHTML = '<div class="rs-catalog-status" role="status"><strong>No se pudo cargar el catálogo.</strong><button type="button" class="btn btn-primary">Volver a intentar</button></div>';
-      productosContainer.querySelector('button').addEventListener('click', event => {
-        event.currentTarget.disabled = true;
-        cargarProductos();
-      });
-    })
-    .finally(() => productosContainer?.setAttribute('aria-busy', 'false'));
+      catalogoDisponible = true;
+      filtrarProductos(buscarProductoInput?.value || '', categoriaCatalogo?.value || null, true);
+      startPromosTicker();
+    } catch (error) {
+      if (lectura !== lecturaCatalogo) return;
+      catalogoDisponible = false;
+      productosContainer?.querySelectorAll('.rs-catalogo-esqueleto,.state-empty').forEach(nodo => nodo.remove());
+      if (errorCatalogo) errorCatalogo.hidden = false;
+    } finally {
+      if (lectura === lecturaCatalogo) productosContainer?.setAttribute('aria-busy','false');
+    }
   }
 
   const catalogoPaginado = { pagina: 1, lista: [], tipo: 'todos' };
@@ -3498,9 +3410,14 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   });
 
   function renderizarProductos(productosList, conservarPagina = false) {
+    if (!productosContainer || !catalogoDisponible) return;
     productosList = paginarCatalogo(Array.isArray(productosList) ? productosList : [], conservarPagina);
-    if (!productosContainer) return;
-    productosContainer.innerHTML = '';
+    const actuales = new Map(Array.from(productosContainer.querySelectorAll('.producto-item[data-producto-id]'),
+      tarjeta => [tarjeta.dataset.productoId, tarjeta]));
+    const idsVisibles = new Set(productosList.map(producto => String(producto.productos_id)));
+    for (const [id, tarjeta] of actuales) if (!idsVisibles.has(id)) tarjeta.remove();
+    productosContainer.querySelectorAll('.rs-catalogo-esqueleto,.state-empty').forEach(nodo => nodo.remove());
+    let anterior = errorCatalogo;
   
     if (!productosList.length) {
       const sinFavoritos = catalogoPaginado.tipo === 'favoritos' && favoritos.size === 0;
@@ -3508,12 +3425,12 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       const titulo = sinFavoritos ? 'Sin favoritos' : sinCatalogo ? 'Sin productos' : 'Sin coincidencias';
       const consejo = sinFavoritos ? 'Marca el corazón de una tarjeta para guardarla.'
         : sinCatalogo ? 'El catálogo aún no tiene productos disponibles.' : 'Prueba otra búsqueda o cambia los filtros.';
-      productosContainer.innerHTML = `
+      errorCatalogo.insertAdjacentHTML('afterend', `
         <div class="state-empty">
           <div class="icon"><i class="fas fa-shopping-basket" aria-hidden="true"></i></div>
           <h4>${titulo}</h4>
           <p>${consejo}</p>
-        </div>`;
+        </div>`);
       return;
     }
   
@@ -3529,13 +3446,25 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         ? '<span class="badge badge-pill badge-primary" style="position:absolute;top:8px;left:8px;z-index:2;">Combo</span>'
         : '';
   
+      const id = String(producto.productos_id);
+      const promoData = promocionProducto(producto.productos_id);
+      const fotoPromocion = urlImagenPromocion(promoData);
+      const firma = JSON.stringify([producto,promoData,fotoPromocion,isCombo,usaComandasOperacion(),
+        etiquetaEstacion(normalizeEstacion(producto)),tienePermisoRestaurante('restaurante_productos')]);
+      const actual = actuales.get(id);
+      if (actual && firmasTarjeta.get(actual) === firma) {
+        actual.inert = false;
+        if (anterior.nextElementSibling !== actual) anterior.after(actual);
+        anterior = actual;
+        return;
+      }
+      actual?.remove();
       const productoElement = document.createElement('div');
       productoElement.className = 'producto-item';
       if (!productoElement.style.position) productoElement.style.position = 'relative';
       productoElement.setAttribute('data-producto-id', String(producto.productos_id));
-      const promoData = promocionProducto(producto.productos_id);
-      const fotoPromocion = urlImagenPromocion(promoData);
-  
+      firmasTarjeta.set(productoElement,firma);
+
       // Acciones (editar)
       const actions = document.createElement('div');
       actions.className = 'card-actions';
@@ -3681,7 +3610,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       contenidoDiv.innerHTML = `
         ${comboBadge}
         ${nombreHtml}
-        <span class="rs-en-comanda"><i class="fas fa-check-circle" aria-hidden="true"></i> En comanda</span>
+        <div class="rs-catalogo-estado"><span class="rs-en-comanda"><i class="fas fa-check-circle" aria-hidden="true"></i> En comanda</span></div>
         ${estacionHtml}
         ${descHtml}
         <div class="rs-producto-compra">${preciosHtml}</div>
@@ -3719,8 +3648,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       btnAgregar.addEventListener('click', (e) => { e.stopPropagation(); agregarProductoConValidacionCombo(datosProducto); });
       productoElement.addEventListener('click', () => agregarProductoConValidacionCombo(datosProducto));
   
-      productosContainer.appendChild(productoElement);
+      anterior.after(productoElement);
+      anterior = productoElement;
     });
+    updateProductBadges();
   }  
 
   function comboPorProductoId(productoId){
@@ -4031,6 +3962,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   }
 
   function tryBarcodeAdd(code){
+    if (!catalogoDisponible) return false;
     const c = String(code || '').trim();
     if (!c) return false;
     const prod = productos.find(p => String(p.barCode || '').trim() === c);
@@ -4535,7 +4467,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       comandaItems.push({ producto, cantidad: 1, precio: producto.precio, total: producto.precio, ...oferta, ...receta });
     }
     actualizarComandaUI();
-    if (window.innerWidth <= 768 && !isMobileAssistantActive()) {
+    if (window.matchMedia('(width < 768px)').matches && !isMobileAssistantActive()) {
       mostrarVista('comanda');
     } else if (isMobileAssistantActive()) {
       rsMobileUpdate();
@@ -4544,6 +4476,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
   function actualizarComandaUI() {
     if (!comandaItemsContainer) return;
+    updateProductBadges();
     comandaItemsContainer.innerHTML = '';
 
     if (!comandaItems.length) {
@@ -4645,7 +4578,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
     calcularTotales();
 
-    updateProductBadges();
   }
 
   // Fusiona items por producto y precio (suma cantidades)

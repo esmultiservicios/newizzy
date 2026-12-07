@@ -71,15 +71,22 @@ class facturasRestauranteModelo extends mainModel {
         // Esto corrige estados viejos que podían quedar guardados como "ocupada" aunque ya no existiera cuenta abierta.
         $abiertas = [];
         if ($this->hasTable('factura_restaurante_cuentas')) {
+            $fechaOriginal = "CASE WHEN rc.fecha_actualizacion IS NULL OR rc.fecha_actualizacion = rc.fecha_registro
+                                  THEN rc.fecha_registro END";
+            $inicio = $this->hasColumn('factura_restaurante_cuentas', 'fecha_ocupacion')
+                ? "COALESCE(rc.fecha_ocupacion, $fechaOriginal)" : $fechaOriginal;
             $qa = $this->ejecutar_consulta_simple_preparada(
-                "SELECT rc.mesa_id, TIMESTAMPDIFF(MINUTE,MIN(rc.fecha_registro),NOW()) minutos
+                "SELECT rc.mesa_id,
+                    TIMESTAMPDIFF(MINUTE,MIN(CASE
+                        WHEN ($inicio) BETWEEN f.fecha_registro AND NOW()
+                        THEN ($inicio) END),NOW()) minutos
                  FROM factura_restaurante_cuentas rc
                  INNER JOIN facturas f ON f.facturas_id=rc.factura_id AND f.empresa_id=rc.empresa_id
                  WHERE rc.empresa_id=? AND rc.estado='abierta' AND rc.mesa_id>0 AND f.estado=1
                  GROUP BY rc.mesa_id",
                 "i", [$empresaId]
             );
-            if ($qa) while($a=$qa->fetch_assoc()) $abiertas[(int)$a['mesa_id']] = max(0,(int)$a['minutos']);
+            if ($qa) while($a=$qa->fetch_assoc()) $abiertas[(int)$a['mesa_id']] = $a['minutos'] === null ? null : (int)$a['minutos'];
         }
 
         $reservas=[];
@@ -110,7 +117,7 @@ class facturasRestauranteModelo extends mainModel {
             $id=(int)$r['id'];
             $res=$reservas[$id] ?? null;
             $estadoBD=strtolower(trim((string)($r['estado'] ?? 'disponible')));
-            $tieneCuenta=isset($abiertas[$id]);
+            $tieneCuenta=array_key_exists($id,$abiertas);
 
             if ($estadoBD === 'mantenimiento') {
                 $estado = 'mantenimiento';
@@ -3136,8 +3143,10 @@ class facturasRestauranteModelo extends mainModel {
                     return ['status'=>true,'message'=>'La mesa tiene un uso posterior al cobro.'];
                 }
             } elseif ($facturaAbierta) {
+                $liberarOcupacion = $this->hasColumn('factura_restaurante_cuentas', 'fecha_ocupacion')
+                    ? 'fecha_ocupacion=NULL,' : '';
                 $db->execute_query(
-                    "UPDATE factura_restaurante_cuentas SET mesa_id=0,servicio_tipo='llevar',fecha_actualizacion=NOW()
+                    "UPDATE factura_restaurante_cuentas SET {$liberarOcupacion}mesa_id=0,servicio_tipo='llevar',fecha_actualizacion=NOW()
                      WHERE factura_id=? AND empresa_id=? AND estado='abierta'", [$facturaAbierta,$empresa]
                 );
             }
@@ -3978,21 +3987,33 @@ public function crearPagoContado(array $data){
             "ii", [$facturaId,$empresa], $db
         );
 
+        $registrarOcupacion = $this->hasColumn('factura_restaurante_cuentas', 'fecha_ocupacion');
         if ($rs && $rs->num_rows) {
+            // Evaluar la mesa y el estado previos antes de asignarles sus nuevos valores.
+            $actualizarOcupacion = $registrarOcupacion
+                ? "fecha_ocupacion=CASE WHEN ? <= 0 THEN NULL
+                    WHEN mesa_id <> ? OR estado <> 'abierta' THEN NOW()
+                    WHEN fecha_ocupacion IS NULL AND (fecha_actualizacion IS NULL OR fecha_actualizacion = fecha_registro)
+                        THEN fecha_registro
+                    ELSE fecha_ocupacion END," : '';
+            $parametros = [$mesaId, $servicioTipo, $usuario, $facturaId, $empresa];
             $db ??= $this->connection();
-            $stmt = $db->prepare(
+            $ok = (bool)$db->execute_query(
                 "UPDATE factura_restaurante_cuentas
-                 SET mesa_id=?, servicio_tipo=?, estado='abierta', usuario_id=?, fecha_actualizacion=NOW()
-                 WHERE factura_id=? AND empresa_id=?"
+                 SET {$actualizarOcupacion}mesa_id=?, servicio_tipo=?, estado='abierta', usuario_id=?, fecha_actualizacion=NOW()
+                 WHERE factura_id=? AND empresa_id=?",
+                $registrarOcupacion ? array_merge([$mesaId, $mesaId], $parametros) : $parametros
             );
-            $stmt->bind_param('isiii', $mesaId, $servicioTipo, $usuario, $facturaId, $empresa);
-            $ok = $stmt->execute();
         } else {
+            $columnaOcupacion = $registrarOcupacion ? ', fecha_ocupacion' : '';
+            $valorOcupacion = $registrarOcupacion ? ', IF(? > 0, NOW(), NULL)' : '';
+            $parametros = [$facturaId, $mesaId, $servicioTipo, $usuario, $empresa];
+            if ($registrarOcupacion) $parametros[] = $mesaId;
             $ok = $this->ejecutar_consulta_simple_preparada(
                 "INSERT INTO factura_restaurante_cuentas
-                 (factura_id, mesa_id, servicio_tipo, estado, usuario_id, empresa_id, fecha_registro, fecha_actualizacion)
-                 VALUES(?, ?, ?, 'abierta', ?, ?, NOW(), NOW())",
-                "iisii", [$facturaId,$mesaId,$servicioTipo,$usuario,$empresa], $db
+                 (factura_id, mesa_id, servicio_tipo, estado, usuario_id, empresa_id, fecha_registro, fecha_actualizacion$columnaOcupacion)
+                 VALUES(?, ?, ?, 'abierta', ?, ?, NOW(), NOW()$valorOcupacion)",
+                $registrarOcupacion ? 'iisiii' : 'iisii', $parametros, $db
             );
         }
         if ($ok && $mesaEnTransaccion) {

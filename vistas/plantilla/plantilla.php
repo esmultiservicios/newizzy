@@ -188,6 +188,13 @@ if ($posCanonico && $vistasR === './vistas/contenido/cocina-view.php') {
 $izzySinMesas = $izzyVistaRestaurante && $izzyProducto['producto'] === 'pos' && !IzzyProductoEmpresa::usaMesas($izzyProducto);
 $izzySinPreparacion = $izzyVistaRestaurante && $izzyProducto['producto'] === 'pos'
     && !array_intersect(['cocina','barra'], $izzyProducto['capacidades']);
+$izzyConfiguracionRestaurante = null;
+if ($vistasR === './vistas/contenido/facturasRestaurante-view.php') {
+    require_once dirname(__DIR__, 2).'/core/facturasRestaurante/facturasRestauranteModelo.php';
+    $izzyConfiguracionRestaurante = (new facturasRestauranteModelo())->obtenerConfiguracionOperacion();
+    if ($izzySinMesas) $izzyConfiguracionRestaurante['usar_mesas'] = 0;
+    if ($izzySinPreparacion) $izzyConfiguracionRestaurante['usar_comandas'] = 0;
+}
 // The renderer and client share the same route catalog.
 $vistasConCicloIzzy = [
     'dashboard'=>['dashboard-view.php','dashboard-pos-view.php'],
@@ -310,7 +317,8 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
     <?php endif; ?>
 </head>
 
-<body<?= $izzyIdCuerpo !== '' ? ' id="'.$izzyIdCuerpo.'"' : '' ?> class="sb-nav-fixed<?= !in_array($vistasR,['login','404'],true) ? ' izzy-shell' : '' ?><?php echo $modoSoloLecturaPagoActivo ? ' izzy-payment-readonly' : ''; ?><?= $izzyVistaRestaurante ? ' vista-facturacion-restaurante rs-visual-workspace izzy-pos-workspace' : '' ?><?= $izzyClientePos ? ' izzy-experiencia-pos' : '' ?><?= $izzyNavegacionOperativa ? ' izzy-navegacion-operativa' : '' ?><?= $izzySinMesas ? ' rs-modo-venta-directa' : '' ?><?= $izzySinPreparacion ? ' rs-sin-comandas' : '' ?>"
+<body<?= $izzyIdCuerpo !== '' ? ' id="'.$izzyIdCuerpo.'"' : '' ?> class="sb-nav-fixed<?= !in_array($vistasR,['login','404'],true) ? ' izzy-shell' : '' ?><?php echo $modoSoloLecturaPagoActivo ? ' izzy-payment-readonly' : ''; ?><?= $izzyVistaRestaurante ? ' vista-facturacion-restaurante rs-visual-workspace izzy-pos-workspace rs-mobile-assistant-enabled' : '' ?><?= $izzyClientePos ? ' izzy-experiencia-pos' : '' ?><?= $izzyNavegacionOperativa ? ' izzy-navegacion-operativa' : '' ?><?= $izzySinMesas ? ' rs-modo-venta-directa' : '' ?><?= $izzySinPreparacion ? ' rs-sin-comandas' : '' ?>"
+<?= $izzyVistaRestaurante ? ' data-rs-mobile-step="'.(empty($izzyConfiguracionRestaurante['usar_mesas']) ? 'productos' : 'servicio').'"' : '' ?>
 <?= $izzyNavegacionOperativa ? ' data-pos-navegacion' : '' ?>
 <?php if (!empty($_SESSION['user_sd'])):
     $_SESSION['izzy_activity_csrf'] ??= bin2hex(random_bytes(32)); ?>
@@ -396,9 +404,6 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
                 ?>
                 <?php if ($izzyNavegacionParcial || $izzyDocumentoConPie): ?></div><?php endif; ?>
 
-                <?php 
-                require "./vistas/plantilla/modulos/indicadorDemo.php";
-                ?>
             </main>
             <?php
             $izzyBarraModulo = "./vistas/plantilla/modulos/".htmlspecialchars($ruta[0], ENT_QUOTES, 'UTF-8').".php";

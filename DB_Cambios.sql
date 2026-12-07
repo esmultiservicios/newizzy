@@ -2394,3 +2394,13 @@ CREATE TABLE IF NOT EXISTS pos_menu_qr_pedidos (
     KEY ix_pos_menu_qr_mesa (empresa_id, mesa_id, factura_id, creado)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 -- END pos-menu-digital-qr
+
+-- BEGIN pos-fecha-ocupacion
+SET @izzy_pos_ocupacion = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+       AND TABLE_NAME='factura_restaurante_cuentas' AND COLUMN_NAME='fecha_ocupacion'
+), 'SELECT 1', 'ALTER TABLE factura_restaurante_cuentas ADD COLUMN fecha_ocupacion DATETIME DEFAULT NULL');
+PREPARE izzy_pos_stmt FROM @izzy_pos_ocupacion;
+EXECUTE izzy_pos_stmt;
+DEALLOCATE PREPARE izzy_pos_stmt;
+-- END pos-fecha-ocupacion

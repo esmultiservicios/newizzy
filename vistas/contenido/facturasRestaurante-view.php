@@ -135,6 +135,32 @@ if ($restEditarReceta || $restPuedeProducir) {
       <!-- Área principal de trabajo -->
       <div class="main-content">
         <!-- Header de la factura -->
+      <section id="rs-mobile-assistant" class="rs-mobile-assistant" aria-label="Asistente de venta">
+        <div class="rs-mobile-progress">
+        <button type="button" class="rs-mobile-progress-step" data-rs-step="servicio">
+          <span class="rs-mobile-step-number">1</span><span>Servicio</span>
+        </button>
+        <button type="button" class="rs-mobile-progress-step" data-rs-step="productos">
+          <span class="rs-mobile-step-number">2</span><span>Productos</span>
+        </button>
+        <button type="button" class="rs-mobile-progress-step" data-rs-step="pedido">
+          <span class="rs-mobile-step-number">3</span><span>Pedido</span>
+        </button>
+        <button type="button" class="rs-mobile-progress-step" data-rs-step="caja">
+          <span class="rs-mobile-step-number">4</span><span>Cliente / Caja</span>
+        </button>
+      </div>
+
+      <div class="rs-mobile-context">
+        <span><i class="fas fa-concierge-bell"></i><b id="rs-mobile-context-service">Para llevar</b></span>
+        <span><i class="fas fa-user"></i><b id="rs-mobile-context-client">Consumidor final</b></span>
+      </div>
+
+      <div class="rs-mobile-quick-actions">
+        <button type="button" data-rs-proxy="#btn-cuentas-abiertas"><i class="fas fa-folder-open"></i><span>Cuentas</span></button>
+        <button type="button" data-rs-proxy="#btn-factura-recurrente"><i class="fas fa-calendar-alt"></i><span>Recurrente</span></button>
+      </div>
+      </section>
         <div class="factura-header">
           <!-- Fila superior: Título a la izquierda / Acciones a la derecha -->
           <div class="fh-row fh-row-top">
@@ -291,7 +317,18 @@ if ($restEditarReceta || $restPuedeProducir) {
                 <button type="button" data-catalogo-tipo="favoritos" aria-pressed="false"><i class="fas fa-heart" aria-hidden="true"></i> Favoritos</button>
               </div>
             </div>
-            <div class="productos-grid" id="productos-container" aria-busy="true"><p class="rs-catalog-status" role="status"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i> Cargando catálogo…</p></div>
+            <div class="productos-grid" id="productos-container" aria-busy="true">
+              <?php for ($i = 0; $i < 8; $i++): ?>
+              <div class="producto-item rs-catalogo-esqueleto" aria-hidden="true">
+                <div class="producto-imagen-container"></div>
+                <div class="producto-contenido"><span></span><span></span><span></span></div>
+              </div>
+              <?php endfor; ?>
+              <div class="rs-catalog-status" data-catalogo-error role="status" hidden>
+                <strong>No se pudo actualizar el catálogo.</strong>
+                <button type="button" class="btn btn-primary">Volver a intentar</button>
+              </div>
+            </div>
             <nav class="rs-catalogo-paginacion" id="rs-catalogo-paginacion" aria-label="Páginas del catálogo">
               <span id="rs-catalogo-conteo" role="status" aria-live="polite"></span>
               <label><span>Mostrar</span> <select id="rs-catalogo-limite" class="form-control form-control-sm izzy-select2" data-izzy-page-size aria-label="Productos por página">
@@ -306,6 +343,22 @@ if ($restEditarReceta || $restPuedeProducir) {
           </div>
 
           <!-- Panel de la comanda -->
+      <section id="rs-mobile-caja-card" class="rs-mobile-caja-card">
+        <div class="rs-mobile-caja-title"><i class="fas fa-user-check"></i><span>Cliente de la venta</span></div>
+      <div class="rs-mobile-caja-client">
+        <strong id="rs-mobile-caja-client-name">Consumidor final</strong>
+        <span id="rs-mobile-caja-client-rtn" style="display:none"></span>
+      </div>
+      <button type="button" id="rs-mobile-change-client"><i class="fas fa-exchange-alt"></i> Cambiar cliente</button>
+      <div id="rs-mobile-invoice-type" class="rs-mobile-invoice-type" style="display:none;">
+        <span><i class="fas fa-file-invoice-dollar"></i> Condición de factura</span>
+        <div class="rs-mobile-invoice-type-options">
+          <button type="button" id="rs-mobile-tipo-contado" data-rs-tipo-factura="contado" class="is-active" aria-pressed="true"><i class="fas fa-money-bill-wave"></i> Contado</button>
+          <button type="button" id="rs-mobile-tipo-credito" data-rs-tipo-factura="credito" aria-pressed="false"><i class="fas fa-calendar-check"></i> Crédito</button>
+        </div>
+      </div>
+      <div class="rs-mobile-caja-note">Puedes cambiar el cliente y, si está habilitado, la condición de factura antes de finalizar.</div>
+      </section>
           <div class="comanda-panel" id="panel-comanda">
             <div class="comanda-header">
               <h3 id="titulo-panel-comanda"><i class="fas fa-clipboard-list"></i> Comanda</h3>
@@ -345,6 +398,19 @@ if ($restEditarReceta || $restPuedeProducir) {
         </div> <!-- /factura-body -->
       </div> <!-- /main-content -->
     </div> <!-- /restaurante-content -->
+      <nav id="rs-mobile-bottom" class="rs-mobile-bottom" aria-label="Acciones del asistente">
+        <button type="button" id="rs-mobile-back" class="rs-mobile-action rs-mobile-action-back">
+        <i class="fas fa-arrow-left"></i><span>Atrás</span>
+      </button>
+      <div class="rs-mobile-sale-summary">
+        <small id="rs-mobile-count">0 productos</small>
+        <strong id="rs-mobile-total">L 0.00</strong>
+      </div>
+      <button type="button" id="rs-mobile-secondary" class="rs-mobile-action rs-mobile-action-secondary" hidden></button>
+      <button type="button" id="rs-mobile-next" class="rs-mobile-action rs-mobile-action-next">
+        <span>Continuar</span><i class="fas fa-arrow-right"></i>
+      </button>
+      </nav>
     <nav class="rs-pos-mobile-nav" aria-label="Accesos de Punto de venta">
         <button type="button" data-rs-vista="<?= empty($izzySinMesas) ? 'servicio' : 'pedido' ?>"><i class="fas fa-shopping-cart" aria-hidden="true"></i> Punto de venta</button>
         <?php if ($restPermisos->puedeAbrirModuloPos('posComandas')): ?>
@@ -1454,9 +1520,6 @@ if ($restEditarReceta || $restPuedeProducir) {
     </div>
   </div>
 
-  <!-- Scripts (orden correcto) -->
-  <script src="<?php echo SERVERURL; ?>ajax/query/jquery-3.5.1.min.js"></script>
-  <script src="<?php echo SERVERURL; ?>ajax/librerias/select2.min.js"></script>
   <script>
     window.REST_COCINA_ADMIN_CONTEXT = <?php echo json_encode($restCocinaAdminContext, JSON_UNESCAPED_SLASHES); ?>;
     window.REST_COLABORADOR_ID = <?php echo json_encode((int)($_SESSION['colaborador_id_sd'] ?? 0)); ?>;
@@ -1464,14 +1527,15 @@ if ($restEditarReceta || $restPuedeProducir) {
     window.REST_FECHA_SERVIDOR = <?php echo json_encode(date('Y-m-d')); ?>;
     window.REST_PRODUCTO = <?= json_encode($izzyProducto, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.REST_MESAS_CONTRATADAS = <?= empty($izzySinMesas) ? 'true' : 'false' ?>;
+    window.REST_CONFIG = <?= json_encode($izzyConfiguracionRestaurante ?? null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.REST_DB = <?php echo json_encode($GLOBALS['db'] ?? (defined('DB') ? DB : '')); ?>;
   </script>
   <?php
   $__rest_js_path = dirname(__DIR__, 2) . '/ajax/js/facturasRestaurante.js';
   $__rest_js_ver = is_file($__rest_js_path) ? filemtime($__rest_js_path) : time();
 ?>
-<script src="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>vistas/plantilla/js/restaurante-admin.js?v=<?= filemtime(__DIR__.'/../plantilla/js/restaurante-admin.js') ?>"></script>
-<script src="<?php echo SERVERURL; ?>ajax/js/facturasRestaurante.js?v=<?php echo $__rest_js_ver; ?>"></script>
+<script defer src="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>vistas/plantilla/js/restaurante-admin.js?v=<?= filemtime(__DIR__.'/../plantilla/js/restaurante-admin.js') ?>"></script>
+<script defer src="<?php echo SERVERURL; ?>ajax/js/facturasRestaurante.js?v=<?php echo $__rest_js_ver; ?>"></script>
 <?php require __DIR__.'/modals/pantallaCliente.php'; ?>
 <?php
 // Nota de Crédito compartida: MISMO modal y MISMA lógica que Facturación normal.

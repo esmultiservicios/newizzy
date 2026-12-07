@@ -168,3 +168,10 @@
 @media(prefers-reduced-motion:reduce){
     .sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control{transition:none}
 }
+
+.izzy-topbar .izzy-account-nav { display:flex; align-items:center; gap:.45rem; }
+.izzy-topbar .env-badge--menu { display:none; }
+@media (max-width: 599px) {
+    .izzy-topbar .env-badge--navbar { display:none; }
+    .izzy-topbar .env-badge--menu { display:inline-flex; margin-block:.2rem; }
+}

@@ -328,3 +328,9 @@ Se verificaron cuatro entradas visibles bajo Restaurante y dos bajo Productos po
 - Se reprodujo en Laragon el TypeError del selector de estación. El gestor consultaba por nombre después de serializar y recibía un RadioNodeList para los tres radios. Ahora filtra controles individuales antes de serializar sus valores.
 - En sesiones aisladas de Empresarial y POS se comprobó alta y edición de productos, cambio de estación, cancelación, descarte, guardado y reapertura. Se confirmó en MySQL la estación persistida y que al descartar se conserva el valor anterior. El formulario mantuvo el foco inicial y el Select2 de categoría.
 - Se comprobó el mismo gestor con radios, casillas de igual nombre, selección múltiple y controles de igual nombre con visibilidad distinta. En los recorridos corregidos no se registraron excepciones, promesas rechazadas ni errores de consola atribuibles a la prueba. No se requieren cambios SQL.
+
+## Complemento de catálogo para v7.0.14
+
+- Se verificaron 12 productos de prueba con nombres de distinta longitud, tres proporciones de imagen y un producto agregado a la comanda en Laragon aislado. Se conservaron ocho tarjetas completas a 1920 × 1080. A 1440 × 900 y 1024 × 768 los nombres largos mantienen sus líneas completas y la segunda fila requiere desplazamiento cuando el panel está estrecho. En catálogo expandido se observaron ocho y seis tarjetas completas respectivamente. A 390 × 844 se comprobaron dos columnas y una primera fila completa.
+- La primera consulta muestra un esqueleto estático. Se verificó que el filtro local conserva las tarjetas coincidentes y que una actualización conserva los nodos existentes, impide operar sobre tarjetas pendientes y descarta una respuesta que llega después de la más reciente.
+- Se retiraron los productos temporales y se restauró la configuración aislada. El complemento no cambia la versión central ni requiere SQL de actualización.

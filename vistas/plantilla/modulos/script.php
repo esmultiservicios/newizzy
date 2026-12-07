@@ -1,7 +1,9 @@
 <!-- ========== SCRIPTS BASE (sin defer - críticos) ========== -->
 <!-- 1. jQuery (debe cargarse primero) -->
-<?php if (empty($izzyVistaRestaurante)): ?>
 <script src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/query/jquery-3.5.1.min.js" crossorigin="anonymous"></script>
+
+<?php if (!empty($izzyVistaRestaurante)): ?>
+<script src="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>ajax/librerias/select2.min.js"></script>
 <?php endif; ?>
 
 <!-- 2. Popper.js (requerido por Bootstrap) -->

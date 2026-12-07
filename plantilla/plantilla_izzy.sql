@@ -588,7 +588,8 @@ CREATE TABLE `factura_restaurante_cuentas` (
   `usuario_id` int NOT NULL DEFAULT '0',
   `empresa_id` int NOT NULL,
   `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `fecha_actualizacion` datetime DEFAULT NULL
+  `fecha_actualizacion` datetime DEFAULT NULL,
+  `fecha_ocupacion` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `historial` (

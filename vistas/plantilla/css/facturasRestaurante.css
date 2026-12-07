@@ -857,12 +857,12 @@ label:has(textarea[required])::after {
    ========================================================= */
    [data-producto-id] { position: relative; }
 
-   .producto-item .rs-en-comanda {display:none}
-   .producto-item[data-selected="1"] .rs-en-comanda {
+   .producto-item .rs-en-comanda {
      display:inline-flex;align-self:flex-start;gap:.25rem;align-items:center;
-     border-radius:999px;padding:.2rem .45rem;background:#dcf4e6;color:#07562e;
-     font-size:.72rem;font-weight:650;line-height:1.3;
+     border-radius:999px;padding:.14rem .35rem;background:#dcf4e6;color:#07562e;
+     font-size:.68rem;font-weight:650;line-height:1.3;
    }
+   .producto-item:not([data-selected="1"]) .rs-en-comanda {visibility:hidden;}
 
    /* =========================================================
       MESAS: estados y selección (premium, claro y consistente)
@@ -2320,7 +2320,7 @@ body[data-servicio="mesa"] #btn-guardar.btn-warning:focus {
     display:flex !important;
     flex-direction:column !important;
     width:100% !important;
-    height:calc(100dvh - 50px) !important;
+    height:auto !important;
     min-height:0 !important;
     overflow:hidden !important;
   }
@@ -4461,106 +4461,7 @@ body[data-servicio="mesa"] #btn-guardar.btn-warning:focus {
 }
 
 
-/* =====================================================================
-   PRODUCTOS — LEGIBILIDAD SIN AUMENTAR ALTURA
-   Mantiene las alturas existentes: desktop/tablet 260px y móvil 220px.
-   Solo ordena el contenido para que nombre/estación/descripción/precio
-   no se monten entre sí.
-   ===================================================================== */
-.vista-facturacion-restaurante .producto-item{
-  height:260px!important;
-  min-height:260px!important;
-  overflow:hidden!important;
-}
-.vista-facturacion-restaurante .producto-contenido{
-  display:grid!important;
-  grid-template-rows:auto auto minmax(0,1fr) auto!important;
-  align-content:start!important;
-  gap:2px!important;
-  padding:7px 9px!important;
-  min-height:0!important;
-  overflow:hidden!important;
-}
-.vista-facturacion-restaurante .producto-nombre{
-  display:block!important;
-  white-space:nowrap!important;
-  overflow:hidden!important;
-  text-overflow:ellipsis!important;
-  min-height:17px!important;
-  max-height:17px!important;
-  line-height:17px!important;
-  margin:0!important;
-  text-align:center!important;
-}
-.vista-facturacion-restaurante .producto-meta-line{
-  min-height:21px!important;
-  height:21px!important;
-  margin:0!important;
-}
-.vista-facturacion-restaurante .producto-desc{
-  display:block!important;
-  white-space:nowrap!important;
-  overflow:hidden!important;
-  text-overflow:ellipsis!important;
-  min-height:14px!important;
-  max-height:14px!important;
-  line-height:14px!important;
-  margin:0!important;
-  text-align:center!important;
-  color:#667085!important;
-}
-.vista-facturacion-restaurante .producto-precios{
-  position:static!important;
-  margin-top:auto!important;
-  padding-top:5px!important;
-  width:100%!important;
-  align-self:end!important;
-}
 .vista-facturacion-restaurante .card-actions{z-index:8!important}
-
-/* El asistente móvil conserva la altura compacta original. */
-@media (max-width:599px){
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-item{
-    height:220px!important;
-    min-height:220px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-imagen-container{
-    height:90px!important;
-    min-height:90px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-contenido{
-    padding:5px 6px!important;
-    gap:1px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-nombre{
-    min-height:14px!important;
-    max-height:14px!important;
-    line-height:14px!important;
-    font-size:11px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-meta-line{
-    min-height:18px!important;
-    height:18px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-desc{
-    min-height:12px!important;
-    max-height:12px!important;
-    line-height:12px!important;
-    font-size:9px!important;
-  }
-  .vista-facturacion-restaurante.rs-mobile-assistant-enabled .producto-precios{
-    padding-top:3px!important;
-  }
-}
-
-/* Tablet táctil: card con proporciones móviles, sin afectar desktop/laptop. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (max-width:1368px){
-  .vista-facturacion-restaurante .producto-item{height:220px!important;min-height:220px!important;}
-  .vista-facturacion-restaurante .producto-imagen-container{height:90px!important;min-height:90px!important;flex:0 0 90px!important;}
-  .vista-facturacion-restaurante .producto-contenido{padding:5px 6px!important;gap:1px!important;} .vista-facturacion-restaurante .producto-nombre{min-height:14px!important;max-height:14px!important;line-height:14px!important;font-size:11px!important;}
-  .vista-facturacion-restaurante .producto-meta-line{min-height:18px!important;height:18px!important;} .vista-facturacion-restaurante .producto-desc{min-height:12px!important;max-height:12px!important;line-height:12px!important;font-size:9px!important;} .vista-facturacion-restaurante .producto-precios{padding-top:3px!important;}
-}
-
 
 /* =====================================================================
    DISPOSITIVOS COCINA — ACCIONES SIEMPRE LEGIBLES

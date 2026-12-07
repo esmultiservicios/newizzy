@@ -2462,11 +2462,8 @@ body#view_bill {
     gradientGlow 6s ease infinite;
 }
 
-.izzy-demo-marker {display:flex;justify-content:center;align-items:center;min-height:2rem;padding:0 max(.5rem,env(safe-area-inset-right)) 0 max(.5rem,env(safe-area-inset-left));}
 .env-badge {display:inline-flex;align-items:center;gap:.35rem;padding:.18rem .65rem;border-radius:999px;
   background:#fff0d4;color:#824600;font-size:.74rem;font-weight:750;line-height:1.35;text-transform:uppercase;}
-body:is(.modal-open,.izzy-sidebar-drawer) .env-badge,
-body:has(.swal-overlay--show-modal,dialog[open],.izzy-topbar [aria-expanded="true"],.izzy-sidebar-flyout.show) .env-badge {visibility:hidden;}
 
 /* Estilo profesional para el badge de base de datos */
 .sb-sidenav-footer {

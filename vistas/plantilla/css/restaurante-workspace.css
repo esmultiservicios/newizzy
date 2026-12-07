@@ -285,7 +285,9 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     font-weight: 750;
     border-radius: .65rem;
 }
-.rs-mobile-assistant-enabled .rs-workspace .rs-checkout-actions {display:none;}
+@media (max-width:599px) {
+    .rs-mobile-assistant-enabled .rs-workspace .rs-checkout-actions {display:none;}
+}
 
 #modal_apertura_caja .card.border-primary {border-color: #d1deec !important;margin-bottom:.5rem !important;}
 #modal_apertura_caja .card-header {background: #e5f0fc !important;color: #173f6a !important;}
@@ -1107,6 +1109,12 @@ body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .pr
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .mesas-list .mesa-item {min-height:94px}
     .rs-workspace .rs-checkout-actions .btn {font-size:.92rem}
 }
+@media (min-width:600px) and (max-width:899px) {
+    body.rs-visual-workspace .rs-workspace .control-center #btn-pantalla-cliente-pos .rs-titulo-movil,
+    body.rs-visual-workspace .rs-workspace .control-center .rs-facturas-movil {display:inline}
+    body.rs-visual-workspace .rs-workspace .control-center #btn-pantalla-cliente-pos .rs-titulo-desktop,
+    body.rs-visual-workspace .rs-workspace .control-center #factura-disponibles {display:none}
+}
 @media (prefers-reduced-motion:reduce) {
     .rs-workspace :is(button,a,.mesa-item,.producto-item) {transition:none!important;transform:none!important}
 }
@@ -1178,8 +1186,8 @@ body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .pr
     gap:4px;
 }
 body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-imagen-container {
-    aspect-ratio:1.65;
-    max-height:clamp(75px,12vh,132px);
+    aspect-ratio:1.8;
+    max-height:min(12vh,7rem);
 }
 .rs-workspace .producto-imagen-container :is(.producto-imagen,img) {height:100%;object-fit:cover}
 .rs-workspace .rs-producto-compra .btn-agregar {
@@ -1214,7 +1222,10 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));
 }
 .rs-workspace .producto-item {container-type:inline-size}
-.rs-workspace .productos-grid:not(.rs-catalog-list) .producto-contenido {padding:2px 3px!important;gap:4px!important}
+.rs-workspace .productos-grid:not(.rs-catalog-list) {grid-auto-rows:max-content}
+.rs-workspace .productos-grid:not(.rs-catalog-list) .producto-contenido {
+    padding:2px 3px!important;gap:3px!important;min-block-size:min-content;overflow:visible!important;
+}
 .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-contenido :is(.producto-meta-line,.producto-desc) {display:none!important}
 .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-nombre {position:static;color:var(--rs-ink);overflow-wrap:anywhere}
 .rs-workspace .comanda-table .comanda-producto-nombre {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -1297,7 +1308,22 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
 @media (max-width:599px) {
     .rs-workspace .control-center #factura-counter summary {padding-inline:2px;white-space:normal;line-height:1.1}
     .rs-workspace .control-center > .rs-pos-actions {min-width:0}
-    .rs-workspace .control-center > .rs-pos-actions > .btn {max-width:100%;font-size:.6rem;white-space:normal}
+    body.rs-visual-workspace .rs-workspace .control-center > :is(button,details,.rs-pos-actions),
+    body.rs-visual-workspace .rs-workspace .control-center > .rs-pos-actions > .dropdown-toggle {
+        inline-size:100%;
+        min-inline-size:0;
+        max-inline-size:100%;
+    }
+    body.rs-visual-workspace .rs-workspace .control-center > :is(button,details,.rs-pos-actions) :is(.rs-mas-acciones,.rs-titulo-desktop),
+    body.rs-visual-workspace .rs-workspace .control-center .rs-pos-actions > .dropdown-toggle::after {display:none}
+    body.rs-visual-workspace .rs-workspace .control-center :is(button,summary) {
+        white-space:normal;
+        line-height:1.12;
+        gap:.2rem;
+    }
+    body.rs-visual-workspace .rs-workspace .control-center :is(button,summary) > i {
+        flex:none;
+    }
     .rs-workspace .control-center :is(.btn,summary,.rs-pos-caja) > i {font-size:var(--izzy-pos-icon)!important}
     .rs-workspace .rs-table-filters button,
     .rs-workspace .rs-catalogo-filtros :is(button,.segmented-control label),
@@ -1335,4 +1361,34 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .mesas-list {gap:var(--izzy-pos-card-gap)}
     .rs-workspace .rs-catalogo-paginacion {display:flex}
     .rs-workspace .comanda-table :is(.btn-cantidad,.btn-eliminar) {min-width:var(--izzy-pos-touch);min-height:var(--izzy-pos-touch)}
+}
+
+.rs-workspace #sg-name { display:grid; grid-template-columns:minmax(0,1fr) auto auto; min-width:0; }
+.rs-workspace #sg-name input { width:100%; min-width:0; }
+.rs-workspace #sg-name .btn { flex:none; }
+.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-nombre {
+    flex:none; overflow:visible!important; display:block; margin:0!important;
+    overflow-wrap:anywhere; -webkit-line-clamp:unset;
+}
+.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-item {
+    align-self:stretch; height:auto!important;
+}
+.rs-workspace .rs-catalogo-estado {min-block-size:1.2rem;display:flex;align-items:center;font-size:.7rem;color:#52677d}
+.rs-workspace .rs-catalogo-esqueleto {pointer-events:none}
+.rs-workspace .rs-catalogo-esqueleto .producto-imagen-container,
+.rs-workspace .rs-catalogo-esqueleto .producto-contenido > span {background:#e5eff8;border-radius:.45rem}
+.rs-workspace .rs-catalogo-esqueleto .producto-contenido > span {width:70%;height:1em}
+.rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:nth-child(2) {width:45%;height:1.2rem}
+.rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:last-child {width:55%;height:var(--izzy-pos-compact)}
+.rs-workspace .rs-catalog-status[hidden] {display:none!important}
+@media (min-width:900px) and (max-width:1249px) {
+    .rs-workspace .rs-catalogo-esqueleto:nth-child(n+7) {display:none}
+}
+@media (max-width:599px) {
+    body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) {
+        grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start;
+    }
+    body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-imagen-container {
+        max-block-size:clamp(3rem,8vh,5rem);
+    }
 }

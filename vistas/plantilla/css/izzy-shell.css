@@ -1,6 +1,8 @@
-/* The shell reserves space for both persistent bars. */
+/* La plantilla reserva ambas barras antes de renderizar la vista. */
 html:has(body.izzy-shell), body.izzy-shell { height:100%; overflow:hidden; }
 body.izzy-shell { margin:0; }
+/* El navegador puede pintar una respuesta HTML antes de recibir el siguiente bloque. */
+body.izzy-shell:not(:has(#layoutSidenav_content > #izzy-area-trabajo)) { display:none; }
 body.izzy-shell #layoutSidenav #layoutSidenav_content {
     position:fixed; inset:56px 0 0; min-height:0; min-width:0;
     display:flex; flex-direction:column; justify-content:flex-start;
@@ -9,10 +11,14 @@ body.izzy-shell #layoutSidenav #layoutSidenav_content {
     flex:1 1 0; min-height:0; min-width:0; overflow:auto;
     overscroll-behavior:contain; scrollbar-gutter:stable;
 }
-.izzy-shell .izzy-footer-global {
-    position:relative; inset:auto; flex:0 0 auto; width:100%; margin:0;
+.izzy-shell #layoutSidenav_content > .izzy-footer-global {
+    position:relative; inset:auto; flex:none; order:1; width:100%;
+    margin:auto 0 0;
 }
-.izzy-pos-workspace.izzy-shell #izzy-area-trabajo { overflow:hidden; scrollbar-gutter:auto; }
+.izzy-pos-workspace.izzy-shell #izzy-area-trabajo {
+    display:flex; flex-direction:column; padding:0; margin:0;
+    overflow:hidden; scrollbar-gutter:auto;
+}
 .izzy-shell #layoutSidenav_content:has(#izzy-contenido-parcial[aria-busy=true])::after {
     content:""; position:absolute; top:0; inset-inline-start:0; width:28%; height:2px;
     background:#0078f0; border-radius:0 4px 4px 0; z-index:2; pointer-events:none;
@@ -32,6 +38,10 @@ body#view_bill.izzy-shell { padding-bottom:0; }
 .izzy-shell :is(#layoutSidenav_content, [data-izzy-pie-slot]) > .footer1 {
     position:relative; inset:auto; flex:0 0 auto; z-index:auto;
 }
+
+/* Las barras agrupadas pueden usar otra fila si el menú lateral reduce el ancho. */
+#izzy-area-trabajo .izzy-barra-listado,
+#izzy-area-trabajo .izzy-barra-listado > div { flex-wrap:wrap; }
 
 /* Filas de filtros de ambas plantillas. El grupo de entrada mantiene sus uniones. */
 main :is(.izzy-filtros-alineados, form .row.align-items-end, form .form-row.align-items-end, .izzy-form-filtros .row, form[id^="form_main_"] > .row,

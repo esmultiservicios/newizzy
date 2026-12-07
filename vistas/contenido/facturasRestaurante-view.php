@@ -318,7 +318,7 @@ if ($restEditarReceta || $restPuedeProducir) {
                 <button type="button" data-catalogo-tipo="favoritos" aria-pressed="false"><i class="fas fa-heart" aria-hidden="true"></i> Favoritos</button>
               </div>
             </div>
-            <div class="productos-grid" id="productos-container" aria-busy="true">
+            <div class="productos-grid" id="productos-container" aria-busy="false">
               <?php for ($i = 0; $i < 8; $i++): ?>
               <div class="producto-item rs-catalogo-esqueleto" aria-hidden="true">
                 <div class="producto-imagen-container"></div>

@@ -1,4 +1,3 @@
-body.sb-nav-fixed:has(#izzy-contenido-parcial > .pos-dashboard){margin-block-start:0}
 .pos-dashboard {
  --pos-blue:var(--izzy-primary,#0078f0);--pos-navy:#0d233b;--pos-cyan:#00a6d6;--pos-green:#009e55;
  --pos-purple:#7845d6;--pos-amber:#f59e0b;--pos-red:#e5223d;
@@ -6,7 +5,6 @@ body.sb-nav-fixed:has(#izzy-contenido-parcial > .pos-dashboard){margin-block-sta
  display:grid;gap:8px;width:100%;padding:8px clamp(12px,1.3vw,22px) 32px;
  color:var(--pos-text);background:var(--pos-bg);font-size:.84rem
 }
-#layoutSidenav_content:has(.pos-dashboard) .izzy-footer-global{position:relative;inset:auto}
 .pos-dashboard :is(h1,h2,p,dl,dd,ul){margin:0}
 .pos-dashboard h1{font-size:clamp(1.35rem,2vw,1.65rem);font-weight:800;line-height:1.05}
 .pos-dashboard h2{display:flex;align-items:center;gap:7px;font-size:1rem;font-weight:750}

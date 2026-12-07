@@ -631,16 +631,20 @@ if (!izzyArranqueRestaurante) {
 // Se resuelven de forma asíncrona y cacheada para NO bloquear el hilo principal.
 aplicarPermisosDataTablesAsync();
 
-const izzyOpcionesInicialesProducto = Promise.allSettled([
-    getAlmacen(), getMedida(), getTipoProducto(), getEmpresaProductos(), getProductos(), getCategoriaProductos()
-]);
+let izzyCargaOpcionesProducto;
+function izzyOpcionesInicialesProducto() {
+    return izzyCargaOpcionesProducto ??= Promise.allSettled([
+        getAlmacen(), getMedida(), getTipoProducto(), getEmpresaProductos(), getProductos(), getCategoriaProductos()
+    ]);
+}
 if (!izzyArranqueRestaurante) {
+    izzyOpcionesInicialesProducto();
     getEmpresaColaboradores();
     getPuestoColaboradores();
     getCollaboradoresModalPagoFacturasCompras();
+    getClientesCXC();
+    getProveedoresCXP();
 }
-getClientesCXC();
-getProveedoresCXP();
 
 
 /* =========================================================
@@ -2077,8 +2081,9 @@ function fetchISVPercent(isv_id) {
     return solicitud;
 }
 
-// (opcional) precarga ambos una vez
-(function prefetchISVs(){ Promise.all([fetchISVPercent(1), fetchISVPercent(2)]); })();
+if (!izzyArranqueRestaurante) {
+    Promise.all([fetchISVPercent(1), fetchISVPercent(2)]);
+}
 
 function getPorcentajeISV(documento) {
     var url = '<?php echo SERVERURL;?>core/getISV.php';
@@ -2695,7 +2700,7 @@ function izzyProductoGuardado() {
 
 async function modal_productos(desdePos = false) {
     const disparador = document.activeElement;
-    await izzyOpcionesInicialesProducto;
+    await izzyOpcionesInicialesProducto();
     if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
     $('#formProductos').attr({
         'data-form': 'save'

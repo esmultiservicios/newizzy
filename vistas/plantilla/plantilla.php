@@ -315,6 +315,7 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
         <link rel="stylesheet" href="<?= $serverUrlSafe ?>vistas/plantilla/css/dashboard-pos.css?v=<?= $izzyAssetVersion('vistas/plantilla/css/dashboard-pos.css') ?>">
         <script defer src="<?= $serverUrlSafe ?>vistas/plantilla/js/navegacion-parcial.js?v=<?= $izzyAssetVersion('vistas/plantilla/js/navegacion-parcial.js') ?>"></script>
     <?php endif; ?>
+    <link rel="stylesheet" href="<?= $serverUrlSafe ?>vistas/plantilla/css/izzy-shell.css?v=<?= $izzyAssetVersion('vistas/plantilla/css/izzy-shell.css') ?>">
 </head>
 
 <body<?= $izzyIdCuerpo !== '' ? ' id="'.$izzyIdCuerpo.'"' : '' ?> class="sb-nav-fixed<?= !in_array($vistasR,['login','404'],true) ? ' izzy-shell' : '' ?><?php echo $modoSoloLecturaPagoActivo ? ' izzy-payment-readonly' : ''; ?><?= $izzyVistaRestaurante ? ' vista-facturacion-restaurante rs-visual-workspace izzy-pos-workspace rs-mobile-assistant-enabled' : '' ?><?= $izzyClientePos ? ' izzy-experiencia-pos' : '' ?><?= $izzyNavegacionOperativa ? ' izzy-navegacion-operativa' : '' ?><?= $izzySinMesas ? ' rs-modo-venta-directa' : '' ?><?= $izzySinPreparacion ? ' rs-sin-comandas' : '' ?>"
@@ -363,6 +364,7 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
 
         <?php require __DIR__.'/modulos/permisos-navegacion.php'; ?>
         <div id="layoutSidenav_content">
+            <?php require __DIR__.'/modulos/footer.php'; ?>
             <?php if ($modoSoloLecturaPagoActivo): ?>
                 <div class="izzy-payment-readonly-banner" role="status" aria-live="polite">
                     <div class="izzy-payment-readonly-banner-copy">
@@ -410,7 +412,6 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
             if (!$izzyDocumentoConPie && is_file($izzyBarraModulo)) require_once $izzyBarraModulo;
             if ($izzyNavegacionParcial || $izzyDocumentoConPie) echo '<div data-izzy-pie-slot></div>';
             ?>
-            <?php require __DIR__.'/modulos/footer.php'; ?>
         </div>
     </div>
 
@@ -482,7 +483,6 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
     -->
     <link href="<?php echo $serverUrlSafe; ?>vistas/plantilla/css/actions.css?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/css/actions.css')); ?>" rel="stylesheet" />
 
-    <link rel="stylesheet" href="<?= $serverUrlSafe ?>vistas/plantilla/css/izzy-shell.css?v=<?= $izzyAssetVersion('vistas/plantilla/css/izzy-shell.css') ?>">
     <script defer src="<?= $serverUrlSafe ?>vistas/plantilla/js/password-visibility.js?v=<?= rawurlencode($izzyAssetVersion('vistas/plantilla/js/password-visibility.js')) ?>"></script>
     <script defer src="<?php echo $serverUrlSafe; ?>vistas/plantilla/js/izzy-components.js?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/js/izzy-components.js')); ?>"></script>
 </body>

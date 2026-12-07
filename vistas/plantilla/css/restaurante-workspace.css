@@ -266,7 +266,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     .rs-workspace .productos-panel { flex: 1 1 54%; }
     .rs-workspace .comanda-panel { flex: 1 1 46%; }
 }
-@media (max-width: 599px) {
+@media (max-width: 599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-workspace .restaurante-content {padding: 0;gap: 0;}
     .rs-workspace .factura-body {gap: 0;}
     .rs-workspace .productos-panel,
@@ -285,7 +285,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     font-weight: 750;
     border-radius: .65rem;
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-mobile-assistant-enabled .rs-workspace .rs-checkout-actions {display:none;}
 }
 
@@ -513,7 +513,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     .rs-visual-workspace .rs-workspace .mesas-sidebar { flex:0 0 clamp(145px, 19vw, 180px); }
     .rs-visual-workspace .rs-workspace .productos-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,8.6rem),1fr)); }
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.rs-visual-workspace.vista-facturacion-restaurante .rs-workspace .control-bar {
         display:grid; grid-template-columns:minmax(0,1fr) auto; height:auto !important;
         min-height:0 !important; margin:.3rem .4rem; padding:.4rem .45rem !important;
@@ -561,7 +561,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
 .rs-visual-workspace .rs-workspace .comanda-producto-desc { grid-column:2; }
 .rs-visual-workspace .rs-workspace .btn-cantidad i { font-size:.68rem; }
 
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-visual-workspace .rs-workspace .rs-catalogo-paginacion {
         gap:.3rem .45rem; padding:.4rem .5rem;
     }
@@ -635,7 +635,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     width:auto; min-width:1.9rem; flex:0 0 auto !important; margin:0;
     min-height:1.9rem !important; height:auto !important; padding:.3rem .45rem !important;
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-visual-workspace .rs-workspace .producto-desc:empty { display:none !important; }
 }
 .rs-visual-workspace .rs-workspace .rs-catalog-list .producto-item {
@@ -712,7 +712,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     body.izzy-pos-workspace .productos-panel:not(.rs-filtros-abiertos) :is(#filtro-estacion,#categorias-tabs) { display:none !important; }
     body.izzy-pos-workspace .rs-workspace .rs-catalogo-tipos { padding:.35rem .55rem; }
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.rs-visual-workspace .rs-workspace #factura-counter {width:auto !important;flex:0 1 auto}
     body.izzy-pos-workspace.vista-facturacion-restaurante .rs-workspace .control-buttons { flex-wrap:nowrap; }
     body.izzy-pos-workspace.vista-facturacion-restaurante .rs-workspace .control-buttons .btn {
@@ -757,9 +757,8 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
 #salon-dialogo .modal-footer{background:#e8f1f8}
 .pos-inventario-panel .inventory-toolbar{justify-content:flex-end}
 .pos-inventario-panel .inventory-summary-grid{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
-#izzy-contenido-parcial[aria-busy=true]{cursor:progress;border-top:2px solid #0878b5}
 @media print{
- body:has(#salon-dialogo.show) :is(.sb-topnav,#layoutSidenav_nav,footer,.modal-backdrop,.salon-pos> :not(.modal),#salon-dialogo .modal-header,#salon-dialogo .modal-footer){display:none!important}
+ body:has(#salon-dialogo.show) :is(.sb-topnav,#layoutSidenav_nav,.izzy-footer-global,footer,.modal-backdrop,.salon-pos> :not(.modal),#salon-dialogo .modal-header,#salon-dialogo .modal-footer){display:none!important}
  body:has(#salon-dialogo.show),#salon-dialogo.show,#salon-dialogo.show :is(.modal-dialog,.modal-content,.modal-body){position:static!important;overflow:visible!important;height:auto!important;max-height:none!important}
 }
 
@@ -890,7 +889,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     .rs-workspace .rs-pos-actions .rs-accion-compacta { display:flex; }
     .rs-workspace .control-center > #btn-help { display:none; }
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.rs-visual-workspace .rs-workspace .control-center { gap:.35rem; }
     .rs-workspace .control-center .btn { font-size:.75rem; padding:.35rem .5rem; }
     .rs-workspace .control-center #btn-pantalla-cliente-pos span { display:none; }
@@ -899,7 +898,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
 body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido > .control-bar,
 body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido :is(.mesas-sidebar,.factura-header,.comanda-panel) { display:none !important; }
 @media (min-width:600px) {
-    body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido :is(#rs-mobile-assistant,#rs-mobile-bottom) {display:none!important}
+    body.rs-visual-workspace:not(.rs-mobile-assistant-enabled) .rs-workspace.rs-catalogo-expandido :is(#rs-mobile-assistant,#rs-mobile-bottom) {display:none!important}
 }
 body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido :is(.restaurante-content,.main-content,.factura-body) { display:flex !important; flex:1 1 auto; width:100%; min-height:0; padding-bottom:0; }
 body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-panel { display:flex !important; flex:1; width:100%; }
@@ -920,7 +919,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
     }
     .rs-workspace .mesas-list { grid-template-columns:minmax(0,1fr); }
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.rs-mobile-assistant-enabled .rs-workspace.rs-catalogo-expandido .factura-body { padding:0; }
 }
 
@@ -932,7 +931,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
 }
 
 .rs-pos-mobile-nav { display:none; }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .rs-mobile-bottom {
         position:static !important;
         flex:none;
@@ -958,14 +957,14 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
 .rs-workspace .productos-header #categorias-tabs select { min-width:0; height:100%; }
 .rs-workspace [hidden] { display:none !important; }
 
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-workspace .rs-mobile-progress { display:none !important; }
     .rs-workspace .rs-mobile-context { margin-block:.2rem !important; }
 }
 
 .rs-workspace #rs-catalogo-acciones,
 .rs-workspace #rs-catalogo-mesa {display:none}
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body[data-rs-mobile-step=productos] .rs-workspace:not(:has(#rs-catalogo-acciones[aria-expanded=true])) > .control-bar,
     body[data-rs-mobile-step=productos] .rs-workspace:not(:has(#rs-catalogo-acciones[aria-expanded=true])) #rs-mobile-assistant,
     .rs-workspace .mesas-list .mesa-actions {display:none!important}
@@ -996,7 +995,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
     .rs-workspace .rs-catalogo-paginas #rs-catalogo-pagina {overflow-x:auto;min-width:0}
 }
 
-@media (max-width:599px) and (max-height:600px) {
+@media (max-width:599px) and (max-height:600px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:not(.rs-filtros-abiertos) .rs-catalogo-filtros {
         display:none;
     }
@@ -1012,7 +1011,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
     body.rs-visual-workspace .rs-workspace .control-bar { grid-template-columns:minmax(8rem,1fr) auto; }
     body.rs-visual-workspace .rs-workspace .rs-catalog-heading .rs-view-control { flex-wrap:nowrap; }
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .rs-mobile-progress { display:none !important; }
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .mesas-list {
         grid-template-columns:repeat(3,minmax(0,1fr)) !important;
@@ -1126,7 +1125,7 @@ body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .pr
 }
 
 .rs-workspace .rs-facturas-movil {display:none}
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-workspace {--rs-control:var(--izzy-pos-touch)}
     .rs-workspace :is(.rs-titulo-movil,.rs-mas-acciones,.rs-facturas-movil) {display:inline}
     .rs-workspace .rs-titulo-desktop,.rs-workspace #factura-disponibles {display:none}
@@ -1346,7 +1345,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     .rs-workspace .rs-comanda-col-subtotal {width:22%}
     .rs-workspace .rs-comanda-col-acciones {width:10%}
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     .rs-workspace .control-center #factura-counter summary {padding-inline:2px;white-space:normal;line-height:1.1}
     .rs-workspace .control-center > .rs-pos-actions {min-width:0}
     body.rs-visual-workspace .rs-workspace .control-center > :is(button,details,.rs-pos-actions),
@@ -1416,16 +1415,32 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
 }
 .rs-workspace .rs-catalogo-estado {min-block-size:1.2rem;display:flex;align-items:center;font-size:.7rem;color:#52677d}
 .rs-workspace .rs-catalogo-esqueleto {pointer-events:none}
+.rs-workspace .productos-grid:not([aria-busy=true]) > .rs-catalogo-esqueleto {display:none}
 .rs-workspace .rs-catalogo-esqueleto .producto-imagen-container,
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span {background:#e5eff8;border-radius:.45rem}
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span {width:70%;height:1em}
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:nth-child(2) {width:45%;height:1.2rem}
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:last-child {width:55%;height:var(--izzy-pos-compact)}
+
+/* En horizontal, el área operativa desplaza filtros y resultados en una sola región. */
+@media (orientation:landscape) and (max-height:480px) and (max-width:960px) and (pointer:coarse) {
+    body.izzy-pos-workspace.rs-mobile-assistant-enabled .rs-workspace .restaurante-content {
+        overflow-y:auto !important;
+        overscroll-behavior:contain;
+    }
+    body.izzy-pos-workspace.rs-mobile-assistant-enabled .rs-workspace
+        :is(.main-content,.factura-body,.mesas-sidebar,.mesas-list,.productos-panel,.productos-grid,.comanda-panel,.comanda-items) {
+        flex:none !important;
+        height:auto !important;
+        max-height:none !important;
+        overflow:visible !important;
+    }
+}
 .rs-workspace .rs-catalog-status[hidden] {display:none!important}
 @media (min-width:900px) and (max-width:1249px) {
     .rs-workspace .rs-catalogo-esqueleto:nth-child(n+7) {display:none}
 }
-@media (max-width:599px) {
+@media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
     body.rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) {
         grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start;
     }

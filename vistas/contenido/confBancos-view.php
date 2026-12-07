@@ -141,7 +141,7 @@
         </div>
 
         <div class="bancos-section-body" id="bancosListadoBody">
-            <div class="bancos-toolbar">
+            <div class="bancos-toolbar izzy-barra-listado">
                 <div class="bancos-toolbar-left">
                     <button type="button" class="btn btn-info table_actualizar ocultar" id="btnBancosActualizar">
                         <i class="fas fa-sync-alt mr-1"></i> Actualizar

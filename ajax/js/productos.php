@@ -9,8 +9,7 @@
 
     Promise.all([
       getEstadoProducto(),
-      getCategoriasProducto(),
-      getEmpresaProductos()
+      getCategoriasProducto()
     ])
     .then(function() {
       if (listado.isConnected) listar_productos();
@@ -1516,7 +1515,7 @@ async function productosEditar(data, desdePos = false) {
   }
 
   const disparador = document.activeElement;
-  await izzyOpcionesInicialesProducto;
+  await izzyOpcionesInicialesProducto();
   if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
   var url = '<?php echo SERVERURL;?>core/editarProductos.php';
 
@@ -2671,9 +2670,6 @@ function getCategoriasProducto() {
   });
 }
 
-function getEmpresaProductos() {
-  return Promise.resolve();
-}
 /* ==========================================================
    IZZY | ETIQUETAS DE PRODUCTOS - FORMATOS CONFIGURABLES
    Generación local Code 128-B. No altera precios ni inventario.

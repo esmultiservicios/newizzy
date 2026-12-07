@@ -151,7 +151,7 @@
         </div>
 
         <div class="tipopago-section-body" id="tipoPagoListadoBody">
-            <div class="tipopago-toolbar">
+            <div class="tipopago-toolbar izzy-barra-listado">
                 <div class="tipopago-toolbar-left">
                     <button type="button" class="btn btn-info table_actualizar ocultar" id="btnTipoPagoActualizar">
                         <i class="fas fa-sync-alt mr-1"></i> Actualizar

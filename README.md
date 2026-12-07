@@ -14,6 +14,8 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 
 Punto de venta prioriza el catálogo al seleccionar mesa en celular. Las acciones secundarias se consultan desde el encabezado del catálogo y las tarjetas de mesa se usan para seleccionar la mesa. DEMO conserva su indicador superior en Login y usa el mismo badge en los navbars de Empresarial y POS. La aprobación en teléfono físico se registra por separado de la verificación local.
 
+La plantilla reserva desde el primer renderizado el espacio del navbar, el menú lateral y el footer en Empresarial y POS. El desplazamiento queda dentro del área operativa y la navegación inferior de Punto de venta conserva su posición al girar el teléfono. El catálogo muestra el skeleton estático mientras espera su primera consulta. El formulario de productos carga sus opciones al abrirse desde Punto de venta.
+
 ## Actualización 7.0.13
 
 El gestor de modales identifica los cambios sin guardar por control. Registro y edición de productos admiten el grupo de estación sin errores al abrir, guardar, descartar o reabrir el formulario.

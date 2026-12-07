@@ -264,7 +264,7 @@ document.addEventListener('DOMContentLoaded', function () {
   //  ASISTENTE MÓVIL RESTAURANTE / POS
   //  SOLO TELÉFONOS. Reutiliza la lógica y botones existentes.
   // ===========================================================
-  const RS_MOBILE_QUERY = '(max-width: 599px)';
+  const RS_MOBILE_QUERY = '(max-width: 599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse)';
   let rsMobileMedia = null;
   let rsMobileStep = document.body.dataset.rsMobileStep || 'servicio';
   let rsMobileObserver = null;
@@ -1400,13 +1400,13 @@ function initHotkeys(){
   async function verificarAperturaCaja() {
     if (cajaCheckEnCurso) return null;
     cajaCheckEnCurso = true;
+    const contador = Promise.resolve(getTotalFacturasDisponibles()).catch(() => null);
     try {
       const estado = await getConsultarAperturaCaja();
 
       // null = no hubo respuesta confiable. Conservamos exactamente
       // el último estado visual; jamás mostramos "caja cerrada" por timeout.
       if (estado !== 1 && estado !== 2) {
-        await getTotalFacturasDisponibles();
         return ultimoEstadoCajaConfirmado;
       }
 
@@ -1433,12 +1433,12 @@ function initHotkeys(){
         toggleUIForCajaAbierta(cajaAbierta);
       }
 
-      await getTotalFacturasDisponibles();
       return estado;
     } catch (e) {
       // Mantener la interfaz estable ante errores transitorios.
       return ultimoEstadoCajaConfirmado;
     } finally {
+      await contador;
       cajaCheckEnCurso = false;
     }
   }

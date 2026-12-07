@@ -103,7 +103,7 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.0.13. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.0.14. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
 

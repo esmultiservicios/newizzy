@@ -459,7 +459,6 @@
                 </form>
                 <?php endif; ?>
 
-                <?php require __DIR__ . '/../plantilla/modulos/indicadorDemo.php'; ?>
                 <div class="auth-footer-mobile">
                     <span>© 2020 - <?php echo date("Y"); ?> IZZY</span>
                     <span>Una solución de ES MULTISERVICIOS</span>

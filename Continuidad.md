@@ -334,3 +334,11 @@ Se verificaron cuatro entradas visibles bajo Restaurante y dos bajo Productos po
 - Se verificaron 12 productos de prueba con nombres de distinta longitud, tres proporciones de imagen y un producto agregado a la comanda en Laragon aislado. Se conservaron ocho tarjetas completas a 1920 × 1080. A 1440 × 900 y 1024 × 768 los nombres largos mantienen sus líneas completas y la segunda fila requiere desplazamiento cuando el panel está estrecho. En catálogo expandido se observaron ocho y seis tarjetas completas respectivamente. A 390 × 844 se comprobaron dos columnas y una primera fila completa.
 - La primera consulta muestra un esqueleto estático. Se verificó que el filtro local conserva las tarjetas coincidentes y que una actualización conserva los nodos existentes, impide operar sobre tarjetas pendientes y descarta una respuesta que llega después de la más reciente.
 - Se retiraron los productos temporales y se restauró la configuración aislada. El complemento no cambia la versión central ni requiere SQL de actualización.
+
+## 2026-12-07 · Cierre responsive y DEMO local 7.0.14
+
+- El commit 06cedef contiene los cuatro archivos del complemento de catálogo en el único worktree de C:/laragon/www/newizzy. El árbol estaba limpio al iniciar el cierre.
+- En DEMO local con hostname resuelto a loopback y datos aislados, Login mostró DEMO IZZY arriba sin franja inferior. Empresarial y POS presentaron el mismo badge en el navbar mediante el componente compartido. No se modificaron las políticas del entorno.
+- Se probaron vistas útiles de 320 × 570, 360 × 620, 390 × 660, 412 × 700 y 430 × 740, además de 1024 × 768 y 1440 × 900. Se confirmó una primera fila completa en celular y se conservó el acceso a filtros y acciones secundarias desde Catálogo. Las tarjetas de mesa ocultaron sus acciones administrativas en móvil y las conservaron en escritorio.
+- En 320 × 570 se verificó Mesa → Catálogo → Agregar → catálogo expandido → Ver pedido, retorno, paginación, búsqueda, fallo de consulta y reintento. El pedido se conservó y la consola no registró excepciones en ese recorrido. Se retiraron los datos temporales. El cierre no agrega cambios SQL.
+- Aprobación pendiente en teléfono físico, con las barras reales del navegador. Las capturas locales acreditan los tamaños útiles probados en navegador, antes de esa aprobación.

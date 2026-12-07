@@ -381,7 +381,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if(!valid.includes(step)) step = rsMobileMesasEnabled() ? 'servicio' : 'productos';
     if(!rsMobileMesasEnabled() && step === 'servicio') step = 'productos';
 
+    if (step !== 'productos') presentarCatalogo(false);
     rsMobileStep = step;
+    const acciones = document.getElementById('rs-catalogo-acciones');
+    acciones?.setAttribute('aria-expanded','false');
     document.body.setAttribute('data-rs-mobile-step',step);
 
     document.querySelectorAll('.rs-pos-mobile-nav [data-rs-vista]').forEach(btn => {
@@ -514,6 +517,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const cajaRtn = document.getElementById('rs-mobile-caja-client-rtn');
 
     if(ctxService) ctxService.textContent = rsMobileMesa();
+    const catalogoMesa = document.getElementById('rs-catalogo-mesa');
+    if(catalogoMesa) catalogoMesa.textContent = rsMobileMesa();
     if(ctxClient) ctxClient.textContent = nombre;
     if(countEl) countEl.textContent = count + (count === 1 ? ' producto' : ' productos');
     if(totalEl) totalEl.textContent = 'L ' + total.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1592,7 +1597,21 @@ function initHotkeys(){
     updateAccionPrincipalUI();
   }
 
+  function presentarCatalogo(expandido) {
+    const workspace = panelProductos?.closest('.rs-workspace');
+    const expandir = document.getElementById('rs-expandir-catalogo');
+    if (!workspace || !expandir) return;
+    workspace.classList.toggle('rs-catalogo-expandido', expandido);
+    expandir.setAttribute('aria-pressed', String(expandido));
+    expandir.title = expandido ? 'Restaurar catálogo' : 'Expandir catálogo';
+    expandir.setAttribute('aria-label', expandir.title);
+    expandir.firstElementChild.className = expandido ? 'fas fa-compress' : 'fas fa-expand';
+  }
+
   function setupEventListeners() {
+    document.getElementById('rs-catalogo-acciones')?.addEventListener('click', function () {
+      this.setAttribute('aria-expanded', String(this.getAttribute('aria-expanded') !== 'true'));
+    });
     document.getElementById('rs-filtros-catalogo')?.addEventListener('click', function () {
       const abierto = this.closest('.productos-panel').classList.toggle('rs-filtros-abiertos');
       this.setAttribute('aria-expanded', String(abierto));
@@ -1603,14 +1622,6 @@ function initHotkeys(){
       if (document.getElementById('modal-cuentas-abiertas')?.classList.contains('show')) cargarCuentasAbiertasUI();
     });
     const expandir = document.getElementById('rs-expandir-catalogo');
-    function presentarCatalogo(expandido) {
-      if (!workspace || !expandir) return;
-      workspace.classList.toggle('rs-catalogo-expandido', expandido);
-      expandir.setAttribute('aria-pressed', String(expandido));
-      expandir.title = expandido ? 'Restaurar catálogo' : 'Expandir catálogo';
-      expandir.setAttribute('aria-label', expandir.title);
-      expandir.firstElementChild.className = expandido ? 'fas fa-compress' : 'fas fa-expand';
-    }
     expandir?.addEventListener('click', () => presentarCatalogo(expandir.getAttribute('aria-pressed') !== 'true'));
     workspace?.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || expandir?.getAttribute('aria-pressed') !== 'true') return;

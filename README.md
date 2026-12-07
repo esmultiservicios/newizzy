@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY 7.0.13
+## Sistema IZZY 7.0.14
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -9,6 +9,10 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.0.14
+
+Punto de venta prioriza el catálogo al seleccionar mesa en celular. Las acciones secundarias se consultan desde el encabezado del catálogo y las tarjetas de mesa se usan para seleccionar la mesa. DEMO conserva su indicador superior en Login y usa el mismo badge en los navbars de Empresarial y POS. La aprobación en teléfono físico se registra por separado de la verificación local.
 
 ## Actualización 7.0.13
 

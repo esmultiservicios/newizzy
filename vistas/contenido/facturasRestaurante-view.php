@@ -31,7 +31,7 @@ if ($restEditarReceta || $restPuedeProducir) {
   <script>var SERVERURL = '<?php echo SERVERURL; ?>';</script>
   <div class="restaurante-container rs-workspace" data-cuentas-abiertas="<?= $restCuentas ? '1' : '0' ?>">
     <!-- Barra superior de control -->
-    <div class="control-bar">
+    <div class="control-bar" id="rs-control-operativo">
       <div class="control-user">
         <span class="rs-pos-heading-icon"><i class="fas fa-shopping-cart" aria-hidden="true"></i></span>
         <div class="rs-pos-heading">
@@ -269,12 +269,13 @@ if ($restEditarReceta || $restPuedeProducir) {
           <div class="productos-panel" id="panel-productos">
             <div class="productos-header">
               <div class="rs-catalog-heading">
-                <h3><span class="rs-section-icon"><i class="fas fa-boxes" aria-hidden="true"></i></span> Catálogo</h3>
+                <h3><span class="rs-section-icon"><i class="fas fa-boxes" aria-hidden="true"></i></span> Catálogo <small id="rs-catalogo-mesa"></small></h3>
                 <div class="rs-view-control" role="group" aria-label="Vista del catálogo">
                   <button type="button" id="rs-filtros-catalogo" aria-expanded="false" aria-controls="filtro-estacion categorias-tabs" aria-label="Filtros del catálogo" title="Filtros del catálogo"><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
                   <button type="button" data-catalogo-vista="cuadricula" aria-pressed="true" aria-label="Miniatura" title="Miniatura"><i class="fas fa-th-large" aria-hidden="true"></i></button>
                   <button type="button" data-catalogo-vista="lista" aria-pressed="false" aria-label="Detalle" title="Detalle"><i class="fas fa-list" aria-hidden="true"></i></button>
                   <button type="button" id="rs-expandir-catalogo" aria-pressed="false" aria-label="Expandir catálogo" title="Expandir catálogo"><i class="fas fa-expand" aria-hidden="true"></i></button>
+                  <button type="button" class="rs-catalogo-acciones" id="rs-catalogo-acciones" aria-controls="rs-control-operativo" aria-expanded="false" aria-label="Acciones de Punto de venta" title="Acciones de Punto de venta"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                 </div>
               </div>
 

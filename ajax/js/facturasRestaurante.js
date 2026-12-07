@@ -96,7 +96,7 @@ function abrirDialogoRestaurante(objetivo) {
 
 var BASE = (typeof SERVERURL !== 'undefined' && SERVERURL) ? SERVERURL : (window.SERVERURL || '/');
 
-document.addEventListener('DOMContentLoaded', function () {
+function iniciarPuntoDeVenta() {
   document.querySelectorAll('.rs-modal').forEach(prepararDialogoRestaurante);
   // ===== Estado =====
   let mesaSeleccionada = null;
@@ -106,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let comandaItems = [];
   let clientes = [];
   let mesas = [];
-  let isvRates = { 1: 0, 2: 0 };
+  const isvRates = { 1: 15, 2: 18 };
   let combos = [];
   let clienteSeleccionado = { id: 0, nombre: 'CONSUMIDOR FINAL', identificacion: '' };
   let promocionesVigentes = {};
@@ -125,7 +125,9 @@ document.addEventListener('DOMContentLoaded', function () {
   let cargaFacturaMesaSecuencia = 0;
 
   // Control de solicitudes para evitar bloqueos, solapamientos y dobles envíos
-  let cajaCheckEnCurso = false;
+  const VIGENCIA_CAJA_MS = 15000;
+  let consultaCaja;
+  let cajaVerificada;
   let contadorSarEnCurso = false;
   let guardandoFactura = false;
   const REQUEST_TIMEOUT_MS = 15000;
@@ -468,6 +470,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function rsMobileSecondary(){
     if(rsMobileStep === 'pedido'){
+      const cobrarMesa = document.getElementById('btn-cobrar-mesa');
+      if (rsMobileServicio() === 'mesa' && facturaIdActual() && rsMobileOriginalAllowed(cobrarMesa) && !cobrarMesa.disabled) {
+        rsMobileSetStep('caja');
+        return;
+      }
       const guardarCuenta = document.getElementById('btn-guardar-cuenta');
       if(guardarCuenta && !guardarCuenta.disabled && rsMobileOriginalAllowed(guardarCuenta)){
         guardarCuenta.click();
@@ -516,9 +523,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const cajaName = document.getElementById('rs-mobile-caja-client-name');
     const cajaRtn = document.getElementById('rs-mobile-caja-client-rtn');
 
-    if(ctxService) ctxService.textContent = rsMobileMesa();
+    const servicio = rsMobileMesa();
+    if(ctxService) ctxService.textContent = servicio;
     const catalogoMesa = document.getElementById('rs-catalogo-mesa');
-    if(catalogoMesa) catalogoMesa.textContent = rsMobileMesa();
+    if(catalogoMesa) catalogoMesa.textContent = servicio;
+    const comandaContexto = document.getElementById('rs-comanda-contexto');
+    if(comandaContexto) comandaContexto.textContent = servicio;
     if(ctxClient) ctxClient.textContent = nombre;
     if(countEl) countEl.textContent = count + (count === 1 ? ' producto' : ' productos');
     if(totalEl) totalEl.textContent = 'L ' + total.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -559,6 +569,15 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       if(rsMobileServicio() === 'mesa' && usaComandasOperacion()){
+        const cobrarMesa = document.getElementById('btn-cobrar-mesa');
+        if (count > 0 && facturaIdActual() && rsMobileOriginalAllowed(cobrarMesa) && !cobrarMesa.disabled) {
+          secondary.hidden = false;
+          secondary.innerHTML = '<i class="fas fa-cash-register" aria-hidden="true"></i><span>Cobrar</span>';
+        }
+        if (document.getElementById('btn-guardar')?.disabled && count > 0) {
+          next.innerHTML = '<i class="fas fa-cash-register" aria-hidden="true"></i><span>Ir a caja</span>';
+          return;
+        }
         const tieneFactura = !!facturaIdActual();
         next.innerHTML = tieneFactura
           ? '<i class="fas fa-sync-alt"></i><span>Actualizar cocina</span>'
@@ -668,7 +687,13 @@ document.addEventListener('DOMContentLoaded', function () {
     if (destino === 'caja' || destino === 'cuentas') {
       if (destino === 'caja' || window.REST_PRODUCTO?.capacidades.includes('cuentas_abiertas')) {
         history.replaceState(history.state, '', location.pathname + location.search);
-        document.getElementById(destino === 'caja' ? 'btn-apertura-caja' : 'btn-cuentas-abiertas')?.click();
+        if (destino === 'caja') {
+          verificarAperturaCaja({reutilizar:true, consultarFiscal:false}).then(() => {
+            document.getElementById('btn-apertura-caja')?.click();
+          });
+        } else {
+          document.getElementById('btn-cuentas-abiertas')?.click();
+        }
       }
       return;
     }
@@ -711,6 +736,11 @@ document.addEventListener('DOMContentLoaded', function () {
     setupEventListeners();
     initSelect2All();
     initHotkeys();
+    const observaciones = document.querySelector('.rs-observaciones-control');
+    observaciones?.addEventListener('click', () => {
+      const abierto = observaciones.getAttribute('aria-expanded') === 'true';
+      observaciones.setAttribute('aria-expanded', String(!abierto));
+    });
 
     // Estado inicial de cabecera
     setMesaSeleccionadaUI(null);
@@ -719,7 +749,6 @@ document.addEventListener('DOMContentLoaded', function () {
     toggleUIForCajaAbierta(false);
     initMobileAssistant();
     await Promise.all([
-      cargarISV(),
       window.REST_MESAS_CONTRATADAS === false ? Promise.resolve() : cargarMesas(),
       cargarCategorias(),
       cargarProductos(),
@@ -775,7 +804,13 @@ document.addEventListener('DOMContentLoaded', function () {
   // no consulta mientras la pestaña está oculta.
   setInterval(function () {
     if (document.visibilityState === 'visible') verificarAperturaCaja();
-  }, 15000);
+  }, VIGENCIA_CAJA_MS);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || (cajaVerificada && Date.now() - cajaVerificada.momento < VIGENCIA_CAJA_MS)) return;
+    aplicarEstadoCaja(null, true);
+    verificarAperturaCaja();
+  });
 
    function getServicioTipo(){
       try {
@@ -1324,7 +1359,7 @@ function initHotkeys(){
     try {
       const datos = await restPost('loadCajaActiva');
       if (datos?.status !== true) return null;
-      return datos.caja ? 1 : 2;
+      return {estado: datos.caja ? 1 : 2, caja: datos.caja, momento: Date.now()};
     } catch (_) {
       return null;
     }
@@ -1396,55 +1431,52 @@ function initHotkeys(){
     modal.modal({show:false, keyboard:true, backdrop:'static'}).modal('show', control);
   }
 
-  // ===== Verificación de estado de caja y bloqueo de UI =====
-  async function verificarAperturaCaja() {
-    if (cajaCheckEnCurso) return null;
-    cajaCheckEnCurso = true;
-    const contador = Promise.resolve(getTotalFacturasDisponibles()).catch(() => null);
-    try {
-      const estado = await getConsultarAperturaCaja();
-
-      // null = no hubo respuesta confiable. Conservamos exactamente
-      // el último estado visual; jamás mostramos "caja cerrada" por timeout.
-      if (estado !== 1 && estado !== 2) {
-        return ultimoEstadoCajaConfirmado;
-      }
-
-      const nuevoAbierta = (estado === 1);
-      const cambioReal = (ultimoEstadoCajaConfirmado === null || ultimoEstadoCajaConfirmado !== estado);
-
-      cajaAbierta = nuevoAbierta;
-
-      // Solo tocamos el DOM si el servidor confirmó un cambio real.
-      // Así desaparece el efecto Aperturar/Cerrar/No disponible durante polling.
-      if (cambioReal) {
-        ultimoEstadoCajaConfirmado = estado;
-
-        const caja = document.getElementById('btn-apertura-caja');
-        if (caja) {
-          caja.disabled = false;
-          caja.dataset.abierta = cajaAbierta ? '1' : '0';
-          caja.title = cajaAbierta ? 'Administrar caja' : 'Abrir caja';
-          caja.setAttribute('aria-label', cajaAbierta ? 'Administrar caja abierta' : 'Abrir caja');
-          caja.querySelector('span').textContent = cajaAbierta ? 'Caja abierta' : 'Abrir caja';
-          caja.querySelector('i').className = cajaAbierta ? 'fas fa-cash-register' : 'fas fa-lock-open';
-        }
-
-        toggleUIForCajaAbierta(cajaAbierta);
-      }
-
-      return estado;
-    } catch (e) {
-      // Mantener la interfaz estable ante errores transitorios.
-      return ultimoEstadoCajaConfirmado;
-    } finally {
-      await contador;
-      cajaCheckEnCurso = false;
+  function aplicarEstadoCaja(registro, consultando = false) {
+    const estado = registro?.estado ?? null;
+    const cambio = ultimoEstadoCajaConfirmado !== estado;
+    ultimoEstadoCajaConfirmado = estado;
+    cajaAbierta = estado === 1;
+    const control = document.getElementById('btn-apertura-caja');
+    const cambioConsulta = control && control.getAttribute('aria-busy') !== String(consultando);
+    const etiqueta = consultando ? 'Caja…' : estado === 1 ? 'Caja abierta' : estado === 2 ? 'Abrir caja' : 'Revisar';
+    const titulo = consultando ? 'Consultando el estado de caja' : estado === 1 ? 'Administrar caja abierta'
+      : estado === 2 ? 'Abrir caja' : 'Reintentar la consulta del estado de caja';
+    if (control) {
+      control.disabled = consultando;
+      control.dataset.abierta = estado === null ? '' : String(Number(cajaAbierta));
+      control.setAttribute('aria-busy', String(consultando));
+      control.setAttribute('aria-label', titulo);
+      control.title = titulo;
+      const texto = control.querySelector('span');
+      if (texto.textContent !== etiqueta) texto.textContent = etiqueta;
+      control.querySelector('i').className = consultando ? 'fas fa-clock'
+        : estado === 2 ? 'fas fa-lock-open' : 'fas fa-cash-register';
     }
+    if (cambio) toggleUIForCajaAbierta(cajaAbierta);
+    if (cambio || cambioConsulta) document.dispatchEvent(new Event('izzy:estado-caja-pos'));
   }
 
-  // Si el modal se cierra, revalida
+  function verificarAperturaCaja({reutilizar = false, consultarFiscal = true} = {}) {
+    if (consultaCaja) return consultaCaja;
+    if (reutilizar && cajaVerificada && Date.now() - cajaVerificada.momento < VIGENCIA_CAJA_MS) {
+      return Promise.resolve(cajaVerificada);
+    }
+    if (consultarFiscal) Promise.resolve(getTotalFacturasDisponibles()).catch(() => null);
+    const solicitud = getConsultarAperturaCaja().then(registro => {
+      if (consultaCaja !== solicitud) return null;
+      consultaCaja = null;
+      cajaVerificada = registro;
+      aplicarEstadoCaja(registro);
+      return registro;
+    });
+    consultaCaja = solicitud;
+    return solicitud;
+  }
+
   $(document).on('hidden.bs.modal', '#modal_apertura_caja', function () {
+    cajaVerificada = null;
+    consultaCaja = null;
+    aplicarEstadoCaja(null, true);
     verificarAperturaCaja();
   });
 
@@ -1699,15 +1731,10 @@ function initHotkeys(){
       if (this.disabled) return;
       this.disabled = true;
       try {
-        const estado = ultimoEstadoCajaConfirmado ?? await verificarAperturaCaja();
-        if (estado === 2) { presentarModalCaja(false, this); return; }
-        if (estado !== 1) throw new Error();
-        const datos = await restPost('loadCajaActiva');
-        if (!datos?.status || !datos.caja) {
-          verificarAperturaCaja();
-          throw new Error();
-        }
-        const caja = datos.caja;
+        const registro = await verificarAperturaCaja({reutilizar:true, consultarFiscal:false});
+        if (registro?.estado === 2) { presentarModalCaja(false, this); return; }
+        if (!registro?.caja) throw new Error();
+        const caja = registro.caja;
         $('#caja-activa-usuario').text(caja.usuario || '');
         $('#caja-activa-numero').text('Apertura #' + caja.apertura_id);
         const fechaTexto = String(caja.fecha_registro || '').replace(' ', 'T');
@@ -1748,7 +1775,7 @@ function initHotkeys(){
       } catch (_) {
         showAlert('warning', 'Caja', 'No se pudo consultar la apertura actual. Intenta de nuevo.');
       } finally {
-        this.disabled = false;
+        this.disabled = this.getAttribute('aria-busy') === 'true';
       }
     });
 
@@ -2709,55 +2736,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   // MISMA REGLA QUE FACTURA.PHP:
   // isv_id=1 => ISV1 | isv_id=2 => ISV2.
   // No usar isv_tipo_id para decidir la tasa porque ese campo puede repetirse.
-  function normalizarValorISVRestaurante(valor){
-    if(valor && typeof valor === 'object'){
-      if(valor.valor !== undefined) valor = valor.valor;
-      else if(Array.isArray(valor) && valor.length) valor = valor[0];
-    }
-    const n = parseFloat(valor || 0);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  async function obtenerISVPorIdRestaurante(isvId){
-    const fallback = Number(isvId) === 1 ? 15 : (Number(isvId) === 2 ? 18 : 0);
-
-    try{
-      const response = await fetchWithTimeout(BASE + 'core/getISV.php', {
-        method:'POST',
-        headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},
-        body:'isv_id=' + encodeURIComponent(String(isvId))
-      });
-
-      const data = await response.json();
-      let valor = 0;
-
-      if(data && typeof data === 'object' && !Array.isArray(data) && data.valor !== undefined){
-        valor = normalizarValorISVRestaurante(data.valor);
-      }else if(Array.isArray(data) && data.length){
-        valor = normalizarValorISVRestaurante(data[0]);
-      }else{
-        valor = normalizarValorISVRestaurante(data);
-      }
-
-      return valor > 0 ? valor : fallback;
-    }catch(_){
-      return fallback;
-    }
-  }
-
-  async function cargarISV() {
-    const tasas = await Promise.all([
-      obtenerISVPorIdRestaurante(1),
-      obtenerISVPorIdRestaurante(2)
-    ]);
-
-    isvRates[1] = Number(tasas[0] || 0);
-    isvRates[2] = Number(tasas[1] || 0);
-
-    actualizarEtiquetasISVCabecera();
-    return isvRates;
-  }
-
   function formatearTasaISVRestaurante(valor){
     const n = Number(valor || 0);
     if(!Number.isFinite(n)) return '0';
@@ -3318,20 +3296,18 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
   async function cargarProductos() {
     const lectura = ++lecturaCatalogo;
+    const lecturaOfertas = ++lecturaPromociones;
     catalogoDisponible = false;
     productosContainer?.setAttribute('aria-busy','true');
     if (errorCatalogo) errorCatalogo.hidden = true;
     for (const tarjeta of productosContainer?.querySelectorAll('.producto-item[data-producto-id]') || []) tarjeta.inert = true;
     try {
-      const [respuesta] = await Promise.all([
-        fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
-          method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'action=loadProductos'
-        }),
-        fetchPromosVigentesProductos()
-      ]);
-      const data = await respuesta.json();
+      const data = await restPost('loadProductos', {incluir_promociones:1});
       if (lectura !== lecturaCatalogo) return;
-      if (!data.status) throw new Error('No se pudieron cargar los productos');
+      if (!data?.status) throw new Error('No se pudieron cargar los productos');
+      if (lecturaOfertas === lecturaPromociones && data.promociones) {
+        PROMOS_VIGENTES = data.promociones;
+      }
       const contratoCombos = window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.includes('combos');
       productos = (data.productos || []).filter(producto => contratoCombos || !producto.combo_id);
       window.__comboProductoIds = new Set(productos.filter(producto => producto.combo_id).map(producto => Number(producto.productos_id)));
@@ -4487,6 +4463,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
   function actualizarComandaUI() {
     if (!comandaItemsContainer) return;
+    const desplazamiento = comandaItemsContainer.scrollTop;
     updateProductBadges();
     comandaItemsContainer.innerHTML = '';
 
@@ -4512,7 +4489,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       </tr></thead>`;
 
     const tbody = document.createElement('tbody');
-    const formatNumber = (num) => new Intl.NumberFormat('es-HN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
 
     comandaItems.forEach((item, index) => {
       if (item.promo_id) {
@@ -4525,7 +4501,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       const maestro = productoMaestroPorId(item.producto.id);
       const medida = maestro?.medida || item.producto.medida || 'Und';
       const archivo = String(maestro?.file_name || item.producto.file_name || '');
-      const foto = /^[a-z0-9_.-]+$/i.test(archivo) && archivo !== '..'
+      const foto = /^[a-z0-9_.-]+$/i.test(archivo) && archivo !== '..' && !/^image_preview\./i.test(archivo)
         ? '<img class="rs-comanda-foto" alt="" loading="lazy" src="' + escapeHtml(BASE) +
           'vistas/plantilla/img/products/' + encodeURIComponent(archivo) + '">'
         : '<span class="rs-comanda-foto rs-comanda-placeholder"><i class="fas fa-box" aria-hidden="true"></i></span>';
@@ -4535,21 +4511,21 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
           <div class="comanda-producto-info">
             ${foto}
             <span class="comanda-producto-nombre" title="${escapeHtml(nombre)}">${escapeHtml(nombre)}</span>
-            <small class="rs-comanda-precio">L ${formatNumber(item.precio)} / ${escapeHtml(medida)}</small>
+            <small class="rs-comanda-precio">L ${fmtHNL(item.precio)} / ${escapeHtml(medida)}</small>
             ${descripcion ? `<small class="comanda-producto-desc${item.instrucciones?.length ? ' comanda-instrucciones' : ''}" title="${escapeHtml(descripcion)}">${escapeHtml(descripcion)}</small>` : ''}
             ${item.promo_id ? '<small class="comanda-producto-desc text-success"><i class="fas fa-tag" aria-hidden="true"></i> Promoción</small>' : ''}
           </div>
         </td>
         <td class="comanda-celda-cantidad">
-          <div class="comanda-item-cantidad">
-            <button class="btn-cantidad" data-index="${index}" data-action="decrement" aria-label="Reducir cantidad"><i class="fas fa-minus" aria-hidden="true"></i></button>
-            <input type="number" min="0.000001" max="999999999999.999999" step="0.000001" value="${item.cantidad}" data-index="${index}" aria-label="Cantidad en ${escapeHtml(medida)}">
-            <button class="btn-cantidad" data-index="${index}" data-action="increment" aria-label="Aumentar cantidad"><i class="fas fa-plus" aria-hidden="true"></i></button>
+          <div class="comanda-item-cantidad" role="group" aria-label="Cantidad de ${escapeHtml(nombre)}">
+            <button type="button" class="btn-cantidad" data-index="${index}" data-action="decrement" aria-label="Reducir cantidad"><i class="fas fa-minus" aria-hidden="true"></i></button>
+            <input type="number" inputmode="decimal" min="0.000001" max="999999999999.999999" step="0.000001" value="${item.cantidad}" data-index="${index}" aria-label="Cantidad en ${escapeHtml(medida)}">
+            <button type="button" class="btn-cantidad" data-index="${index}" data-action="increment" aria-label="Aumentar cantidad"><i class="fas fa-plus" aria-hidden="true"></i></button>
           </div>
         </td>
-        <td class="comanda-item-total"><span class="moneda">L</span> ${formatNumber(importe)}</td>
+        <td class="comanda-item-total"><span class="moneda">L</span> <span data-comanda-importe>${fmtHNL(importe)}</span></td>
         <td class="comanda-item-eliminar">
-          <button class="btn-eliminar" type="button" aria-label="Quitar producto" data-index="${index}"><i class="fas fa-trash"></i></button>
+          <button class="btn-eliminar" type="button" aria-label="Quitar ${escapeHtml(nombre)}" data-index="${index}"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </td>
       `;
       const miniatura = row.querySelector('img.rs-comanda-foto');
@@ -4561,15 +4537,16 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
     table.appendChild(tbody);
     comandaItemsContainer.appendChild(table);
+    comandaItemsContainer.scrollTop = desplazamiento;
 
-    document.querySelectorAll('.btn-cantidad').forEach(btn => {
+    table.querySelectorAll('.btn-cantidad').forEach(btn => {
       btn.addEventListener('click', function () {
         const index = parseInt(this.getAttribute('data-index'));
         const action = this.getAttribute('data-action');
         actualizarCantidad(index, action);
       });
     });
-    document.querySelectorAll('.comanda-item-cantidad input').forEach(input => {
+    table.querySelectorAll('.comanda-item-cantidad input').forEach(input => {
       input.addEventListener('change', function () {
         const idx = parseInt(this.getAttribute('data-index'));
         if (!this.validity.valid || !this.value) {
@@ -4580,7 +4557,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         actualizarCantidadInput(idx, this.valueAsNumber);
       });
     });
-    document.querySelectorAll('.btn-eliminar').forEach(btn => {
+    table.querySelectorAll('.btn-eliminar').forEach(btn => {
       btn.addEventListener('click', function () {
         const index = parseInt(this.getAttribute('data-index'));
         eliminarItemComanda(index);
@@ -4625,9 +4602,21 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
   function actualizarCantidadInput(index, nuevaCantidad) {
     if (index < 0 || index >= comandaItems.length || !Number.isFinite(nuevaCantidad) || nuevaCantidad < 0.000001) return;
-    comandaItems[index].cantidad = nuevaCantidad;
-    comandaItems[index].total = comandaItems[index].cantidad * comandaItems[index].precio;
-    actualizarComandaUI();
+    const item = comandaItems[index];
+    item.cantidad = nuevaCantidad;
+    item.total = nuevaCantidad * item.precio;
+    if (item.promo_id) {
+      item.descuento = Math.round((nuevaCantidad * item.descuentoUnitario + Number.EPSILON) * 100) / 100;
+    }
+    const input = comandaItemsContainer?.querySelector('.comanda-item-cantidad input[data-index="' + index + '"]');
+    if (!input) {
+      actualizarComandaUI();
+      return;
+    }
+    input.value = nuevaCantidad;
+    input.closest('tr').querySelector('[data-comanda-importe]').textContent = fmtHNL(Math.max(0, item.total - Number(item.descuento || 0)));
+    updateProductBadges();
+    calcularTotales();
   }
 
   function eliminarItemComanda(index) {
@@ -7752,7 +7741,14 @@ function initSelect2ForComboRow(row){
 
   async function cargarConfiguracionOperacion(){
     try{
-      const d=await restPost('loadConfiguracionOperacion');
+      const d=await restPost('loadConfiguracionOperacion', {incluir_isv:1});
+      if (d?.status && Array.isArray(d.isv)) {
+        for (const tasa of d.isv) {
+          if ([1,2].includes(tasa.id) && Number(tasa.valor) > 0) isvRates[tasa.id] = Number(tasa.valor);
+        }
+        actualizarEtiquetasISVCabecera();
+        calcularTotales();
+      }
       if(d&&d.status&&d.config) window.REST_CONFIG={
         usar_mesas:Number(d.config.usar_mesas)!==0?1:0,
         usar_comandas:Number(d.config.usar_comandas)!==0?1:0,
@@ -8182,7 +8178,14 @@ function initSelect2ForComboRow(row){
   ['mesas-container','productos-container','categorias-tabs'].forEach(function(id){ const el=document.getElementById(id); if(el) restPermObserver.observe(el,{childList:true,subtree:true}); });
 
 
-});
+}
+
+// El script diferido se ejecuta con el documento y sus dependencias operativas preparados.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', iniciarPuntoDeVenta, {once:true});
+} else {
+  iniciarPuntoDeVenta();
+}
 
 /* ================================================================
    FIX — CENTRO DE CONFIGURACIÓN / PANTALLA DE COCINA

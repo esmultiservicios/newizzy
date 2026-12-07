@@ -51,15 +51,20 @@ class facturasRestauranteModelo extends mainModel {
 
     /* ===== ISV ===== */
     protected function getISVActivosMap(?mysqli $db = null) {
+        return $this->consultarTasasISV(false, $db);
+    }
+
+    private function consultarTasasISV(bool $valoresRegistrados, ?mysqli $db = null): array {
         $map = [1=>15.0, 2=>18.0];
-        $sql = "SELECT isv_id, valor FROM isv WHERE activar=1 AND isv_id IN (1,2)";
+        $sql = 'SELECT isv_id, valor FROM isv WHERE isv_id IN (1,2)'
+            . ($valoresRegistrados ? ' AND valor>0' : ' AND activar=1');
         $rs = $db ? $db->query($sql) : $this->ejecutar_consulta_simple($sql);
         if ($rs) while($r=$rs->fetch_assoc()){ $map[intval($r['isv_id'])] = floatval($r['valor']); }
         return $map; // porcentajes
     }
 
-    public function obtenerISVTiposPublico() {
-        $m = $this->getISVActivosMap();
+    public function obtenerISVTiposPublico(bool $valoresRegistrados = false) {
+        $m = $valoresRegistrados ? $this->consultarTasasISV(true) : $this->getISVActivosMap();
         return [['id'=>1,'valor'=>$m[1]??0],['id'=>2,'valor'=>$m[2]??0]];
     }
 

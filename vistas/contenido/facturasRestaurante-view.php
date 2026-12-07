@@ -46,8 +46,8 @@ if ($restEditarReceta || $restPuedeProducir) {
 
 
       <div class="control-center">
-        <button type="button" class="rs-pos-caja" id="btn-apertura-caja" disabled aria-haspopup="dialog" title="Administrar caja">
-          <i class="fas fa-cash-register" aria-hidden="true"></i><span>Consultando caja…</span>
+        <button type="button" class="rs-pos-caja" id="btn-apertura-caja" disabled aria-busy="true" aria-haspopup="dialog" title="Consultando el estado de caja">
+          <i class="fas fa-clock" aria-hidden="true"></i><span aria-live="polite">Caja…</span>
         </button>
         <details id="factura-counter" class="control-counter counter-normal">
           <summary aria-label="Consultar disponibilidad fiscal y vigencia del CAI">
@@ -362,7 +362,10 @@ if ($restEditarReceta || $restPuedeProducir) {
       </section>
           <div class="comanda-panel" id="panel-comanda">
             <div class="comanda-header">
-              <h3 id="titulo-panel-comanda"><i class="fas fa-clipboard-list"></i> Comanda</h3>
+              <div class="rs-comanda-encabezado">
+                <h3 id="titulo-panel-comanda"><i class="fas fa-clipboard-list"></i> Comanda</h3>
+                <span id="rs-comanda-contexto"></span>
+              </div>
               <button id="btn-limpiar" class="btn btn-warning btn-sm">
                 <i class="fas fa-broom"></i> Limpiar
               </button>
@@ -387,8 +390,13 @@ if ($restEditarReceta || $restPuedeProducir) {
               </div>
             </div>
             <div class="comanda-observaciones">
-              <label for="observaciones"><i class="fas fa-sticky-note"></i> Observaciones:</label>
-              <textarea id="observaciones" placeholder="Notas especiales..."></textarea>
+              <label for="observaciones"><i class="fas fa-sticky-note" aria-hidden="true"></i> Observaciones:</label>
+              <button class="rs-observaciones-control" type="button" aria-controls="rs-observaciones-campo" aria-expanded="false">
+                <i class="far fa-comment" aria-hidden="true"></i><span>Observaciones</span><i class="fas fa-chevron-down" aria-hidden="true"></i>
+              </button>
+              <div id="rs-observaciones-campo">
+                <textarea id="observaciones" placeholder="Notas especiales..."></textarea>
+              </div>
             </div>
             <div class="rs-checkout-actions">
               <button id="btn-guardar" class="btn btn-success" type="button" disabled title="Acción principal del pedido">

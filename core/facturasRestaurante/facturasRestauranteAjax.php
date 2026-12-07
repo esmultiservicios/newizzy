@@ -470,7 +470,15 @@ try {
         }
 
         case 'loadProductos':
-            AjaxHelper::json(['status' => true, 'productos' => $m->obtenerProductos((bool)AjaxHelper::in('gestion',false) && ($m->puedeGestionarRestaurante('combos') || $m->puedeGestionarRestaurante('promociones')))]);
+            $respuesta = ['status' => true, 'productos' => $m->obtenerProductos((bool)AjaxHelper::in('gestion',false) && ($m->puedeGestionarRestaurante('combos') || $m->puedeGestionarRestaurante('promociones')))];
+            if ((int)AjaxHelper::in('incluir_promociones',0) === 1) {
+                try {
+                    $respuesta['promociones'] = $m->obtenerPromocionesVigentesProductos();
+                } catch (Exception $error) {
+                    error_log('IZZY POS: no se pudieron consultar las promociones del catálogo. Código '.$error->getCode());
+                }
+            }
+            AjaxHelper::json($respuesta);
             break;
 
         case 'loadClientes':
@@ -826,7 +834,11 @@ try {
 
         case 'loadConfiguracionModuloPos':
         case 'loadConfiguracionOperacion':
-            AjaxHelper::json(['status'=>true,'config'=>$m->obtenerConfiguracionOperacion()]);
+            $respuesta = ['status'=>true,'config'=>$m->obtenerConfiguracionOperacion()];
+            if ($action === 'loadConfiguracionOperacion' && (int)AjaxHelper::in('incluir_isv',0) === 1) {
+                $respuesta['isv'] = $m->obtenerISVTiposPublico(true);
+            }
+            AjaxHelper::json($respuesta);
             break;
 
         case 'saveConfiguracionOperacion': {

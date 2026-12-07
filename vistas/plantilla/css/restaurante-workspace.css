@@ -474,6 +474,13 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
 .rs-visual-workspace .rs-pos-caja[data-abierta="1"] { background:#dcf3e5; color:#176344; }
 .rs-visual-workspace .rs-pos-caja[data-abierta="1"]:hover { background:#ccebd8; }
 .rs-visual-workspace .rs-pos-caja[data-abierta="0"]:hover { background:#cbdff1; }
+.rs-workspace .control-center .rs-pos-caja {
+    inline-size:7.9rem; flex:0 0 7.9rem; justify-content:center;
+    white-space:nowrap; min-inline-size:0;
+}
+.rs-workspace .rs-pos-caja > span {min-inline-size:0}
+.rs-workspace .rs-pos-caja:disabled {opacity:1}
+.rs-workspace .rs-pos-caja[aria-busy=true] {cursor:progress}
 .rs-visual-workspace .rs-workspace .control-buttons { flex-wrap:wrap; gap:.4rem; }
 .rs-visual-workspace .rs-workspace .control-buttons .btn-secondary { background:#dcebf8; border-color:#c5d9eb; color:#143c5d; }
 .rs-visual-workspace .rs-workspace .control-buttons .btn-secondary:hover { background:#cce0f3; border-color:#aacbe5; color:#143c5d; }
@@ -1271,6 +1278,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
 .rs-workspace .comanda-table .comanda-producto-nombre {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rs-workspace .comanda-table .comanda-producto-desc:not(.text-success,.comanda-instrucciones) {display:none}
 .rs-workspace .comanda-table .rs-comanda-foto {width:40px;height:36px}
+.rs-workspace :where(.rs-observaciones-control,#rs-comanda-contexto) {display:none}
 .rs-workspace .rs-catalogo-paginacion {display:grid;grid-template-columns:minmax(0,1fr) auto auto}
 .rs-workspace .rs-catalogo-paginacion :is(label,.rs-catalogo-paginas) {margin:0}
 @container (max-width:130px) {
@@ -1421,6 +1429,95 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span {width:70%;height:1em}
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:nth-child(2) {width:45%;height:1.2rem}
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:last-child {width:55%;height:var(--izzy-pos-compact)}
+
+@media (max-width:599px), (orientation:landscape) and (max-height:480px) and (max-width:960px) and (pointer:coarse) {
+    .rs-workspace .control-center .rs-pos-caja {flex:0 1 auto}
+    .rs-workspace .control-center .rs-pos-caja > span {overflow-wrap:normal}
+
+    body[data-rs-mobile-step=pedido] .rs-workspace > .control-bar,
+    body[data-rs-mobile-step=pedido] .rs-workspace :is(#rs-mobile-assistant,.rs-mobile-sale-summary) {display:none!important}
+    body[data-rs-mobile-step=pedido] .rs-workspace .rs-mobile-action-back {background:#e8f2fc;color:#145b9b}
+    body[data-rs-mobile-step=pedido] .rs-workspace .rs-mobile-action-next {background:var(--rs-blue);color:#fff}
+    .rs-workspace .rs-comanda-encabezado {display:flex;flex-wrap:wrap;align-items:center;gap:.3rem}
+    .rs-workspace #rs-comanda-contexto:not(:empty) {display:inline;color:#456382;font-size:.75rem}
+    .rs-workspace #rs-comanda-contexto:not(:empty)::before {content:"· ";color:var(--rs-blue)}
+
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-items {
+        flex:1 1 auto!important; min-height:0!important; overscroll-behavior:contain;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table {
+        display:block; width:100%;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table :is(thead,colgroup) {display:none}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table tbody {display:grid;gap:5px}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table tr {
+        display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(min-content,auto) 34px;
+        align-items:center; gap:4px; padding:2px 4px;
+        border:1px solid var(--rs-line); border-radius:8px; background:#f8fbff;
+        animation:none;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table td {min-width:0;padding:0!important;border:0;text-align:end}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-producto-info {
+        display:grid;grid-template-columns:clamp(26px,8vw,36px) minmax(0,1fr);
+        gap:1px 4px;align-content:center;text-align:start;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .rs-comanda-foto {
+        display:grid;place-items:center;grid-row:1 / span 2;align-self:center;
+        width:100%;height:32px;border-radius:6px;object-fit:cover;
+    }
+    .rs-workspace .comanda-table .rs-comanda-placeholder {background:#e6f2fb;color:#0878b5}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-producto-nombre {
+        display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;
+        font-size:.78rem;line-height:1.15;white-space:normal;overflow-wrap:anywhere;
+        margin:0;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table :is(.rs-comanda-precio,.comanda-producto-desc) {
+        grid-column:2;font-size:.68rem;line-height:1.18;overflow-wrap:anywhere;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-item-cantidad {
+        display:flex;align-items:center;background:#e8f2fc;gap:0!important;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-item-cantidad :is(button,input) {
+        width:clamp(25px,7.3vw,34px);min-width:0;min-height:44px;height:44px;margin:0;
+        border:0;background:transparent;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-item-cantidad button:hover {
+        background:#d6e8fa;color:#114579;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-item-cantidad input {
+        width:clamp(26px,7vw,36px);padding:0;font-size:.81rem;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .comanda-item-total {
+        font-size:.73rem;font-variant-numeric:tabular-nums;white-space:nowrap;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .btn-eliminar {
+        width:34px;min-width:34px;height:44px;min-height:44px;padding:0;
+        color:#ad2335;background:#fce8ea;border:0;border-radius:7px;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-table .btn-eliminar:hover {
+        color:#922034;background:#f8d7da;
+    }
+
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-totales {
+        padding:4px 8px!important;font-size:.76rem;font-variant-numeric:tabular-nums;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-totales .totales-row {margin:0!important;line-height:1.2!important}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-totales .total {
+        margin-top:4px!important;padding:5px 8px;border-radius:6px;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-observaciones {padding:4px 8px!important}
+    body.rs-mobile-assistant-enabled .rs-workspace .comanda-observaciones label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    body.rs-mobile-assistant-enabled .rs-workspace .rs-observaciones-control {
+        display:flex;align-items:center;gap:7px;width:100%;min-height:40px;
+        border:0;border-radius:8px;padding:4px 8px;background:#e8f2fc;color:#145b9b;
+    }
+    body.rs-mobile-assistant-enabled .rs-workspace .rs-observaciones-control :last-child {margin-inline-start:auto}
+    body.rs-mobile-assistant-enabled .rs-workspace .rs-observaciones-control[aria-expanded=true] :last-child {transform:rotate(180deg)}
+    body.rs-mobile-assistant-enabled .rs-workspace .rs-observaciones-control[aria-expanded=false] + #rs-observaciones-campo {display:none}
+    body.rs-mobile-assistant-enabled .rs-workspace #rs-observaciones-campo textarea {
+        display:block;margin-top:4px;min-height:42px!important;
+    }
+}
 
 /* En horizontal, el área operativa desplaza filtros y resultados en una sola región. */
 @media (orientation:landscape) and (max-height:480px) and (max-width:960px) and (pointer:coarse) {

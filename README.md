@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY 7.0.14
+## Sistema IZZY 7.0.15
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -9,6 +9,12 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.0.15
+
+La comanda móvil presenta cada producto en una fila horizontal. El listado se desplaza por separado de los importes y las acciones, y Observaciones se puede plegar sin perder su contenido. El pedido de mesa conserva el acceso a Cobrar después de enviarse a cocina.
+
+Punto de venta obtiene las dos tasas de ISV con la configuración inicial y las promociones vigentes con el catálogo. El botón de caja reserva el mismo espacio durante la consulta y comparte el resultado vigente con la administración del turno. El cierre vuelve a consultar el estado.
 
 ## Actualización 7.0.14
 

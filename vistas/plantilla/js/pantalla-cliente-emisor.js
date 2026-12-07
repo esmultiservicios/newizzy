@@ -106,6 +106,16 @@
 
     async function consultarEstado() {
         const consulta = ++versionEstado;
+        const cajaPos = document.querySelector('.izzy-pos-workspace #btn-apertura-caja');
+        if (cajaPos && cajaPos.dataset.abierta !== '1') {
+            cajaDisponible = false;
+            botones.forEach(boton => { boton.disabled = true; });
+            if (dispositivos.length) actualizarDispositivos([]);
+            estado.textContent = cajaPos.getAttribute('aria-busy') === 'true' ? 'Consultando el estado de caja.'
+                : cajaPos.dataset.abierta === '0' ? 'Abre la caja para vincular la pantalla.'
+                : 'No se pudo confirmar el estado de caja.';
+            return;
+        }
         try {
             const resultado = await solicitar('estado');
             if (consulta !== versionEstado) return;
@@ -240,6 +250,7 @@
         }
     });
 
+    document.addEventListener('izzy:estado-caja-pos', consultarEstado, {signal:vida.signal});
     window.addEventListener('focus', () => { reclamarEmision(); consultarEstado(); }, {signal:vida.signal});
     document.addEventListener('visibilitychange',() => {
         if (!document.hidden) { reclamarEmision(); consultarEstado(); }

@@ -17,6 +17,18 @@
         .header-cocina-main{
             text-align:center;
         }
+        .cocina-volver-empresarial {
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+            margin-top:6px;
+            color:#fff;
+            text-decoration:none;
+            padding:6px 10px;
+            border:1px solid #b4c9dc;
+            border-radius:8px;
+        }
+        .cocina-volver-empresarial:is(:hover,:focus-visible) {background:#17394f;color:#fff}
         .cocina-fullscreen-btn{
             position:absolute;
             top:50%;
@@ -87,9 +99,16 @@
     <div class="vista-cocina-container">
         <header class="header-cocina">
             <div class="header-cocina-main">
-                <h1><i class="fas fa-utensils"></i> Pantalla de Cocina</h1>
+                <h1><i class="fas fa-utensils" aria-hidden="true"></i> <span id="cocina-titulo-estacion">Pantalla de Cocina</span></h1>
                 <p id="hora-actual" aria-live="off"></p>
+                <?php if (!empty($posCanonico) && !empty($izzyVolverEmpresarial)): ?>
+                    <a class="cocina-volver-empresarial" data-volver-empresarial href="<?= htmlspecialchars($izzyVolverEmpresarial, ENT_QUOTES, 'UTF-8') ?>"><i class="fas fa-arrow-left" aria-hidden="true"></i> Volver a Empresarial</a>
+                <?php endif; ?>
             </div>
+            <label id="cocina-control-estacion" hidden>
+                <i class="fas fa-sliders-h" aria-hidden="true"></i> Estación
+                <select id="cocina-estacion" class="form-control form-control-sm"></select>
+            </label>
 
             <button type="button"
                     id="btn-fullscreen-cocina"
@@ -130,6 +149,9 @@
         </div>
     </div>
 
+    <?php if (!isset($izzyAssetVersion)): ?>
+        <script src="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>vistas/plantilla/js/fullscreen.js?v=<?= filemtime(__DIR__.'/../plantilla/js/fullscreen.js') ?>"></script>
+    <?php endif; ?>
     <?php $cocinaJsVersion = @filemtime(dirname(__DIR__, 2) . '/ajax/js/cocina.js') ?: time(); ?>
     <script src="<?php echo SERVERURL; ?>ajax/js/cocina.js?v=<?php echo (int)$cocinaJsVersion; ?>"></script>
     <script>

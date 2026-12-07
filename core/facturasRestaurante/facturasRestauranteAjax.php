@@ -30,6 +30,10 @@ final class AjaxHelper
         return $default;
     }
 
+    public static function has(string $key): bool {
+        return array_key_exists($key, $_POST) || (is_array(self::$payload) && array_key_exists($key, self::$payload));
+    }
+
     /** Convierte a 0/1 según truthy “humano” */
     public static function toBool($v, int $default = 0): int {
         if ($v === null) return $default ? 1 : 0;
@@ -122,10 +126,13 @@ if (!empty($validacion['error'])) {
 }
 
 try {
-    AjaxHelper::assertPost();
-
-    // Cargar payload y acción
-    [, $asJson, $action] = AjaxHelper::bootstrapPayloadAndAction();
+    $imagenPromocion = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['imagen_promocion']);
+    if ($imagenPromocion) {
+        $action = 'imagenPromocion';
+    } else {
+        AjaxHelper::assertPost();
+        [, $asJson, $action] = AjaxHelper::bootstrapPayloadAndAction();
+    }
 
     if (!$action) {
         AjaxHelper::json(['status' => false, 'message' => 'Acción no especificada'], 400);
@@ -133,6 +140,262 @@ try {
     }
 
     $m = new facturasRestauranteModelo();
+    require_once __DIR__.'/../planes/IzzyProductoEmpresa.php';
+    $producto = IzzyProductoEmpresa::sesion($m);
+    $role = (int)($_SESSION['privilegio_sd'] ?? 0);
+    require_once __DIR__.'/../IzzyNavigationPermissions.php';
+    if (!IzzyNavigationPermissions::autorizado()) {
+        AjaxHelper::json(['status'=>false,'message'=>'La sesión ya no tiene permisos vigentes.'],401);
+        exit;
+    }
+    $operacionesModulo = [
+        'posMesas'=>['loadMesasAdministracion','distribuirMesas','saveMesa','updateMesa','deleteMesa','reservarMesa','cancelarReservaMesa'],
+        'posComandas'=>['directorioComandas','detalleComanda'],
+        'posProduccion'=>['loadEditorRecetas','saveRecetaRestaurante','retirarRecetaRestaurante',
+            'historialProduccionRestaurante','confirmarProduccionRestaurante'],
+        'posCombos'=>['loadCombos','loadComboDetalle','loadComboCategoriaReglas','saveCombo','updateCombo','deleteCombo'],
+        'posPromociones'=>['loadPromociones','loadPromocionesMin','loadPromoProductos','loadPromoCategorias',
+            'savePromocion','updatePromocion','assignPromoProductos','removePromoProducto','assignPromoCategorias','removePromoCategoria'],
+        'posConfiguracion'=>['loadConfiguracionModuloPos','saveConfiguracionOperacion'],
+        'posInventario'=>['importarLotes','registrarEntradaInventario','transferirInventario','loadLotesInventario'],
+        'posClientes'=>['loadClientesAdministracion','deleteClienteBasico'],
+    ];
+    foreach ($operacionesModulo as $vistaModulo => $accionesModulo) {
+        if (in_array($action, $accionesModulo, true) && !$m->puedeAbrirModuloPos($vistaModulo)) {
+            AjaxHelper::json(['status'=>false,'message'=>'Acción no autorizada por el plan o el rol vigente.'],403);
+            exit;
+        }
+    }
+
+    $gestionCombo = in_array($action,['saveCombo','updateCombo','deleteCombo'],true);
+    $gestionConfiguracion = $action === 'saveConfiguracionOperacion';
+    if ($gestionCombo || $gestionConfiguracion) {
+        $cual = $gestionConfiguracion ? 'configuracion' : 'combos';
+        $requiereClave = $gestionConfiguracion || (int)$m->obtenerConfiguracionOperacion()['solicitar_clave_gestion'] === 1;
+        if (!$m->puedeGestionarRestaurante($cual) || !$m->getMenuAccesoLoginConsulta($role,'facturasRestaurante')->num_rows
+            || ($gestionCombo && $producto['producto'] === 'pos' && !in_array('combos',$producto['capacidades'],true))
+            || ($requiereClave && (empty($_SESSION['admin_config_token']) || (int)($_SESSION['admin_config_token_expira'] ?? 0) <= time()))) {
+            AjaxHelper::json(['status'=>false,'message'=>'La operación requiere permisos y autorización administrativa vigente.'],403);
+            exit;
+        }
+    }
+    if (in_array($action,['loadClientesAdministracion','deleteClienteBasico'],true) && (!$m->getMenuAccesoLoginConsulta($role, 'facturasRestaurante')->num_rows
+        || !$m->getSubMenuAccesoLoginConsulta($role, 'clientes')->num_rows)) {
+        AjaxHelper::json(['status'=>false,'message'=>'Acción no disponible para esta cuenta.'],403);
+        exit;
+    }
+    if ($action === 'deleteClienteBasico' || ($producto['producto'] === 'pos' && in_array($action, ['saveClienteBasico','updateClienteBasico'], true))) {
+        $tipoUsuario = (int)($_SESSION['tipo_user_id_sd'] ?? 0);
+        if (!$m->puedeGestionarClientesRestaurante($tipoUsuario) || ($action === 'deleteClienteBasico' && (empty($_SESSION['izzy_clientes_pos_csrf'])
+            || !hash_equals($_SESSION['izzy_clientes_pos_csrf'], (string)AjaxHelper::in('csrf',''))))) {
+            AjaxHelper::json(['status'=>false,'message'=>'Acción no disponible para esta cuenta.'],403);
+            exit;
+        }
+    }
+    if (in_array($action,['importarLotes','registrarEntradaInventario','transferirInventario','deleteClienteBasico'],true)
+        && (int)($m->obtenerConfiguracionOperacion()['solicitar_clave_gestion'] ?? 0) === 1
+        && (empty($_SESSION['admin_config_token']) || (int)($_SESSION['admin_config_token_expira'] ?? 0) <= time())) {
+        AjaxHelper::json(['status'=>false,'message'=>'La operación requiere autorización administrativa vigente.'],403);
+        exit;
+    }
+    $escrituraSalon=in_array($action,['closeFactura','liberarMesa','distribuirMesas','saveMesa','updateMesa','deleteMesa','reservarMesa','cancelarReservaMesa'],true);
+    if ($escrituraSalon) {
+        $csrf=AjaxHelper::in('csrf');
+        if (!is_string($csrf) || empty($_SESSION['izzy_salon_csrf']) || !hash_equals($_SESSION['izzy_salon_csrf'],$csrf)) {
+            AjaxHelper::json(['status'=>false,'message'=>'Actualice la vista para validar la operación del salón.'],403);
+            exit;
+        }
+    }
+    if (($escrituraSalon || in_array($action,['directorioComandas','detalleComanda'],true))
+        && (!$m->getMenuAccesoLoginConsulta($role,'facturasRestaurante')->num_rows
+            || (in_array($action,['directorioComandas','detalleComanda'],true) && $producto['producto']==='pos'
+                && !in_array('comandas',$producto['capacidades'],true)))) {
+        AjaxHelper::json(['status'=>false,'message'=>'Acceso no autorizado.'],403);
+        exit;
+    }
+    if ($producto['producto'] === 'pos' && !in_array('cuentas_abiertas',$producto['capacidades'],true)
+        && (in_array($action,['loadCuentasAbiertas','loadCuentaAbierta'],true)
+            || ($action === 'guardarFacturaRestaurante' && (int)AjaxHelper::in('guardar_cuenta_abierta',0) === 1))) {
+        AjaxHelper::json(['status'=>false,'message'=>'La modalidad contratada no incluye cuentas abiertas.'],403);
+        exit;
+    }
+    $estaciones = ['cocina', 'barra'];
+    if ($producto['producto'] === 'pos') {
+        $estaciones = array_intersect(['cocina','barra'], $producto['capacidades']);
+        $preparacion = in_array($action, ['loadComandasCocina','marcarComandaPreparada','marcarComandaUrgente',
+            'marcarComandaEnPreparacion','listarComandasPorEstacion'], true);
+        $autorizado = $m->getMenuAccesoLoginConsulta($role, 'facturasRestaurante')->num_rows > 0;
+        if (in_array($action, ['loadInventarioRestaurante','loadLotesInventario','importarLotes','registrarEntradaInventario','transferirInventario'], true)) {
+            $autorizado = $autorizado && in_array('inventario', $producto['capacidades'], true)
+                && $m->getSubMenuAccesoLoginConsulta($role, 'inventario')->num_rows > 0;
+        }
+        if ($preparacion && $estaciones) {
+            $autorizado = $autorizado || $m->getMenuAccesoLoginConsulta($role, 'cocina')->num_rows > 0;
+        }
+        $requiereMesas = in_array($action, ['loadMesas','distribuirMesas','saveMesa','updateMesa','deleteMesa','reservarMesa',
+            'cancelarReservaMesa','loadFacturaMesa','ocuparMesa','liberarMesa','getFacturaMesaAbierta','cobrarFacturaMesa'], true);
+        $enviaComanda = in_array($action, ['enviarComandaCocina','registrarComandaCocina'], true);
+        $requierePreparacion = $preparacion || $enviaComanda;
+        if (!$autorizado || ($requiereMesas && !IzzyProductoEmpresa::usaMesas($producto)) || ($requierePreparacion && !$estaciones)
+            || ($enviaComanda && !in_array('comandas', $producto['capacidades'], true))) {
+            AjaxHelper::json(['status'=>false,'message'=>'Acción no disponible para esta cuenta.'], 403);
+            exit;
+        }
+    }
+
+    $gestionPromociones = in_array($action, ['savePromocion','updatePromocion','assignPromoProductos',
+        'removePromoProducto','assignPromoCategorias','removePromoCategoria'], true);
+    $consultaGestionPromociones = in_array($action, ['loadPromociones','loadPromocionesMin','loadPromoProductos','loadPromoCategorias'], true);
+    if ($gestionPromociones || $consultaGestionPromociones || $imagenPromocion) {
+        $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
+        $permiso = $m->getMenuAccesoLoginConsulta($rol, 'facturasRestaurante')->num_rows > 0;
+        $permiso = $permiso && ($producto['producto'] !== 'pos' || array_intersect(['promociones','ofertas'],$producto['capacidades']));
+        if (!$imagenPromocion && $permiso) {
+            $tipoUsuario = (int)($_SESSION['tipo_user_id_sd'] ?? 0);
+            $permiso = in_array($tipoUsuario, [1,2], true);
+            if (!$permiso && $tipoUsuario > 0) {
+                foreach ($m->getTipoUsuariosAcceso($tipoUsuario) as $acceso) {
+                    if ((int)$acceso['estado'] === 1 && in_array(strtolower($acceso['tipo_permiso']), ['restaurante_promociones','restaurante_gestionar'], true)) {
+                        $permiso = true;
+                        break;
+                    }
+                }
+            }
+        }
+        $csrfSesion = $_SESSION['izzy_promociones_csrf'] ?? '';
+        $csrfEntrada = AjaxHelper::in('csrf');
+        $gestionAutorizada = $csrfSesion !== '' && is_string($csrfEntrada)
+            && hash_equals($csrfSesion, $csrfEntrada);
+        if (!$permiso || ($gestionPromociones && !$gestionAutorizada)) {
+            AjaxHelper::json(['status'=>false,'message'=>'Promociones no disponibles para esta cuenta.'],403);
+            exit;
+        }
+    }
+    if ($imagenPromocion) {
+        $id = filter_input(INPUT_GET, 'imagen_promocion', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if (!$id) { http_response_code(404); exit; }
+        session_write_close();
+        $imagen = $m->imagenPromocion($id);
+        if ($imagen === null) { http_response_code(404); exit; }
+        $etag = '"'.hash('sha256', $imagen).'"';
+        header('Cache-Control: private, no-cache');
+        header('ETag: '.$etag);
+        header('X-Content-Type-Options: nosniff');
+        if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
+        header('Content-Type: '.(str_starts_with($imagen, 'RIFF') ? 'image/webp' : 'image/png'));
+        echo $imagen;
+        exit;
+    }
+
+    $accionesReceta = [
+        'loadEditorRecetas'=>'recetas', 'loadRecetaRestaurante'=>'recetas',
+        'cotizarPersonalizacionRestaurante'=>'personalizaciones',
+        'saveRecetaRestaurante'=>'recetas', 'retirarRecetaRestaurante'=>'recetas',
+        'historialProduccionRestaurante'=>'produccion', 'confirmarProduccionRestaurante'=>'produccion'
+    ];
+    if (in_array($action,['loadComboVenta','cotizarComboVenta'],true)) {
+        $empresa = (int)$_SESSION['empresa_id_sd'];
+        $usuario = (int)($_SESSION['users_id_sd'] ?? 0);
+        $puedePersonalizar = $producto['producto'] !== 'pos' || in_array('personalizaciones',$producto['capacidades'],true);
+        if (!$m->getMenuAccesoLoginConsulta((int)($_SESSION['privilegio_sd'] ?? 0),'facturasRestaurante')->num_rows
+            || ($producto['producto'] === 'pos' && !in_array('combos',$producto['capacidades'],true))) {
+            AjaxHelper::json(['status'=>false,'message'=>'Combos no disponibles para esta cuenta.'],403);
+            exit;
+        }
+        session_write_close();
+        $db = $m->connection();
+        $combos = new IzzyCombosVenta($db,$empresa,$usuario);
+        $id = (int)AjaxHelper::in('productos_id',0);
+        try {
+            if ($action === 'loadComboVenta') {
+                $config = $combos->configuracion($id);
+                if (!$config) throw new DomainException('El combo ya no está disponible.');
+                if ($puedePersonalizar) {
+                    $recetas = new IzzyRecetas($db,$empresa,$usuario);
+                    foreach ($config['componentes'] as &$parte) {
+                        $receta = $recetas->vigente((int)$parte['productos_id']);
+                        $parte['ingredientes'] = ($receta['modo'] ?? '') === 'preparacion' ? $receta['insumos'] : [];
+                    }
+                    unset($parte);
+                }
+                AjaxHelper::json(['status'=>true,'config'=>$config]);
+            } else {
+                $seleccion = json_decode((string)AjaxHelper::in('combo',''),true,64,JSON_THROW_ON_ERROR);
+                if (!is_array($seleccion) || !is_array($seleccion['opciones'] ?? null) || !is_array($seleccion['ajustes'] ?? null)
+                    || (!$puedePersonalizar && $seleccion['ajustes'])) throw new DomainException('Revisa las opciones del combo.');
+                $vista = $combos->cotizar($id,(int)($seleccion['version'] ?? 0),$seleccion['opciones'],$seleccion['ajustes']);
+                AjaxHelper::json(['status'=>true,'precio'=>$vista['precio'],'instrucciones'=>$vista['instrucciones']]);
+            }
+        } catch (DomainException | JsonException $error) {
+            AjaxHelper::json(['status'=>false,'message'=>$error->getMessage()],422);
+        }
+        exit;
+    }
+    if (isset($accionesReceta[$action])) {
+        $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
+        $gestion = !in_array($action,['loadRecetaRestaurante','cotizarPersonalizacionRestaurante'],true);
+        $permisoReceta = in_array($accionesReceta[$action],$producto['capacidades'],true)
+            || (in_array($action,['loadEditorRecetas','loadRecetaRestaurante'],true)
+                && in_array($rol,[1,2],true) && in_array('produccion',$producto['capacidades'],true));
+        if (!$m->getMenuAccesoLoginConsulta($rol, 'facturasRestaurante')->num_rows
+            || ($gestion && !in_array($rol,[1,2],true))
+            || ($producto['producto'] === 'pos' && !$permisoReceta)) {
+            AjaxHelper::json(['status'=>false,'message'=>'Esta cuenta no tiene acceso a la operación.'],403);
+            exit;
+        }
+        if (in_array($action,['saveRecetaRestaurante','retirarRecetaRestaurante','confirmarProduccionRestaurante'],true)) {
+            $csrf = AjaxHelper::in('csrf');
+            if (!is_string($csrf) || empty($_SESSION['izzy_recetas_csrf']) || !hash_equals($_SESSION['izzy_recetas_csrf'],$csrf)) {
+                AjaxHelper::json(['status'=>false,'message'=>'Actualiza la página para continuar.'],403);
+                exit;
+            }
+        }
+        require_once __DIR__.'/../services/IzzyRecetas.php';
+        $recetas = new IzzyRecetas($m->connection(),(int)$_SESSION['empresa_id_sd'],
+            (int)($_SESSION['users_id_sd'] ?? $_SESSION['user_sd'] ?? 0));
+        try {
+            $resultados = match($action) {
+                'loadEditorRecetas' => $recetas->editor(),
+                'loadRecetaRestaurante' => (static function (int $id) use ($recetas, $rol): array {
+                    $receta = $recetas->vigente($id);
+                    $resultado = ['receta'=>$receta,'version'=>$receta ? (int)$receta['version'] : $recetas->versionActual($id)];
+                    if ($receta && in_array($rol, [1,2], true) && AjaxHelper::toBool(AjaxHelper::in('resumen',0))) {
+                        $almacen = (int)AjaxHelper::in('almacen_id',0);
+                        try {
+                            $resultado['estimacion'] = $recetas->estimarTanda($receta, $almacen ?: null);
+                        } catch (DomainException $error) {
+                            $resultado['estimacion'] = ['advertencia'=>$error->getMessage()];
+                        }
+                    }
+                    return $resultado;
+                })((int)AjaxHelper::in('productos_id',0)),
+                'cotizarPersonalizacionRestaurante' => ['personalizacion'=>$recetas->cotizar((int)AjaxHelper::in('productos_id',0),
+                    (int)AjaxHelper::in('receta_id',0),json_decode((string)AjaxHelper::in('seleccion','{}'),true,512,JSON_THROW_ON_ERROR),
+                    AjaxHelper::in('cantidad','1'))],
+                'saveRecetaRestaurante' => $recetas->guardar(json_decode((string)AjaxHelper::in('datos',''),true,512,JSON_THROW_ON_ERROR)),
+                'retirarRecetaRestaurante' => (static function (array $datos) use ($recetas): array {
+                    return $recetas->retirar((int)($datos['productos_id'] ?? 0), (int)($datos['version'] ?? 0));
+                })(json_decode((string)AjaxHelper::in('datos',''),true,512,JSON_THROW_ON_ERROR)),
+                'historialProduccionRestaurante' => ['lotes'=>$recetas->historialProduccion((int)AjaxHelper::in('productos_id',0))],
+                'confirmarProduccionRestaurante' => $recetas->producir(json_decode((string)AjaxHelper::in('datos',''),true,512,JSON_THROW_ON_ERROR))
+            };
+            AjaxHelper::json(['status'=>true,...$resultados]);
+        } catch (DomainException $error) {
+            AjaxHelper::json(['status'=>false,'message'=>$error->getMessage()],422);
+        } catch (Throwable $error) {
+            error_log('IZZY: fallo en receta o producción. Código '.$error->getCode());
+            AjaxHelper::json(['status'=>false,'message'=>'No se pudo completar la operación.'],500);
+        }
+        exit;
+    }
+
+    // Las lecturas iniciales conservan el contexto de sesión en memoria y liberan su
+    // bloqueo antes de consultar la base de datos para poder completarse en paralelo.
+    if (in_array($action, ['loadISV','loadMesas','loadCategorias','loadProductos',
+        'loadClientes','loadConfiguracionOperacion','loadPromocionesVigentesProductos','loadCajaActiva'], true)
+        && session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
 
     switch ($action) {
         /* ============================================================
@@ -142,8 +405,20 @@ try {
             AjaxHelper::json(['status' => true, 'isv' => $m->obtenerISVTiposPublico()]);
             break;
 
+        case 'directorioComandas':
+            AjaxHelper::json(['status'=>true,'filas'=>$m->directorioComandas((string)AjaxHelper::in('desde',''),(string)AjaxHelper::in('hasta',''))]);
+            break;
+        case 'detalleComanda':
+            AjaxHelper::json(['status'=>true,'filas'=>$m->detalleComanda((int)AjaxHelper::in('factura_id',0))]);
+            break;
+        case 'loadMesasAdministracion':
         case 'loadMesas':
             AjaxHelper::json(['status' => true, 'mesas' => $m->obtenerMesas()]);
+            break;
+
+        case 'distribuirMesas':
+            $origen=json_decode((string)AjaxHelper::in('origen',''),true);
+            AjaxHelper::json($m->distribuirMesas(is_array($origen)?$origen:[],(string)AjaxHelper::in('destino','')));
             break;
 
         case 'saveMesa': {
@@ -195,24 +470,35 @@ try {
         }
 
         case 'loadProductos':
-            AjaxHelper::json(['status' => true, 'productos' => $m->obtenerProductos()]);
+            AjaxHelper::json(['status' => true, 'productos' => $m->obtenerProductos((bool)AjaxHelper::in('gestion',false) && ($m->puedeGestionarRestaurante('combos') || $m->puedeGestionarRestaurante('promociones')))]);
             break;
 
         case 'loadClientes':
-            AjaxHelper::json(['status' => true, 'clientes' => $m->obtenerClientes()]);
+        case 'loadClientesAdministracion':
+            AjaxHelper::json(['status' => true, 'clientes' => $m->obtenerClientes($action === 'loadClientesAdministracion')]);
             break;
 
         case 'loadInventarioRestaurante':
-            AjaxHelper::json($m->obtenerInventarioRestaurante());
+            AjaxHelper::json($m->obtenerInventarioRestaurante(AjaxHelper::toBool(AjaxHelper::in('administracion',0)) === 1
+                && $m->getSubMenuAccesoLoginConsulta($role,'inventario')->num_rows > 0));
             break;
 
+        case 'importarLotes':
+            if (empty($_SESSION['izzy_lotes_csrf']) || !hash_equals($_SESSION['izzy_lotes_csrf'],(string)AjaxHelper::in('csrf',''))
+                || !$m->getMenuAccesoLoginConsulta($role,'facturasRestaurante')->num_rows
+                || !$m->getSubMenuAccesoLoginConsulta($role,'inventario')->num_rows) {
+                AjaxHelper::json(['status'=>false,'message'=>'No se autorizó la importación.'],403);
+                break;
+            }
+            AjaxHelper::json($m->importarLotes((string)AjaxHelper::in('csv',''),(int)AjaxHelper::in('almacen_id',0)));
+            break;
         case 'registrarEntradaInventario': {
             $payload=AjaxHelper::$payload;
             if(!$payload || !is_array($payload)){
                 $payload=[
                     'productos_id'=>(int)AjaxHelper::in('productos_id',0),
                     'almacen_id'=>(int)AjaxHelper::in('almacen_id',0),
-                    'cantidad'=>(float)AjaxHelper::in('cantidad',0),
+                    'cantidad'=>AjaxHelper::in('cantidad',0),
                     'numero_lote'=>(string)AjaxHelper::in('numero_lote',''),
                     'fecha_vencimiento'=>(string)AjaxHelper::in('fecha_vencimiento',''),
                     'comentario'=>(string)AjaxHelper::in('comentario','')
@@ -229,7 +515,7 @@ try {
                     'productos_id'=>(int)AjaxHelper::in('productos_id',0),
                     'almacen_origen_id'=>(int)AjaxHelper::in('almacen_origen_id',0),
                     'almacen_destino_id'=>(int)AjaxHelper::in('almacen_destino_id',0),
-                    'cantidad'=>(float)AjaxHelper::in('cantidad',0),
+                    'cantidad'=>AjaxHelper::in('cantidad',0),
                     'usar_destino_predeterminado'=>(int)AjaxHelper::in('usar_destino_predeterminado',0),
                     'comentario'=>(string)AjaxHelper::in('comentario','')
                 ];
@@ -240,6 +526,15 @@ try {
 
         case 'loadLotesInventario':
             AjaxHelper::json($m->obtenerLotesInventarioRestaurante((int)AjaxHelper::in('productos_id',0),(int)AjaxHelper::in('almacen_id',0)));
+            break;
+
+        case 'ventasDelDiaPos':
+            if (!$m->getMenuAccesoLoginConsulta($role,'facturasRestaurante')->num_rows
+                || !$m->getSubMenu1AccesoLoginConsulta($role,'reporteVentas')->num_rows) {
+                AjaxHelper::json(['status'=>false,'message'=>'No tienes permiso para consultar ventas.'],403);
+                break;
+            }
+            AjaxHelper::json(['status'=>true] + $m->ventasDelDiaPos());
             break;
 
         case 'loadFacturasEmitidasRestaurante':
@@ -286,49 +581,10 @@ try {
             break;
         }        
 
-        case 'saveProductoBasico': {
-            $payload = AjaxHelper::$payload;
-            if (!$payload || !is_array($payload)) {
-                $payload = [
-                    'nombre'       => (string) AjaxHelper::in('nombre',''),
-                    'descripcion'  => (string) AjaxHelper::in('descripcion',''),
-                    'categoria_id' => (int) AjaxHelper::in('categoria_id',0),
-                    'precio_venta' => (float) AjaxHelper::in('precio_venta',0),
-                    'isv1'         => (int) AjaxHelper::in('isv1',0),
-                    'isv2'         => (int) AjaxHelper::in('isv2',0),
-                    'restaurante'  => (int) AjaxHelper::in('restaurante',1),
-                    'estacion'     => (string) AjaxHelper::in('estacion',''),
-                    'almacen_id'   => (int) AjaxHelper::in('almacen_id',0),
-                    'medida_id'    => (int) AjaxHelper::in('medida_id',1),
-                    'inventario_inicial'=>(float) AjaxHelper::in('inventario_inicial',0),
-                    'numero_lote'  => (string) AjaxHelper::in('numero_lote',''),
-                    'fecha_vencimiento'=>(string) AjaxHelper::in('fecha_vencimiento',''),
-                ];
-            }
-            AjaxHelper::json($m->guardarProductoBasico($payload));
+        case 'deleteClienteBasico':
+            require_once __DIR__.'/../../controladores/clientesControlador.php';
+            (new clientesControlador())->delete_clientes_controlador();
             break;
-        }
-
-        case 'updateProductoBasico': {
-            $payload = AjaxHelper::$payload;
-            if (!$payload || !is_array($payload)) {
-                $payload = [
-                    'productos_id' => (int) AjaxHelper::in('productos_id', (int) AjaxHelper::in('producto_id', 0)),
-                    'nombre'       => (string) AjaxHelper::in('nombre',''),
-                    'descripcion'  => (string) AjaxHelper::in('descripcion',''),
-                    'categoria_id' => (int) AjaxHelper::in('categoria_id',0),
-                    'precio_venta' => (float) AjaxHelper::in('precio_venta',0),
-                    'isv1'         => (int) AjaxHelper::in('isv1',0),
-                    'isv2'         => (int) AjaxHelper::in('isv2',0),
-                    'restaurante'  => (int) AjaxHelper::in('restaurante',1),
-                    'estacion'     => (string) AjaxHelper::in('estacion',''),
-                    'almacen_id'   => (int) AjaxHelper::in('almacen_id',0),
-                    'medida_id'    => (int) AjaxHelper::in('medida_id',1),
-                ];
-            }
-            AjaxHelper::json($m->actualizarProductoBasico($payload));
-            break;
-        }
 
         case 'saveClienteBasico': {
             $payload = AjaxHelper::$payload;
@@ -385,6 +641,22 @@ try {
             AjaxHelper::json(['status'=>true,'promociones'=>$m->obtenerPromociones()]);
             break;
 
+        case 'loadDesempenoComercialPos':
+            $combo = AjaxHelper::in('modulo') === 'combos';
+            $capacidad = $combo ? 'combos' : 'promociones';
+            $incluida = $combo ? in_array('combos',$producto['capacidades'],true) : (bool)array_intersect(['ofertas','promociones'],$producto['capacidades']);
+            if (!$m->puedeGestionarRestaurante($capacidad) || !$m->getMenuAccesoLoginConsulta($role,'facturasRestaurante')->num_rows
+                || ($producto['producto'] === 'pos' && !$incluida)) {
+                AjaxHelper::json(['status'=>false,'message'=>'Acceso no disponible.'],403);
+                break;
+            }
+            $dias = (int)AjaxHelper::in('dias',7);
+            $filas=$m->desempenoComercialPos($combo,in_array($dias,[7,14,30],true)?$dias:7);
+            // El total de ROLLUP cuenta una sola vez cada factura con varias promociones.
+            $total=array_pop($filas);
+            AjaxHelper::json(['status'=>true,'rendimiento'=>$filas,'ordenes'=>(int)($total['ordenes'] ?? 0)]);
+            break;
+
         case 'loadPromocionesMin':
             AjaxHelper::json(['status'=>true,'promociones'=>$m->obtenerPromocionesMin()]);
             break;
@@ -420,6 +692,7 @@ try {
                 'empresa_id' => $empresa_id,
                 'nombre' => $nombre,
                 'descripcion' => $descripcion,
+                'imagen' => $m->prepararImagenPromocion(),
                 'tipo_descuento' => $tipo_descuento,
                 'valor' => $valor,
                 'fecha_inicio' => $fecha_inicio,
@@ -433,7 +706,15 @@ try {
                 'estado' => $estado
             ];
 
-            AjaxHelper::json($m->guardarPromocion($data));
+            $origenImagen=(int)AjaxHelper::in('copiar_imagen_de',0);
+            if ($origenImagen>0 && $data['imagen']===null) {
+                $data['imagen']=$m->imagenPromocion($origenImagen);
+                if (!$data['imagen']) throw new DomainException('La imagen original ya no está disponible. Revise la promoción.');
+            }
+            $asignaciones = AjaxHelper::in('asignaciones');
+            if (is_string($asignaciones)) $asignaciones = json_decode($asignaciones,true);
+            if (AjaxHelper::has('asignaciones') && !is_array($asignaciones)) throw new DomainException('Asignaciones de promoción inválidas.');
+            AjaxHelper::json($asignaciones === null ? $m->guardarPromocion($data) : $m->guardarPromocionConAsignaciones($data,$asignaciones));
             break;
         }
 
@@ -452,15 +733,20 @@ try {
             $v = AjaxHelper::in('valor', null);             if ($v !== null) $fields['valor'] = (float)$v;
             $v = AjaxHelper::in('fecha_inicio', null);      if ($v !== null) $fields['fecha_inicio'] = AjaxHelper::onlyDate($v);
             $v = AjaxHelper::in('fecha_fin', null);         if ($v !== null) $fields['fecha_fin'] = AjaxHelper::onlyDate($v);
-            $v = AjaxHelper::in('hora_inicio', null);       if ($v !== null) $fields['hora_inicio'] = AjaxHelper::onlyTime($v);
-            $v = AjaxHelper::in('hora_fin', null);          if ($v !== null) $fields['hora_fin'] = AjaxHelper::onlyTime($v);
-            $v = AjaxHelper::in('dias_semana', null);       if ($v !== null) $fields['dias_semana'] = AjaxHelper::normDiasSemana($v);
+            $v = AjaxHelper::in('hora_inicio', null);       if (AjaxHelper::has('hora_inicio')) $fields['hora_inicio'] = AjaxHelper::onlyTime($v);
+            $v = AjaxHelper::in('hora_fin', null);          if (AjaxHelper::has('hora_fin')) $fields['hora_fin'] = AjaxHelper::onlyTime($v);
+            $v = AjaxHelper::in('dias_semana', null);       if (AjaxHelper::has('dias_semana')) $fields['dias_semana'] = AjaxHelper::normDiasSemana($v);
             $v = AjaxHelper::in('prioridad', null);         if ($v !== null) $fields['prioridad'] = (int)$v;
             $v = AjaxHelper::in('aplica_a', null);          if ($v !== null) $fields['aplica_a'] = AjaxHelper::normAplicaA($v);
             $v = AjaxHelper::in('acumula_con_mayoreo', null); if ($v !== null) $fields['acumula_con_mayoreo'] = AjaxHelper::toBool($v);
             $v = AjaxHelper::in('estado', null);            if ($v !== null) $fields['estado'] = AjaxHelper::toBool($v);
+            $imagen = $m->prepararImagenPromocion();
+            if ($imagen !== null || AjaxHelper::toBool(AjaxHelper::in('retirar_imagen'))) $fields['imagen'] = $imagen;
 
-            AjaxHelper::json($m->actualizarPromocion($promo_id, $fields));
+            $asignaciones = AjaxHelper::in('asignaciones');
+            if (is_string($asignaciones)) $asignaciones = json_decode($asignaciones,true);
+            if (AjaxHelper::has('asignaciones') && !is_array($asignaciones)) throw new DomainException('Asignaciones de promoción inválidas.');
+            AjaxHelper::json($asignaciones === null ? $m->actualizarPromocion($promo_id,$fields) : $m->guardarPromocionConAsignaciones($fields,$asignaciones,$promo_id));
             break;
         }
 
@@ -538,6 +824,7 @@ try {
             break;
         }
 
+        case 'loadConfiguracionModuloPos':
         case 'loadConfiguracionOperacion':
             AjaxHelper::json(['status'=>true,'config'=>$m->obtenerConfiguracionOperacion()]);
             break;
@@ -566,6 +853,10 @@ try {
             break;
         }
 
+        case 'loadCajaActiva':
+            AjaxHelper::json(['status'=>true, 'caja'=>$m->obtenerCajaActiva()]);
+            break;
+
         case 'loadCuentasAbiertas':
             AjaxHelper::json(['status'=>true,'cuentas'=>$m->obtenerCuentasAbiertas()]);
             break;
@@ -581,7 +872,8 @@ try {
         case 'cerrarCuentaOperativa': {
             $factura_id=(int)AjaxHelper::in('factura_id',0);
             if($factura_id<=0){ AjaxHelper::json(['status'=>false,'message'=>'Cuenta inválida']); break; }
-            AjaxHelper::json(['status'=>$m->cerrarContextoCuenta($factura_id)]);
+            $modo = AjaxHelper::in('modo') === 'credito' ? 'credito' : 'pago';
+            AjaxHelper::json(['status'=>$m->cerrarContextoCuenta($factura_id, $modo)]);
             break;
         }
 
@@ -819,7 +1111,7 @@ try {
         case 'liberarMesa': {
             $mesa_id = (int) AjaxHelper::in('mesa_id', 0);
             if ($mesa_id <= 0) throw new Exception('Mesa inválida');
-            $res = $m->liberarMesaConservandoCuenta($mesa_id);
+            $res = $m->liberarMesaConservandoCuenta($mesa_id, max(0,(int)AjaxHelper::in('factura_confirmada',0)));
             AjaxHelper::json(['ok'=>!empty($res['status']),'status'=>!empty($res['status']),'message'=>$res['message']??'','cuenta_conservada'=>!empty($res['cuenta_conservada']),'factura_id'=>(int)($res['factura_id']??0)]);
             break;
         }
@@ -843,7 +1135,7 @@ try {
             }
         
             $servicio = ((string) AjaxHelper::in('servicio', $mesa_id > 0 ? 'mesa' : 'llevar')) === 'mesa' ? 'mesa' : 'llevar';
-            $res = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $comentarios, $servicio);
+            $res = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $comentarios, $servicio, $estaciones);
         
             if (!is_array($res) || empty($res['status'])) {
                 AjaxHelper::json([
@@ -868,9 +1160,34 @@ try {
             $observaciones = trim((string) AjaxHelper::in('observaciones', ''));
             $detalle       = json_decode((string) AjaxHelper::in('detalle', '[]'), true);
             $enviarComanda = AjaxHelper::toBool(AjaxHelper::in('enviar_comanda', 1), 1);
+            if ($producto['producto'] === 'pos') {
+                if (($servicio === 'mesa' || $mesa_id > 0) && !IzzyProductoEmpresa::usaMesas($producto)) {
+                    AjaxHelper::json(['ok'=>false,'msg'=>'La modalidad contratada no admite mesas.'], 403);
+                    break;
+                }
+                $enviarComanda = $enviarComanda && $estaciones && in_array('comandas', $producto['capacidades'], true);
+            }
 
             if (!is_array($detalle) || !count($detalle)) {
                 AjaxHelper::json(['ok'=>false,'msg'=>'Detalle vacío']);
+                break;
+            }
+            if ($producto['producto'] === 'pos' && !in_array('personalizaciones',$producto['capacidades'],true)
+                && array_filter($detalle,static function ($item): bool {
+                    $seleccion = $item['seleccion'] ?? [];
+                    return !is_array($seleccion) || (bool)array_filter($seleccion) || !empty($item['combo']['ajustes']);
+                })) {
+                AjaxHelper::json(['ok'=>false,'msg'=>'El plan no incluye personalización de preparaciones.'],403);
+                break;
+            }
+            if ($producto['producto'] === 'pos' && !in_array('combos',$producto['capacidades'],true)
+                && array_filter($detalle, static fn($item) => !empty($item['combo']))) {
+                AjaxHelper::json(['ok'=>false,'msg'=>'El plan no incluye combos.'],403);
+                break;
+            }
+            if ($producto['producto'] === 'pos' && !array_intersect(['promociones','ofertas'],$producto['capacidades'])
+                && array_filter($detalle,static fn($item) => !empty($item['promo_id']))) {
+                AjaxHelper::json(['ok'=>false,'msg'=>'El plan no incluye promociones.'],403);
                 break;
             }
             if ($servicio === 'mesa' && $mesa_id <= 0) {
@@ -893,12 +1210,11 @@ try {
                     AjaxHelper::json(['ok'=>false,'msg'=>$resActualizar['message'] ?? 'No se pudo actualizar la cuenta']);
                     break;
                 }
-                if ($mesa_id > 0) $m->consumirReservaMesa($mesa_id);
                 // Guardar cuenta y enviar a preparación son procesos separados.
                 // Si se solicita comanda, solo se registran las cantidades NUEVAS aún no enviadas.
                 $nuevos = 0;
                 if ($enviarComanda) {
-                    $rc = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $observaciones, $servicio);
+                    $rc = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $observaciones, $servicio, $estaciones);
                     if (!is_array($rc) || empty($rc['status'])) {
                         AjaxHelper::json(['ok'=>false,'msg'=>$rc['message'] ?? 'La cuenta se actualizó, pero no se pudo enviar la comanda']);
                         break;
@@ -909,21 +1225,10 @@ try {
                 break;
             }
 
-            $importe = 0.0;
-            foreach ($detalle as $d) {
-                $cant   = (int)($d['cantidad'] ?? 1);
-                $precio = (float)($d['precio'] ?? 0);
-                $importe += $cant * $precio;
-            }
-
-            $empresa_id     = (int)($_SESSION['empresa_id_sd'] ?? $_SESSION['empresa_id'] ?? 1);
-            $usuario_id     = (int)($_SESSION['users_id_sd'] ?? $_SESSION['usuario'] ?? 1);
-            $colaborador_id = (int)($_SESSION['colaborador_id_sd'] ?? $_SESSION['colaboradores_id'] ?? $_SESSION['colaborador_id'] ?? 1);
-
-            $apertura_id = 1;
-            if (method_exists($m, 'obtenerAperturaCajaActiva')) {
-                $tmp = (int)$m->obtenerAperturaCajaActiva($colaborador_id, $empresa_id);
-                if ($tmp > 0) $apertura_id = $tmp;
+            $apertura_id = (int)($m->obtenerCajaActiva()['apertura_id'] ?? 0);
+            if ($apertura_id <= 0) {
+                AjaxHelper::json(['ok'=>false, 'msg'=>'Abre una caja antes de registrar la venta.'], 409);
+                break;
             }
 
             $params = [
@@ -932,11 +1237,10 @@ try {
                 'apertura_id'              => $apertura_id,
                 'number'                   => 0,
                 'tipo_factura'             => $tipo_factura,
-                'colaboradores_id'         => $colaborador_id,
                 'notas'                    => $observaciones,
-                'usuario'                  => $usuario_id,
-                'empresa_id'               => $empresa_id,
-                'detalle'                  => $detalle
+                'detalle'                  => $detalle,
+                'mesa_id'                  => $mesa_id,
+                'servicio_tipo'            => $servicio,
             ];
 
             $resCrear = $m->crearFacturaBorrador($params);
@@ -951,20 +1255,9 @@ try {
                 break;
             }
 
-            $ctxCuenta = $m->guardarContextoCuenta($factura_id, $mesa_id, $servicio);
-            if (!is_array($ctxCuenta) || empty($ctxCuenta['status'])) {
-                AjaxHelper::json(['ok'=>false,'msg'=>$ctxCuenta['message'] ?? 'No se pudo registrar la cuenta abierta']);
-                break;
-            }
-
-            if ($servicio === 'mesa' && $mesa_id) {
-                $m->setMesaEstado($mesa_id, true);
-                $m->consumirReservaMesa($mesa_id);
-            }
-
             $nuevos = 0;
             if ($enviarComanda) {
-                $rc = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $observaciones, $servicio);
+                $rc = $m->registrarNuevosItemsComanda($factura_id, $mesa_id, $observaciones, $servicio, $estaciones);
                 if (!is_array($rc) || empty($rc['status'])) {
                     AjaxHelper::json(['ok'=>false,'msg'=>$rc['message'] ?? 'La cuenta se guardó, pero no se pudo enviar la comanda']);
                     break;
@@ -986,19 +1279,13 @@ try {
                 break;
             }
 
-            $importe = 0.0;
-            foreach ($detalle as $d) {
-                $importe += ((int)($d['cantidad'] ?? 1)) * ((float)($d['precio'] ?? 0));
-            }
+            $empresa_id     = (int)($_SESSION['empresa_id_sd']);
+            $usuario_id     = (int)($_SESSION['users_id_sd'] ?? $_SESSION['user_sd']);
 
-            $empresa_id     = (int)($_SESSION['empresa_id'] ?? 1);
-            $usuario_id     = (int)($_SESSION['usuario'] ?? 1);
-            $colaborador_id = (int)($_SESSION['colaboradores_id'] ?? $_SESSION['colaborador_id'] ?? 1);
-
-            $apertura_id = 1;
-            if (method_exists($m, 'obtenerAperturaCajaActiva')) {
-                $tmp = (int)$m->obtenerAperturaCajaActiva($colaborador_id, $empresa_id);
-                if ($tmp > 0) $apertura_id = $tmp;
+            $apertura_id = (int)($m->obtenerCajaActiva()['apertura_id'] ?? 0);
+            if ($apertura_id <= 0) {
+                AjaxHelper::json(['ok'=>false, 'msg'=>'Abre una caja antes de registrar la venta.'], 409);
+                break;
             }
 
             $params = [
@@ -1007,10 +1294,7 @@ try {
                 'apertura_id'              => $apertura_id,
                 'number'                   => 0,
                 'tipo_factura'             => 1, // contado
-                'colaboradores_id'         => $colaborador_id,
                 'notas'                    => $observaciones,
-                'usuario'                  => $usuario_id,
-                'empresa_id'               => $empresa_id,
                 'detalle'                  => $detalle
             ];
 
@@ -1063,8 +1347,8 @@ try {
 
             // Comanda opcional
             $forzar_cocina = ((string) AjaxHelper::in('forzar_cocina','0') === '1');
-            if ($forzar_cocina) {
-                $m->registrarComandaCocina($factura_id, 0, $observaciones, 'llevar');
+            if ($forzar_cocina && ($producto['producto'] !== 'pos' || in_array('comandas', $producto['capacidades'], true))) {
+                $m->registrarNuevosItemsComanda($factura_id, 0, $observaciones, 'llevar', $estaciones);
             }
 
             AjaxHelper::json(['ok'=>true,'factura_id'=>$factura_id]);
@@ -1158,6 +1442,9 @@ try {
             AjaxHelper::json(['status'=>false,'message'=>'Acción no válida'], 400);
     }
 
+} catch (DomainException $e) {
+    AjaxHelper::json(['status'=>false,'message'=>$e->getMessage()], 422);
 } catch (Throwable $e) {
-    AjaxHelper::json(['status'=>false,'message'=>$e->getMessage()], 500);
+    error_log('IZZY: operación POS fallida: '.$e->getMessage());
+    AjaxHelper::json(['status'=>false,'message'=>'No se pudo completar la operación.'], 500);
 }

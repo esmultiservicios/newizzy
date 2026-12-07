@@ -314,7 +314,7 @@ if (typeof window.izzyExcelCompletarBordesCombinados !== 'function') {
 function setTotalCustomers() {
     var url = '<?php echo SERVERURL;?>core/getTotalCustomers.php';
 
-    $.ajax({
+    dashboardAjax({
         type: 'POST',
         url: url,
         timeout: 15000,
@@ -328,7 +328,7 @@ function setTotalCustomers() {
 function setTotalSuppliers() {
     var url = '<?php echo SERVERURL;?>core/getTotalSuppliers.php';
 
-    $.ajax({
+    dashboardAjax({
         type: 'POST',
         url: url,
         timeout: 15000,
@@ -342,7 +342,7 @@ function setTotalSuppliers() {
 function setTotalBills() {
     var url = '<?php echo SERVERURL;?>core/getTotalBills.php';
 
-    $.ajax({
+    dashboardAjax({
         type: 'POST',
         url: url,
         timeout: 15000,
@@ -356,7 +356,7 @@ function setTotalBills() {
 function setTotalPurchases() {
     var url = '<?php echo SERVERURL;?>core/getTotalPurchases.php';
 
-    $.ajax({
+    dashboardAjax({
         type: 'POST',
         url: url,
         timeout: 15000,
@@ -370,7 +370,7 @@ function setTotalPurchases() {
 function getMesFacturaCompra() {
     var url = '<?php echo SERVERURL;?>core/getMes.php';
 
-    $.ajax({
+    dashboardAjax({
         type: "POST",
         url: url,
         timeout: 15000,
@@ -473,7 +473,7 @@ function showTopProductos(months) {
 
     var url = '<?php echo SERVERURL; ?>core/getTopProductos.php?months=' + months;
 
-    $.ajax({
+    dashboardAjax({
         type: 'GET',
         url: url,
         timeout: 15000,
@@ -637,7 +637,8 @@ function showTopProductos(months) {
 
             generateDynamicLegend('top-products-legend', datasets);
         },
-        error: function(error) {
+        error: function(error, estado) {
+            if (estado === 'abort') return;
             console.error('Error al cargar datos de top productos:', error);
         }
     });
@@ -654,7 +655,7 @@ function showVentasAnuales(year) {
 
     var url = '<?php echo SERVERURL;?>core/getFacturaporAno.php?year=' + year;
 
-    $.ajax({
+    dashboardAjax({
         type: 'GET',
         url: url,
         timeout: 15000,
@@ -801,7 +802,7 @@ function showComprasAnuales(year) {
 
     var url = '<?php echo SERVERURL;?>core/getCompraporAno.php?year=' + year;
 
-    $.ajax({
+    dashboardAjax({
         type: 'GET',
         url: url,
         timeout: 15000,
@@ -1572,7 +1573,7 @@ function listar_secuencia_fiscales_dashboard() {
     $('#dashboard_fiscales_empty').addClass('d-none');
     $('#dashboard_fiscales_listado').empty();
 
-    $.ajax({
+    dashboardAjax({
         method: 'POST',
         url: '<?php echo SERVERURL; ?>core/llenarDataTableSecuenciaFacturacion.php',
         dataType: 'json',
@@ -1582,7 +1583,8 @@ function listar_secuencia_fiscales_dashboard() {
             dashboardFiscalesPagina = 1;
             dashboardFiscalesRender();
         },
-        error: function(xhr) {
+        error: function(xhr, estado) {
+            if (estado === 'abort') return;
             dashboardFiscalesRows = [];
             dashboardFiscalesRender();
             if (typeof showNotify === 'function') {
@@ -2671,7 +2673,6 @@ function setupDashboardFiscales() {
         dashboardFiscalesCambiarVista($(this).data('view'));
     });
 
-    var dashboardFiscalesResponsiveTimer = null;
 
     $(window)
         .off('resize.dashboardFiscalesResponsive orientationchange.dashboardFiscalesResponsive')
@@ -2926,7 +2927,18 @@ function dashboardConfigurarBotonesMostrarOcultar() {
 // INICIALIZACIÓN DASHBOARD
 /****************************************************************************************************************************************************************/
 
-$(document).ready(function() {
+let dashboardCiclo = null;
+let dashboardFiscalesResponsiveTimer = null;
+const dashboardPeticiones = new Set();
+function dashboardAjax(config) {
+    const peticion = $.ajax(config);
+    dashboardPeticiones.add(peticion);
+    peticion.always(() => dashboardPeticiones.delete(peticion));
+    return peticion;
+}
+function montarDashboardEmpresarial() {
+    if (dashboardCiclo || !document.getElementById('dashboard_kpis_card')) return;
+    dashboardCiclo = {intervalo:null, inicio:null};
     dashboardConfigurarBotonesMostrarOcultar();
 
     setTotalCustomers();
@@ -2938,7 +2950,6 @@ $(document).ready(function() {
     setupDashboardFiscales();
     listar_secuencia_fiscales_dashboard();
 
-    $(window).scrollTop(0);
 
     setupYearSelectors();
     setupMonthSelectors();
@@ -2954,30 +2965,31 @@ $(document).ready(function() {
     showVentasAnuales();
     showComprasAnuales();
     showTopProductos(3);
-    setTimeout(dashboardRedimensionarGraficos, 120);
+    dashboardCiclo.inicio = setTimeout(dashboardRedimensionarGraficos, 120);
 
-    setInterval(function() {
+    dashboardCiclo.intervalo = setInterval(() => {
         setTotalCustomers();
-    }, 120000);
-
-    setInterval(function() {
         setTotalSuppliers();
-    }, 120000);
-
-    setInterval(function() {
         setTotalBills();
-    }, 120000);
-
-    setInterval(function() {
         setTotalPurchases();
-    }, 120000);
-
-    setInterval(function() {
         showVentasAnuales();
-    }, 120000);
-
-    setInterval(function() {
         showComprasAnuales();
     }, 120000);
+}
+$(montarDashboardEmpresarial);
+document.addEventListener('izzy:entrar-vista',montarDashboardEmpresarial);
+document.addEventListener('izzy:salir-vista',() => {
+    if (!dashboardCiclo) return;
+    clearInterval(dashboardCiclo.intervalo);
+    clearTimeout(dashboardCiclo.inicio);
+    clearTimeout(window.__dashboardGraficosResizeTimer);
+    clearTimeout(dashboardFiscalesResponsiveTimer);
+    $(window).off('.dashboardGraficos .dashboardFiscalesResponsive');
+    for (const peticion of dashboardPeticiones) peticion.abort();
+    for (const nombre of ['chartVentas','chartCompras','chartTopProductosAnoActual']) {
+        window[nombre]?.destroy();
+        window[nombre] = null;
+    }
+    dashboardCiclo = null;
 });
 </script>

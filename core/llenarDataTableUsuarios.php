@@ -21,9 +21,7 @@ if ($validacion['error']) {
     exit;
 }
 
-$estado = (isset($_POST['estado']) && $_POST['estado'] !== '')
-    ? $_POST['estado']
-    : 1;
+$estado = (is_string($_POST['estado'] ?? null) ? $_POST['estado'] : '');
 
 $datos = [
     "privilegio_id" => $_SESSION['privilegio_sd'],

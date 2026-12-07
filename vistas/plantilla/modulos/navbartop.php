@@ -1,12 +1,29 @@
 <nav class="sb-topnav navbar izzy-topbar nav-loading" aria-label="Barra superior">
   <div class="navbar-brand">
-    <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>dashboard/">
+    <a href="<?= htmlspecialchars($izzyRutaOperativa('dashboard'), ENT_QUOTES, 'UTF-8') ?>">
       <img src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/img/logos/logo.svg"
            alt="IZZY" class="logo img-fluid">
     </a>
   </div>
 
   <div class="izzy-quick-strip"><ul class="izzy-quick-items" data-quick-inline>
+    <?php if ($izzyNavegacionOperativa):
+        $accesosPos = [
+            'facturasRestaurante'=>['fa-shopping-cart','Punto de venta'],
+            'cajas'=>['fa-cash-register','Caja'],
+            'productos'=>['fa-box','Productos'],
+            'inventario'=>['fa-boxes','Inventario'],
+            'clientes'=>['fa-users','Clientes'],
+        ];
+        if ($izzyClientePos && !in_array('inventario', $izzyProducto['capacidades'], true)) unset($accesosPos['inventario']);
+        if (!$izzyClientePos || array_intersect(['cocina','barra'], $izzyProducto['capacidades'])) $accesosPos['cocina'] = ['fa-utensils','Cocina'];
+        foreach ($accesosPos as $rutaAcceso => [$iconoAcceso,$textoAcceso]): ?>
+            <li class="nav-item"><a class="nav-link link menu-item <?= $rutaAcceso ?>"
+                href="<?= htmlspecialchars($izzyRutaOperativa($rutaAcceso === 'inventario' ? 'posInventario' : $rutaAcceso), ENT_QUOTES, 'UTF-8') ?>" style="display:none">
+                <i class="fas <?= $iconoAcceso ?> mr-2" aria-hidden="true"></i><?= $textoAcceso ?>
+            </a></li>
+        <?php endforeach; ?>
+    <?php else: ?>
     <li class="nav-item"><a class="nav-link link menu-item reporteVentas" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" style="display:none"><i class="fas fa-file-invoice-dollar fa-lg mr-2"></i>Reporte Ventas</a></li>
     <li class="nav-item"><a class="nav-link link menu-item reporteCotizacion" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCotizacion/" style="display:none"><i class="fas fa-file-signature fa-lg mr-2"></i>Reporte Cotización</a></li>
     <li class="nav-item"><a class="nav-link link menu-item reporteCompras" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" style="display:none"><i class="fas fa-shopping-cart fa-lg mr-2"></i>Reporte Compras</a></li>
@@ -16,6 +33,7 @@
     <li class="nav-item"><a class="nav-link link menu-item transferencia" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>transferencia/" style="display:none"><i class="fas fa-boxes fa-lg mr-2"></i>Inventario</a></li>
     <li class="nav-item"><a class="nav-link link menu-item nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nómina</a></li>
     <li class="nav-item"><a class="nav-link link menu-item asistencia" href="#" id="marcarAsistencia"><i class="fas fa-user-clock fa-lg mr-2"></i>Asistencia</a></li>
+    <?php endif; ?>
   </ul></div>
   <div class="izzy-top-more is-empty">
     <button id="mobile-mainmenu-btn" class="izzy-top-control" type="button" title="Accesos rápidos"

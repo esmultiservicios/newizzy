@@ -43,6 +43,25 @@ try {
 
     $basesClientes = PlanesSyncHelper::obtenerBasesClientesActivas($conexionPrincipal);
 
+    if (PlanesSyncHelper::tablaExiste($conexionPrincipal, 'izzy_plan_comercial')) {
+        $stmt = $conexionPrincipal->prepare('SELECT planes_id FROM planes WHERE planes_id=? FOR UPDATE');
+        $stmt->bind_param('i', $planId);
+        $stmt->execute();
+        $stmt->get_result()->free();
+        $stmt = $conexionPrincipal->prepare('SELECT server_customers_id FROM izzy_empresa_pos WHERE planes_id=? LIMIT 1 FOR UPDATE');
+        $stmt->bind_param('i', $planId);
+        $stmt->execute();
+        if ($stmt->get_result()->fetch_row()) {
+            $conexionPrincipal->rollback();
+            PlanesSyncHelper::respuesta('warning', 'Plan asignado', 'Reasigna primero las empresas que utilizan este plan POS.', ['estado'=>false]);
+        }
+        foreach (['izzy_plan_capacidades', 'izzy_plan_comercial'] as $tabla) {
+            $stmt = $conexionPrincipal->prepare("DELETE FROM $tabla WHERE planes_id=?");
+            $stmt->bind_param('i', $planId);
+            if (!$stmt->execute()) throw new RuntimeException('No se pudo eliminar la configuración comercial.');
+        }
+    }
+
     PlanesSyncHelper::eliminarPlan($conexionPrincipal, $planId);
 
     foreach ($basesClientes as $dbName) {

@@ -10,6 +10,10 @@ require_once __DIR__ . '/PlanesSyncHelper.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $mainModel = new mainModel();
+if (!PlanesSyncHelper::autorizarAdministracion($mainModel, $_POST['csrf'] ?? null)) {
+    http_response_code(403);
+    PlanesSyncHelper::respuesta('error', 'Acceso no autorizado', 'No puedes cambiar los permisos de este plan.', ['estado'=>false]);
+}
 
 $planId = isset($_POST['plan_id']) ? (int)$_POST['plan_id'] : 0;
 $submenuId = isset($_POST['submenu_id']) ? (int)$_POST['submenu_id'] : 0;

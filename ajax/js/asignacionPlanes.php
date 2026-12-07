@@ -1175,7 +1175,7 @@ if (typeof window.izzySoloSelect2 !== 'function') {
         $select.each(function () {
             var $el = $(this);
 
-            if (!$el.is('select')) {
+            if (!$el.is("select") || this.hidden) {
                 return;
             }
 
@@ -1524,6 +1524,7 @@ if (typeof window.izzyExcelCompletarBordesCombinados !== 'function') {
 $(window).on("load", function() {
     "use strict";
 
+    izzyInitSelect2($("#modalAsignarPlan select[data-izzy-rich-select]"));
     window.izzySoloSelect2(
         $("#formAsignacionPlan select, #formFiltrosAsignacion select")
     );
@@ -1765,7 +1766,7 @@ $(window).on("load", function() {
         if (boton.length > 0) {
             boton
                 .prop("disabled", false)
-                .html('<i class="fas fa-sync-alt mr-1"></i> Actualizar Plan');
+                .html('<i class="fas fa-sync-alt mr-1"></i> Guardar asignación');
         }
     }
 
@@ -1773,6 +1774,7 @@ $(window).on("load", function() {
        RESET FORMULARIO
        ========================================================= */
     function resetFormularioAsignacion() {
+        consultaPlanCliente?.abort();
         if ($("#formAsignacionPlan").length > 0) {
             $("#formAsignacionPlan")[0].reset();
         }
@@ -1784,6 +1786,8 @@ $(window).on("load", function() {
             .removeData("plan-actual-id")
             .removeData("plan-actual-nombre");
 
+        aplicarSistemaAlSelectorPlanes();
+        sincronizarInterruptoresAsignacion();
         window.izzySoloRefreshSelect2(
             $("#formAsignacionPlan select")
         );
@@ -2481,6 +2485,47 @@ $(window).on("load", function() {
     /* =========================================================
        CARGAR PLANES
        ========================================================= */
+    function sincronizarInterruptoresAsignacion() {
+        document.querySelectorAll('[data-ap-toggle]').forEach(toggle => {
+            const campo = document.getElementById(toggle.dataset.apToggle);
+            toggle.checked = campo.value === toggle.dataset.on;
+            const etiquetas = campo.id === 'validar' ? ['Sí', 'No'] : ['Activo', 'Inactivo'];
+            document.getElementById('etiqueta-' + campo.id).textContent = etiquetas[toggle.checked ? 0 : 1];
+        });
+    }
+
+    $('[data-ap-toggle]').on('change', function() {
+        $('#' + this.dataset.apToggle).val(this.checked ? this.dataset.on : this.dataset.off);
+        sincronizarInterruptoresAsignacion();
+    });
+
+    function aplicarSistemaAlSelectorPlanes() {
+        $('#ap-sistema-lectura').val($('#sistema_id option:selected').text().trim());
+        const esIzzy = String($('#sistema_id').val()) === '1';
+        const select = document.getElementById('planes_id');
+        for (const option of select.options) {
+            option.disabled = option.dataset.producto === 'pos' && !esIzzy;
+        }
+        if (select.selectedOptions[0]?.disabled) select.value = '';
+        $(select).trigger('change.producto').trigger('change.select2');
+    }
+
+    $('#planes_id').on('change.producto', function() {
+        const pos = this.selectedOptions[0]?.dataset.producto === 'pos';
+        $('#ap-modalidad-pos').prop('hidden', !pos);
+        $('#ap-modalidad').prop('disabled', !pos).val('');
+        $('#ap-producto-plantilla').prop('hidden', !this.value);
+        const esIzzy = String($('#sistema_id').val()) === '1';
+        $('#ap-plantilla-nombre').text(esIzzy ? (pos ? 'IZZY POS' : 'IZZY Empresarial') : 'Sistema asignado');
+        const lista = $('#ap-lista-accesos').empty();
+        for (const item of $(this.selectedOptions[0]).data('modulos') || []) {
+            $('<li>').append($('<i>', {class:'fas fa-check-circle', 'aria-hidden':'true'}), $('<span>').text(item)).appendTo(lista);
+        }
+        const capacidades = $(this.selectedOptions[0]).data('capacidades') || [];
+        $('#ap-capacidades-plan').prop('hidden', !capacidades.length).text(capacidades.join(' · '));
+        $('#ap-accesos-plan').prop('hidden', !esIzzy || !lista.children().length);
+    });
+
     function cargarPlanes() {
         $.ajax({
             url: ASIGNAR_PLANES_URLS.obtenerPlanes,
@@ -2494,14 +2539,16 @@ $(window).on("load", function() {
                     select.append('<option value="">Seleccione un plan...</option>');
 
                     response.data.forEach(function(plan) {
-                        select.append(
-                            '<option value="' + plan.planes_id + '">' +
-                                limpiarHtml(plan.nombre) +
-                            '</option>'
-                        );
+                        const producto = plan.producto === 'pos' ? 'IZZY POS' : 'IZZY Empresarial';
+                        const opcion = new Option(plan.nombre + ' · ' + producto, plan.planes_id);
+                        opcion.dataset.producto = plan.producto;
+                        $(opcion).data("modulos", plan.modulos || []);
+                        $(opcion).data("capacidades", plan.capacidades || []);
+                        select.append(opcion);
                     });
 
                     window.izzySoloRefreshSelect2(select);
+                    aplicarSistemaAlSelectorPlanes();
                 } else {
                     showNotify(
                         "error",
@@ -2531,6 +2578,7 @@ $(window).on("load", function() {
             success: function(response) {
                 if (response.success) {
                     const select = $("#sistema_id");
+                    const actual = select.val();
 
                     select.empty();
 
@@ -2542,9 +2590,8 @@ $(window).on("load", function() {
                         );
                     });
 
-                    window.izzySoloRefreshSelect2(select);
-
-                    select.prop("disabled", true);
+                    if (actual !== null) select.val(actual);
+                    aplicarSistemaAlSelectorPlanes();
                 }
             },
             error: function(xhr) {
@@ -2556,8 +2603,10 @@ $(window).on("load", function() {
     /* =========================================================
        VERIFICAR PLAN DEL CLIENTE
        ========================================================= */
+    let consultaPlanCliente = null;
+
     function verificarPlanCliente(clienteId, callback) {
-        $.ajax({
+        return $.ajax({
             url: ASIGNAR_PLANES_URLS.verificarPlanCliente,
             type: "POST",
             data: {
@@ -2569,7 +2618,8 @@ $(window).on("load", function() {
                     callback(response);
                 }
             },
-            error: function() {
+            error: function(_, estado) {
+                if (estado === "abort") return;
                 showNotify(
                     "error",
                     "Error",
@@ -2588,9 +2638,11 @@ $(window).on("load", function() {
         $("#estado").val(data.estado);
 
         window.izzySoloRefreshSelect2(
-            $("#planes_id, #sistema_id, #validar, #estado")
+            $("#planes_id")
         );
 
+        aplicarSistemaAlSelectorPlanes();
+        sincronizarInterruptoresAsignacion();
         const nombrePlan = $("#planes_id option:selected").text().trim();
 
         $("#formAsignacionPlan")
@@ -2622,6 +2674,8 @@ $(window).on("load", function() {
                 if (response.success) {
                     cargarAsignaciones(true);
                     resetFormularioAsignacion();
+                    $("#formAsignacionPlan").trigger("izzy:form-baseline");
+                    $("#modalAsignarPlan").modal("hide");
                 }
             },
             error: function(xhr) {
@@ -4047,6 +4101,7 @@ $(window).on("load", function() {
     $(document)
         .off("click.asignacionEditar", ".btn-editar-asignacion")
         .on("click.asignacionEditar", ".btn-editar-asignacion", function() {
+            consultaPlanCliente?.abort();
             $("#server_customers_id").val($(this).data("id"));
             $("#cliente_id").val($(this).data("cliente-id"));
             $("#planes_id").val($(this).data("plan-id"));
@@ -4056,7 +4111,7 @@ $(window).on("load", function() {
             $("#estado").val($(this).data("estado"));
 
             window.izzySoloRefreshSelect2(
-                $("#cliente_id, #planes_id, #sistema_id, #validar, #estado")
+                $("#cliente_id, #planes_id")
             );
 
             $("#formAsignacionPlan")
@@ -4066,20 +4121,22 @@ $(window).on("load", function() {
                     String($(this).data("plan-nombre") || "Sin plan")
                 );
 
-            if ($("#div_top").length > 0) {
-                $("html, body").stop(true).animate(
-                    {
-                        scrollTop: $("#div_top").offset().top - 20
-                    },
-                    350,
-                    function() {
-                        enfocarPrimerCampoAsignacion();
-                    }
-                );
-            } else {
-                setTimeout(enfocarPrimerCampoAsignacion, 50);
-            }
+            aplicarSistemaAlSelectorPlanes();
+            sincronizarInterruptoresAsignacion();
+            abrirModalAsignacion(this);
         });
+
+    function abrirModalAsignacion(control) {
+        $("#modalAsignarPlan").modal({backdrop:"static", keyboard:true, show:false}).modal("show", control);
+    }
+
+    $("#ap-abrir-asignacion").on("click", function() {
+        resetFormularioAsignacion();
+        abrirModalAsignacion(this);
+    });
+    $("#modalAsignarPlan").on("shown.bs.modal", function() {
+        if (matchMedia("(pointer:fine)").matches) enfocarPrimerCampoAsignacion();
+    });
 
     /* =========================================================
        CAMBIO DE CLIENTE
@@ -4087,10 +4144,11 @@ $(window).on("load", function() {
     $("#cliente_id")
         .off("change.asignacion")
         .on("change.asignacion", function() {
+            consultaPlanCliente?.abort();
+            $("#server_customers_id").val("");
             const clienteId = $(this).val();
 
             if (!clienteId) {
-                $("#server_customers_id").val("");
                 $("#user_extra").val(0);
 
                 $("#formAsignacionPlan")
@@ -4100,7 +4158,7 @@ $(window).on("load", function() {
                 return;
             }
 
-            verificarPlanCliente(clienteId, function(response) {
+            consultaPlanCliente = verificarPlanCliente(clienteId, function(response) {
                 if (!response || response.success === false) {
                     showNotify(
                         "error",
@@ -4181,8 +4239,8 @@ $(window).on("load", function() {
                 planNuevo: $("#planes_id option:selected").text().trim(),
                 sistema: $("#sistema_id option:selected").text().trim(),
                 usuariosExtra: userExtra === 0 ? "Ninguno" : "+" + userExtra,
-                validar: $("#validar option:selected").text().trim(),
-                estado: $("#estado option:selected").text().trim()
+                validar: $("#etiqueta-validar").text().trim(),
+                estado: $("#etiqueta-estado").text().trim()
             };
 
             confirmarCambioPlan(datos, function(confirmado) {

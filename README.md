@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY
+## Sistema IZZY 7.0.11
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -9,6 +9,66 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.0.11
+
+Los diálogos conservan el oscurecimiento uniforme al abrir ventanas encadenadas. Los listados muestran filtros sobre los resultados y mantienen la paginación en el pie. El formulario compartido de productos conserva la estación de preparación y alinea inventario, vencimiento e impuestos. Punto de venta ordena los filtros de Mesas, presenta el detalle de vigencia del CAI y muestra el indicador «En comanda» debajo de la fotografía. El perfil queda al extremo derecho del navbar móvil. Esta actualización no requiere migración SQL.
+
+## Actualización 7.0.10
+
+Almacén recupera los accesos directos a Productos, Movimientos e Inventario. Combos y Promociones se operan desde POS y conservan su administración desde Planes y Permisos. Volver a Empresarial respeta los permisos del perfil vigente.
+
+Los diálogos de Restaurante usan el gestor institucional con foco, capas y desplazamiento interno compartidos. El formulario de productos prepara sus campos antes de abrir. Pedidos del menú digital incorpora búsqueda, filtro por estado, paginación y acceso a la recepción del pedido. Esta actualización no requiere migración SQL.
+
+## Actualización 7.0.9
+
+Punto de venta y Menú digital QR comparten la paleta, tamaños y radios de la interfaz. Facturas disponibles se alinea con las acciones principales. Mesas, Catálogo y Comanda ocupan el espacio disponible según el dispositivo. Pedidos del menú digital muestra un listado desplazable, y el formulario de productos presenta Cocina y Barra desde Clasificación cuando el producto está habilitado para Restaurante.
+
+## Actualización 7.0.8
+
+Punto de venta adapta Mesas, Catálogo y Comanda a escritorio, tablet y móvil. Las acciones de venta se habilitan después de confirmar el contexto, los permisos y el estado operativo. Ventas del día se consulta desde Acciones con datos autorizados. POS y Empresarial usan el diálogo institucional de productos, que permite elegir Cocina o Barra al habilitar Restaurante.
+
+Menú digital QR muestra los códigos una vez que la imagen está lista y comprueba autorización para generarlos, descargarlos y desactivarlos. Las instalaciones existentes sin las dos tablas QR requieren únicamente el bloque `pos-menu-digital-qr` de `DB_Cambios.sql` en cada esquema que opere Restaurante. La misma definición está en la plantilla de instalación.
+
+## Actualización 7.0.7
+
+Punto de venta conserva Mesas, Catálogo y Comanda en la plantilla POS. El catálogo filtra localmente por texto o código y puede expandirse sin perder el pedido. En celular, la selección de mesa devuelve el foco operativo al catálogo y la barra de venta comparte el espacio con el footer institucional.
+
+Para habilitar el Menú digital QR en una instalación existente, aplica únicamente el bloque `pos-menu-digital-qr` de `DB_Cambios.sql` en cada esquema de empresa que opere Restaurante, incluido DB_MAIN si opera el módulo. La plantilla de instalaciones nuevas ya incluye sus dos tablas. El bloque es idempotente y crea únicamente las estructuras.
+
+En Configuración del módulo → Menú digital QR, elige QR general o QR por mesa y autoriza su activación. Cada código activo puede abrirse, descargarse o imprimirse. Conserva la clave privada existente de cifrado de accesos de Cocina en la configuración del servidor. Usa una dirección HTTPS de IZZY accesible desde la red de los clientes que escanearán el código.
+
+En Punto de venta → Acciones → Pedidos del menú digital, un operador con caja abierta puede convertir el pedido recibido en una cuenta de mesa y continuar con el flujo habitual de preparación y cobro. Si la mesa cuenta con una venta abierta, atiende esa cuenta antes de convertir otro pedido de la misma mesa.
+
+## Actualización 7.0.6
+
+Los catálogos de planes y roles incluyen Mesas, Comandas, Producción y Configuración de POS, y Combos y Promociones en el segundo nivel. Las rutas y operaciones usan los permisos efectivos. El alta, la edición y la eliminación de usuarios comprueban sesión, permiso y CSRF. En instalaciones existentes, aplica el bloque `pos-catalogo-permisos` de `DB_Cambios.sql` en DB_MAIN y en cada esquema cliente aplicable según Continuidad.md.
+
+## Actualización 7.0.5
+
+Las rutas de interfaz POS se publican bajo `/pos/` y conservan los marcadores y parámetros anteriores. Los filtros compartidos alinean campos y acciones de 42 px y se distribuyen según el ancho disponible.
+
+## Actualización 7.0.4
+
+Los Dashboard Empresarial y POS usan las rutas y los niveles de permiso de cada acción. Administrar caja abre Cajas. Las alertas de existencias y comandas abren su vista filtrada. Reporte de ventas y Reporte de compras respetan los permisos de segundo nivel y el acceso del gráfico de productos abre el catálogo.
+
+## Actualización 7.0.3
+
+Facturas, Cotización, Facturas de compra y Asistencia se incorporan a la navegación parcial. El pie institucional permanece visible y los totales fiscales ocupan su propio espacio. Se unificaron las lecturas de caja y disponibilidad. El ciclo de vista descarta lecturas obsoletas y el envío de formularios y cobros conserva una sola operación activa. Las pruebas y excepciones se detallan en [Continuidad.md](Continuidad.md).
+
+## Actualización 7.0.2
+
+Caja e Inventario general usan la navegación parcial compartida en Empresarial y POS. El menú aplica desde el documento inicial los permisos resueltos para la sesión y agrupa el catálogo de rutas por nivel. Los accesos de cambio de entorno comparten los estilos de las opciones inactivas. Facturas conserva su documento completo por el layout fiscal y los inicializadores asociados. Las mediciones, pruebas y excepciones están en [Continuidad.md](Continuidad.md).
+
+## Actualización 7.0.1
+
+El footer institucional permanece visible en Empresarial y POS. El área de trabajo desplaza de forma independiente. El controlador compartido actualiza el contenido de las vistas con ciclo compatible y conserva las barras, el historial y el contexto. Los cambios de entorno y los módulos que dependen de un documento completo conservan su navegación habitual. El alcance exacto y las comprobaciones locales están en [Continuidad.md](Continuidad.md).
+
+## Base 7.0.0
+
+Empresarial e IZZY POS comparten la versión declarada en [core/version.php](core/version.php). Los footers la renderizan desde PHP. El endpoint de versión conserva su formato de texto. Git y el entorno no sustituyen la versión de la aplicación.
+
+La base incorpora la evolución operativa de POS, el inicio según permisos, el Dashboard premium y la sincronización visual de los estados del menú. Los resultados y límites de las fases se mantienen en [Continuidad.md](Continuidad.md). Esta actualización local aún no se ha desplegado.
 
 ## Ambientes
 
@@ -599,7 +659,6 @@ La incidencia reportada fue compatible con una validación global que exigía va
 - **DB_PRUEBA** · Opcional por entorno · configAPP.php y getValidUserSesion.php · comparación del indicador is_test en el endpoint de sesión. Su ausencia deja ese indicador en falso.
 - **IZZY_ENV_FILE** · Opcional por entorno · izzyEnvironment.php y herramienta CLI · ruta privada explícita del proceso. Tiene prioridad sobre las rutas predeterminadas.
 - **APP_URL** · Configuración de cron · process_jobs.php y procesarFacturasRecurrentes.php · identifica el host y ambiente del proceso. Indíquelo explícitamente en cada cron de demo y producción.
-- **IZZY_APP_VERSION** · Opcional · configGenerales.php · etiqueta de versión. El arranque usa la versión del repositorio o la versión integrada si falta.
 
 #### Administración y MySQL
 

@@ -167,7 +167,7 @@ final class CocinaTokenService
 
     public static function requireSchema(): void {
         $r=self::master()->query("SHOW TABLES LIKE 'restaurante_pantalla_accesos'");
-        if(!$r || $r->num_rows===0) throw new RuntimeException('Falta ejecutar SQL_MASTER_COCINA_TOKEN.sql.');
+        if(!$r || $r->num_rows===0) throw new RuntimeException('Aplica el bloque central-cocina de DB_Cambios.sql en DB_MAIN.');
     }
     public static function resolve(string $rawToken,string $deviceSecret=''): array {
         $token=strtolower(trim($rawToken));
@@ -207,11 +207,22 @@ final class CocinaTokenService
         if($tenantDb==='') throw new RuntimeException('No se pudo resolver la base de datos vinculada al acceso de Cocina.');
         $tenant=self::tenant($tenantDb);
         $empresa=(int)$row['empresa_id'];
-        $cfgSt=$tenant->prepare("SELECT usar_comandas,etiqueta_cocina,flujo_cocina,pantalla_cocina_activa FROM restaurante_configuracion WHERE empresa_id=? LIMIT 1");
+        $cfgSt=$tenant->prepare("SELECT usar_comandas,etiqueta_cocina,etiqueta_barra,flujo_cocina,pantalla_cocina_activa FROM restaurante_configuracion WHERE empresa_id=? LIMIT 1");
         if(!$cfgSt) throw new RuntimeException('La configuración Restaurante no está actualizada. Ejecute SQL_CLIENTE_COCINA.sql.');
         $cfgSt->bind_param('i',$empresa); $cfgSt->execute(); $cfgRs=$cfgSt->get_result(); $cfg=$cfgRs?$cfgRs->fetch_assoc():null; $cfgSt->close();
         if(!$cfg || (int)$cfg['usar_comandas']!==1 || (int)$cfg['pantalla_cocina_activa']!==1) throw new DomainException('La Pantalla de Cocina está inactiva para esta empresa.',403);
-        return ['access'=>$row,'tenant'=>$tenant,'empresa_id'=>$empresa,'config'=>$cfg,'device_id'=>$deviceId];
+        require_once __DIR__.'/../planes/IzzyProductoEmpresa.php';
+        try {
+            $producto = IzzyProductoEmpresa::resolver($db,$tenantDb,(int)$row['server_customers_id']);
+        } catch (mysqli_sql_exception $error) {
+            if ((int)$error->getCode() !== 1146) throw $error;
+            $producto = ['producto'=>'empresarial','capacidades'=>[]];
+        }
+        $estaciones = $producto['producto'] === 'pos'
+            ? array_values(array_intersect(['cocina','barra'],$producto['capacidades']))
+            : ['cocina'];
+        if (!$estaciones) throw new DomainException('La pantalla de preparación está inactiva para esta empresa.',403);
+        return ['access'=>$row,'tenant'=>$tenant,'empresa_id'=>$empresa,'config'=>$cfg,'device_id'=>$deviceId,'estaciones'=>$estaciones];
     }
     public static function getAdminAccess(int $serverCustomerId,int $empresaId): ?array {
         self::requireSchema(); $db=self::master();
@@ -245,64 +256,23 @@ final class CocinaTokenService
     }
     public static function syncTenantActive(string $tenantDb,int $empresaId,bool $active): void {
         $tenant=self::tenant($tenantDb); $v=$active?1:0;
-        $st=$tenant->prepare("UPDATE restaurante_configuracion SET pantalla_cocina_activa=?,fecha_actualizacion=NOW() WHERE empresa_id=?");
+        $st=$tenant->prepare("INSERT INTO restaurante_configuracion (empresa_id,pantalla_cocina_activa,fecha_actualizacion)
+            VALUES (?,?,NOW()) ON DUPLICATE KEY UPDATE pantalla_cocina_activa=VALUES(pantalla_cocina_activa),fecha_actualizacion=NOW()");
         if(!$st) throw new RuntimeException('Falta ejecutar SQL_CLIENTE_COCINA.sql en la base del cliente.');
-        $st->bind_param('ii',$v,$empresaId); $st->execute(); $st->close();
+        $st->bind_param('ii',$empresaId,$v); $st->execute(); $st->close();
     }
 
     // ===========================================================
     // VINCULACIÓN DE TV / DISPOSITIVOS MEDIANTE CÓDIGO TEMPORAL
     // ===========================================================
     public static function ensureDeviceSchema(): void {
-        $db=self::master();
-        $sql="CREATE TABLE IF NOT EXISTS restaurante_pantalla_dispositivos (
-            dispositivo_id BIGINT NOT NULL AUTO_INCREMENT,
-            acceso_id BIGINT NOT NULL,
-            dispositivo_hash CHAR(64) NOT NULL,
-            nombre VARCHAR(100) NOT NULL,
-            activo TINYINT(1) NOT NULL DEFAULT 1,
-            fecha_vinculacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            ultima_conexion DATETIME NULL,
-            fecha_actualizacion DATETIME NULL,
-            fecha_desvinculacion DATETIME NULL,
-            PRIMARY KEY(dispositivo_id),
-            UNIQUE KEY uq_rest_pantalla_dispositivo(acceso_id,dispositivo_hash),
-            KEY idx_rest_pantalla_disp_acceso(acceso_id,activo),
-            KEY idx_rest_pantalla_disp_ultima(ultima_conexion)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
-        if(!$db->query($sql)){
-            throw new RuntimeException('No se pudo preparar el registro de pantallas de Cocina. Ejecute SQL_VINCULACION_COCINA.sql en DB_MAIN.');
-        }
-
-        $col=$db->query("SHOW COLUMNS FROM restaurante_pantalla_dispositivos LIKE 'oculto_vista'");
-        if($col && $col->num_rows===0){
-            if(!$db->query("ALTER TABLE restaurante_pantalla_dispositivos ADD COLUMN oculto_vista TINYINT(1) NOT NULL DEFAULT 0 AFTER activo")){
-                throw new RuntimeException('No se pudo agregar el estado visual de las pantallas.');
-            }
-        }
+        $columnas = self::master()->query("SHOW COLUMNS FROM restaurante_pantalla_dispositivos LIKE 'oculto_vista'");
+        if (!$columnas->num_rows) throw new RuntimeException('Aplica el bloque central-cocina de DB_Cambios.sql en DB_MAIN.');
     }
 
     public static function ensurePairingSchema(): void {
-        $db=self::master();
-        $sql="CREATE TABLE IF NOT EXISTS restaurante_pantalla_vinculos (
-            vinculo_id BIGINT NOT NULL AUTO_INCREMENT,
-            codigo CHAR(6) NOT NULL,
-            dispositivo_hash CHAR(64) NOT NULL,
-            acceso_id BIGINT NULL,
-            estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
-            fecha_expira DATETIME NOT NULL,
-            fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            fecha_vinculacion DATETIME NULL,
-            fecha_consumo DATETIME NULL,
-            PRIMARY KEY(vinculo_id),
-            UNIQUE KEY uq_rest_pantalla_vinculo_codigo(codigo),
-            KEY idx_rest_pantalla_vinculo_disp(dispositivo_hash,estado),
-            KEY idx_rest_pantalla_vinculo_acceso(acceso_id,estado),
-            KEY idx_rest_pantalla_vinculo_expira(fecha_expira)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
-        if(!$db->query($sql)){
-            throw new RuntimeException('No se pudo preparar la vinculación de dispositivos de Cocina. Ejecute SQL_VINCULACION_COCINA.sql en DB_MAIN.');
-        }
+        $tabla = self::master()->query("SHOW TABLES LIKE 'restaurante_pantalla_vinculos'");
+        if (!$tabla->num_rows) throw new RuntimeException('Aplica el bloque central-cocina de DB_Cambios.sql en DB_MAIN.');
     }
 
     private static function normalizePairCode(string $code): string {
@@ -496,35 +466,11 @@ final class CocinaTokenService
 
 
     public static function ensureEnhancementsSchema(): void {
-        $db=self::master();
-        $sql1="CREATE TABLE IF NOT EXISTS restaurante_configuracion_historial (
-            historial_id BIGINT NOT NULL AUTO_INCREMENT,
-            server_customers_id INT NOT NULL DEFAULT 0,
-            empresa_id INT NOT NULL,
-            users_id INT NOT NULL DEFAULT 0,
-            colaborador_id INT NOT NULL DEFAULT 0,
-            categoria VARCHAR(40) NOT NULL DEFAULT 'general',
-            resumen VARCHAR(255) NOT NULL DEFAULT '',
-            cambios_json LONGTEXT NULL,
-            fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY(historial_id),
-            KEY idx_rest_cfg_hist_empresa(server_customers_id,empresa_id,fecha_registro)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
-        if(!$db->query($sql1)) throw new RuntimeException('No se pudo preparar el historial de configuración.');
-        $sql2="CREATE TABLE IF NOT EXISTS restaurante_pantalla_pruebas (
-            prueba_id BIGINT NOT NULL AUTO_INCREMENT,
-            acceso_id BIGINT NOT NULL,
-            mensaje VARCHAR(160) NOT NULL DEFAULT 'Prueba de conexión IZZY',
-            fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            fecha_expira DATETIME NOT NULL,
-            PRIMARY KEY(prueba_id),
-            KEY idx_rest_pantalla_prueba(acceso_id,fecha_expira)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
-        if(!$db->query($sql2)) throw new RuntimeException('No se pudo preparar las pruebas de Pantalla Cocina.');
-        $col=$db->query("SHOW COLUMNS FROM restaurante_pantalla_pruebas LIKE 'dispositivo_id'");
-        if(!$col || $col->num_rows===0){
-            if(!$db->query("ALTER TABLE restaurante_pantalla_pruebas ADD COLUMN dispositivo_id BIGINT NULL AFTER acceso_id, ADD KEY idx_rest_pantalla_prueba_dispositivo(acceso_id,dispositivo_id,fecha_expira)"))
-                throw new RuntimeException('No se pudo actualizar el destino de las pruebas de Pantalla Cocina.');
+        $db = self::master();
+        $historial = $db->query("SHOW TABLES LIKE 'restaurante_configuracion_historial'");
+        $destino = $db->query("SHOW COLUMNS FROM restaurante_pantalla_pruebas LIKE 'dispositivo_id'");
+        if (!$historial->num_rows || !$destino->num_rows) {
+            throw new RuntimeException('Aplica el bloque central-cocina de DB_Cambios.sql en DB_MAIN.');
         }
     }
 

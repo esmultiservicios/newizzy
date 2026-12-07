@@ -4,29 +4,10 @@
 
 
 
-if($peticionAjax){
-
-    require_once "../modelos/clientesModelo.php";
-
-    require_once "../core/correo/sendEmail.php";
-
-    require_once "../core/correo/emailTemplates.php";
-
-    require_once "../core/registro/cPanelAPI.php";
-
-
-}else{
-
-    require_once "./modelos/clientesModelo.php";
-
-    require_once "./core/correo/sendEmail.php";
-
-    require_once "./core/correo/emailTemplates.php";
-
-    require_once "./core/registro/cPanelAPI.php";
-
-
-}
+require_once __DIR__.'/../modelos/clientesModelo.php';
+require_once __DIR__.'/../core/correo/sendEmail.php';
+require_once __DIR__.'/../core/correo/emailTemplates.php';
+require_once __DIR__.'/../core/registro/cPanelAPI.php';
 
 
 
@@ -325,7 +306,7 @@ class clientesControlador extends clientesModelo {
         $fields = ['user_empresa', 'user_name', 'user_telefono', 'email', 'user_pass',
 
             'user_repeatpass', 'clientes_id', 'sistema_id', 'planes_id', 'validar', 'rtn',
-            'eslogan', 'otra_informacion', 'celular', 'ubicacion'];
+            'eslogan', 'otra_informacion', 'celular', 'ubicacion', 'modalidad', 'csrf'];
 
         foreach ($fields as $field) {
 
@@ -381,6 +362,11 @@ class clientesControlador extends clientesModelo {
 
                     $this->responderError('Acceso restringido', 'Utilice el registro público para abrir una cuenta.', 403);
 
+                }
+
+                $token = $_SESSION['token_sd'] ?? '';
+                if (!$token || !hash_equals($token, $_POST['csrf'] ?? '')) {
+                    $this->responderError('Acceso restringido', 'Vuelve a abrir el formulario de creación de cuenta.', 403);
                 }
 
                 $sistema = (int)($_POST['sistema_id'] ?? 1);
@@ -442,11 +428,14 @@ class clientesControlador extends clientesModelo {
 
             $faseRegistro = 'plantilla_no_disponible';
 
-            if (!is_readable(dirname(__DIR__) . '/plantilla/plantilla_izzy.sql')) {
+            $plantilla = @fopen(dirname(__DIR__) . '/plantilla/plantilla_izzy.sql', 'rb');
+            if ($plantilla === false) {
 
                 throw new RuntimeException('Plantilla de aprovisionamiento no disponible.');
 
             }
+
+            fclose($plantilla);
 
             $faseRegistro = 'conexion_db_main';
 
@@ -491,6 +480,22 @@ class clientesControlador extends clientesModelo {
             if ($planName === '') {
                 $cn->rollback();
                 $this->responderError('Plan no disponible', 'Seleccione un plan activo.');
+            }
+
+            require_once __DIR__.'/../core/planes/PlanesSyncHelper.php';
+            require_once __DIR__.'/../core/planes/IzzyProductoEmpresa.php';
+            $producto = 'empresarial';
+            $modalidad = trim($_POST['modalidad'] ?? '');
+            if (PlanesSyncHelper::tablaExiste($cn, 'izzy_plan_comercial')) {
+                $planComercial = IzzyPlanComercial::obtener($cn, $planId, true);
+                $producto = $planComercial['producto'];
+                if ($producto === 'pos' && ($publicRegistration || !isset(IzzyProductoEmpresa::MODALIDADES[$modalidad])
+                    || ($modalidad === 'restaurante_mesas' && !in_array('mesas', $planComercial['capacidades'], true)))) {
+                    $cn->rollback();
+                    $this->responderError('Plan o modalidad no disponible', $publicRegistration
+                        ? 'El registro público utiliza un plan Empresarial.'
+                        : 'Selecciona una modalidad habilitada para el plan POS.');
+                }
             }
 
             $stmt = $cn->prepare('SELECT EXISTS(SELECT 1 FROM users WHERE email=?) OR EXISTS(SELECT 1 FROM clientes WHERE correo=? AND clientes_id<>?)');
@@ -552,6 +557,11 @@ class clientesControlador extends clientesModelo {
             $user = $this->registrarUsuario($clientesId, $accountId, $nombre, $correo, $password, $colaboradorId, $cn);
             $faseRegistro = 'registro_cuenta';
             $account = $this->registrarServerCustomer($clientesId, random_int(10000000, 99999999), $database, $validar, $planId, $sistema, $cn, $accountId);
+            if ($producto === 'pos') {
+                IzzyProductoEmpresa::asignar($cn, [
+                    'server_customers_id'=>$accountId, 'planes_id'=>$planId, 'sistema_id'=>$sistema, 'db'=>$database,
+                ], $planId, $modalidad, (int)$_SESSION['user_sd']);
+            }
             $customerCode = (int)$account['codigo_cliente'];
             require_once __DIR__.'/../core/correo/emailTemplates.php';
             $origin = $publicRegistration ? 'Registro público' : 'Creación administrativa';

@@ -3,6 +3,17 @@
 
 class PlanesSyncHelper {
 
+    public static function autorizarAdministracion(mainModel $modelo, mixed $csrf): bool
+    {
+        $token = $_SESSION['token_sd'] ?? '';
+        return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+            && !IZZY_PUBLIC_DEMO
+            && (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) === DB_MAIN
+            && is_string($csrf) && $token !== '' && hash_equals($token, $csrf)
+            && empty($modelo->validarSesion()['error'])
+            && $modelo->getSubMenuAccesoLoginConsulta((int)($_SESSION['privilegio_sd'] ?? 0), 'registrarPlanes')->num_rows > 0;
+    }
+
     public static function responder($data) {
         echo json_encode($data, JSON_UNESCAPED_UNICODE);
         exit;

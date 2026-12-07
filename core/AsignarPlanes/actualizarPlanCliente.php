@@ -6,6 +6,7 @@ $peticionAjax = true;
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/../mainModel.php';
 require_once __DIR__ . '/AsignarPlanesSyncHelper.php';
+require_once __DIR__ . '/../planes/IzzyProductoEmpresa.php';
 require_once __DIR__ . '/../correo/sendEmail.php';
 require_once __DIR__ . '/../correo/NotificationService.php';
 
@@ -199,6 +200,14 @@ if ($estado !== 1) {
     $estado = 0;
 }
 
+$token = $_SESSION['token_sd'] ?? '';
+$csrf = $_POST['csrf'] ?? null;
+if (!$token || !is_string($csrf) || !hash_equals($token, $csrf)
+    || !AsignarPlanesSyncHelper::puedeAdministrarAsignaciones($mainModel)) {
+    http_response_code(403);
+    AsignarPlanesSyncHelper::responder(['type'=>'error','title'=>'Acceso restringido','message'=>'Sin autorización para asignar el plan.']);
+}
+
 $conexionPrincipal = null;
 $conexionCliente = null;
 
@@ -246,6 +255,8 @@ try {
     }
 
     $conexionCliente->autocommit(false);
+
+    IzzyProductoEmpresa::asignar($conexionPrincipal,$serverCustomer,$planesId,(string)($_POST['modalidad'] ?? ''),(int)$_SESSION['user_sd'],$conexionCliente);
 
     /*
      * IMPORTANTE:

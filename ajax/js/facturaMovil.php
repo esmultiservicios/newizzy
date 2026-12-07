@@ -415,6 +415,7 @@ $(() => {
     // Actualizar botón de apertura/cierre
     var $btn = $('#btn-apertura-caja');
     if ($btn.length) {
+      izzyEstadoAccion($btn[0],true,true);
       if (cajaAbierta) {
         $btn.removeClass('btn-primary').addClass('btn-warning')
           .html('<i class="fas fa-lock mr-1"></i> Cerrar Caja')
@@ -554,7 +555,7 @@ $(() => {
     const daysLeft = parseInt(datos.contador, 10);
     const fechaLimite = datos.fechaLimite;
 
-    const state = getCurrentState(facturasPendientes, daysLeft, fechaLimite);
+    const state = getCurrentState(facturasPendientes, daysLeft, fechaLimite, datos.estado);
     const cfg = getStateConfig(state, facturasPendientes, daysLeft, fechaLimite);
 
     const $counter = $('#factura-counter');
@@ -605,10 +606,11 @@ $(() => {
     updateButtonsState(facturasPendientes, fechaLimite, daysLeft);
   }
 
-  function getCurrentState(facturasPendientes, daysLeft, fechaLimite) {
+  function getCurrentState(facturasPendientes, daysLeft, fechaLimite, estadoFiscal) {
     if (!fechaLimite || String(fechaLimite).trim() === 'Sin definir') return 'no-config';
-    if (facturasPendientes < 0) return 'blocked';
+    if (estadoFiscal === 'no_iniciada') return 'upcoming';
     if (daysLeft < 0) return 'expired';
+    if (facturasPendientes <= 0) return 'blocked';
     if (daysLeft <= 5) return 'danger';
     if (facturasPendientes <= 9) return 'danger';
     if (facturasPendientes <= 30) return 'warning';
@@ -634,6 +636,7 @@ $(() => {
       normal: { icon: 'fas fa-file-invoice', class: 'counter-normal', ...base },
       warning: { icon: 'fas fa-hourglass-half', class: 'counter-warning', ...base },
       danger: { icon: 'fas fa-exclamation-triangle', class: 'counter-danger', ...base },
+      upcoming: { icon: 'fas fa-calendar-alt', class: 'counter-warning', mainText: 'CAI aún no vigente', hintHtml: '' },
       expired: {
         icon: 'fas fa-calendar-times',
         class: 'counter-expired',

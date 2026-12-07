@@ -24,7 +24,7 @@ function cocinaDeviceHeader(): string {
     return trim((string)($_SERVER['HTTP_X_COCINA_DEVICE'] ?? ''));
 }
 function hasTable(mysqli $db,string $name): bool { $st=$db->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1'); $st->bind_param('s',$name); $st->execute(); $r=$st->get_result(); $ok=$r&&$r->num_rows>0; $st->close(); return $ok; }
-function listComandas(mysqli $db,int $empresa): array {
+function listComandas(mysqli $db,int $empresa,string $estacion): array {
     if(!hasTable($db,'factura_comanda_items')){
         throw new RuntimeException('Falta la tabla de comandas incrementales factura_comanda_items.');
     }
@@ -53,7 +53,7 @@ function listComandas(mysqli $db,int $empresa): array {
             COALESCE(m.numero,'') AS mesa_numero,
             p.productos_id,
             p.nombre AS producto_nombre,
-            SUM(fci.cantidad) AS cantidad
+            fci.cantidad,fci.instrucciones,fci.comanda_item_id,fci.estado AS estado_item
         FROM factura_comanda_items fci
         INNER JOIN facturas f
             ON f.facturas_id=fci.factura_id
@@ -66,20 +66,20 @@ function listComandas(mysqli $db,int $empresa): array {
             ON cli.clientes_id=f.clientes_id
         LEFT JOIN mesas m
             ON m.mesa_id=fc.mesa_id
-        WHERE LOWER(TRIM(fci.estacion))='cocina'
+        WHERE LOWER(TRIM(fci.estacion))=?
           AND fci.estado IN ('pendiente','en_preparacion','urgente')
           AND DATE(fci.fecha_registro)=CURDATE()
         GROUP BY
             fc.id,fci.factura_id,fc.mesa_id,fc.servicio_tipo,
             fc.comentarios_cocina,f.notas,cli.nombre,m.numero,
-            p.productos_id,p.nombre
+            p.productos_id,p.nombre,fci.comanda_item_id,fci.cantidad,fci.estado,fci.instrucciones
         ORDER BY MIN(fci.fecha_registro) ASC,fci.factura_id ASC,p.nombre ASC
     ";
 
     $st=$db->prepare($sql);
     if(!$st) throw new RuntimeException('No se pudo preparar el listado de Cocina: '.$db->error);
 
-    $st->bind_param('i',$empresa);
+    $st->bind_param('is',$empresa,$estacion);
     $st->execute();
     $rs=$st->get_result();
     $out=[];
@@ -112,6 +112,12 @@ function listComandas(mysqli $db,int $empresa): array {
                 'items'=>[]
             ];
         }
+        if ($r['estado_item'] === 'urgente') {
+            $out[$fid]['estado'] = 'urgente';
+            $out[$fid]['urgente'] = true;
+        } elseif ($r['estado_item'] === 'en_preparacion' && $out[$fid]['estado'] === 'pendiente') {
+            $out[$fid]['estado'] = 'en_preparacion';
+        }
 
         $qty=(float)$r['cantidad'];
         $qtyValue=(abs($qty-round($qty))<0.00001)
@@ -121,8 +127,11 @@ function listComandas(mysqli $db,int $empresa): array {
         $out[$fid]['items'][]=[
             'productos_id'=>(int)$r['productos_id'],
             'id'=>(int)$r['productos_id'],
+            'comanda_item_id'=>(int)$r['comanda_item_id'],
+            'estado'=>(string)$r['estado_item'],
             'nombre'=>(string)$r['producto_nombre'],
-            'cantidad'=>$qtyValue
+            'cantidad'=>$qtyValue,
+            'instrucciones'=>json_decode($r['instrucciones'] ?? '[]',true) ?: []
         ];
     }
 
@@ -130,17 +139,33 @@ function listComandas(mysqli $db,int $empresa): array {
     return array_values($out);
 }
 
-function updateKitchenState(mysqli $db,int $empresa,int $factura,string $action,bool $urgent=false): void {
-    if($factura<=0) throw new InvalidArgumentException('Comanda inválida.');
+function updateKitchenState(mysqli $db,int $empresa,int $factura,string $estacion,string $action,bool $urgent=false,?int $item=null): void {
+    if($factura<=0 || ($item !== null && $item <= 0)) throw new InvalidArgumentException('Comanda inválida.');
     $db->begin_transaction();
     try{
-        if($action==='enPreparacion') $sql="UPDATE factura_comanda_items fci INNER JOIN facturas f ON f.facturas_id=fci.factura_id SET fci.estado='en_preparacion',fci.fecha_actualizacion=NOW() WHERE fci.factura_id=? AND f.empresa_id=? AND LOWER(TRIM(fci.estacion))='cocina' AND fci.estado IN ('pendiente','urgente','en_preparacion')";
-        elseif($action==='finalizar') $sql="UPDATE factura_comanda_items fci INNER JOIN facturas f ON f.facturas_id=fci.factura_id SET fci.estado='preparada',fci.fecha_actualizacion=NOW() WHERE fci.factura_id=? AND f.empresa_id=? AND LOWER(TRIM(fci.estacion))='cocina' AND fci.estado IN ('pendiente','urgente','en_preparacion')";
-        else $sql=$urgent
-            ? "UPDATE factura_comanda_items fci INNER JOIN facturas f ON f.facturas_id=fci.factura_id SET fci.estado='urgente',fci.fecha_actualizacion=NOW() WHERE fci.factura_id=? AND f.empresa_id=? AND LOWER(TRIM(fci.estacion))='cocina' AND fci.estado IN ('pendiente','urgente','en_preparacion')"
-            : "UPDATE factura_comanda_items fci INNER JOIN facturas f ON f.facturas_id=fci.factura_id SET fci.estado='pendiente',fci.fecha_actualizacion=NOW() WHERE fci.factura_id=? AND f.empresa_id=? AND LOWER(TRIM(fci.estacion))='cocina' AND fci.estado='urgente'";
-        $st=$db->prepare($sql); if(!$st) throw new RuntimeException('No se pudo actualizar Cocina.'); $st->bind_param('ii',$factura,$empresa); $st->execute(); $affected=$st->affected_rows; $st->close();
-        if($affected===0 && $action!=='urgente') { /* idempotente: no convertirlo en error */ }
+        $estado = match ($action) {
+            'enPreparacion' => 'en_preparacion',
+            'finalizar' => 'preparada',
+            'urgente' => $urgent ? 'urgente' : 'pendiente'
+        };
+        $origen = $estado === 'pendiente' ? "fci.estado='urgente'" : "fci.estado IN ('pendiente','urgente','en_preparacion')";
+        $sql = "UPDATE factura_comanda_items fci INNER JOIN facturas f ON f.facturas_id=fci.factura_id
+                SET fci.estado=?,fci.fecha_actualizacion=NOW()
+                WHERE fci.factura_id=? AND f.empresa_id=? AND LOWER(TRIM(fci.estacion))=? AND $origen";
+        if ($item !== null) $sql .= ' AND fci.comanda_item_id=?';
+        $params = [$estado,$factura,$empresa,$estacion];
+        if ($item !== null) $params[] = $item;
+        $db->execute_query($sql, $params);
+        if ($action === 'finalizar') {
+            $db->execute_query(
+                "UPDATE factura_comanda fc JOIN facturas f ON f.facturas_id=fc.factura_id
+                 SET fc.estado='preparada',fc.fecha_actualizacion=NOW()
+                 WHERE fc.factura_id=? AND f.empresa_id=?
+                 AND EXISTS (SELECT 1 FROM factura_comanda_items i WHERE i.factura_id=fc.factura_id AND i.estacion=?)
+                 AND NOT EXISTS (SELECT 1 FROM factura_comanda_items i WHERE i.factura_id=fc.factura_id
+                     AND i.estado IN ('pendiente','urgente','en_preparacion'))", [$factura,$empresa,$estacion]
+            );
+        }
         $db->commit();
     }catch(Throwable $e){ $db->rollback(); throw $e; }
 }
@@ -148,8 +173,10 @@ function updateKitchenState(mysqli $db,int $empresa,int $factura,string $action,
 try{
     if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST') cocinaJson(['status'=>false,'message'=>'Método no permitido.'],405);
     $ctx=CocinaTokenService::resolve(cocinaTokenHeader(),cocinaDeviceHeader()); $db=$ctx['tenant']; $empresa=(int)$ctx['empresa_id']; $action=trim((string)($_POST['action']??''));
+    $estacion = (string)($_POST['estacion'] ?? $ctx['estaciones'][0]);
+    if (!in_array($estacion,$ctx['estaciones'],true)) cocinaJson(['status'=>false,'message'=>'La estación no está habilitada.'],403);
     if($action==='listar'){
-        $comandas=listComandas($db,$empresa);
+        $comandas=listComandas($db,$empresa,$estacion);
         $accessId=(int)($ctx['access']['acceso_id']??0);
         $deviceId=(int)($ctx['device_id']??0);
         foreach(CocinaTokenService::getKitchenTests($accessId,$deviceId) as $t){
@@ -172,10 +199,15 @@ try{
                 'items'=>[['productos_id'=>0,'id'=>0,'nombre'=>(string)($t['mensaje']??'Prueba de conexión IZZY'),'cantidad'=>1]]
             ];
         }
-        cocinaJson(['status'=>true,'comandas'=>$comandas,'config'=>['etiqueta_cocina'=>(string)$ctx['config']['etiqueta_cocina'],'flujo_cocina'=>(string)$ctx['config']['flujo_cocina']]]);
+        cocinaJson(['status'=>true,'comandas'=>$comandas,'config'=>[
+            'etiqueta_cocina'=>(string)$ctx['config']['etiqueta_cocina'], 'etiqueta_barra'=>(string)$ctx['config']['etiqueta_barra'],
+            'flujo_cocina'=>(string)$ctx['config']['flujo_cocina'], 'estaciones'=>$ctx['estaciones'], 'estacion'=>$estacion
+        ]]);
     }
     if(!in_array($action,['enPreparacion','urgente','finalizar'],true)) cocinaJson(['status'=>false,'message'=>'Acción no permitida para Pantalla Cocina.'],403);
-    $factura=(int)($_POST['factura_id']??0); updateKitchenState($db,$empresa,$factura,$action,((string)($_POST['urgente']??'0')==='1'));
+    $factura=(int)($_POST['factura_id']??0);
+    $item=isset($_POST['comanda_item_id']) ? (int)$_POST['comanda_item_id'] : null;
+    updateKitchenState($db,$empresa,$factura,$estacion,$action,((string)($_POST['urgente']??'0')==='1'),$item);
     cocinaJson(['status'=>true,'message'=>'Comanda actualizada.']);
 }catch(DomainException $e){ $code=$e->getCode(); cocinaJson(['status'=>false,'message'=>$e->getMessage()],in_array($code,[401,403,404],true)?$code:401); }
 catch(InvalidArgumentException $e){ cocinaJson(['status'=>false,'message'=>$e->getMessage()],422); }

@@ -1,3 +1,13 @@
+<?php
+$dashboardAcceso = new mainModel();
+$dashboardRol = (int)($_SESSION['privilegio_sd'] ?? 0);
+$dashboardPuedeAbrir = static function (string $ruta) use ($dashboardAcceso, $dashboardRol): bool {
+    static $permisos = [];
+    return $permisos[$ruta] ??= (in_array($ruta, ['reporteVentas', 'reporteCompras'], true)
+        ? $dashboardAcceso->getSubMenu1AccesoLoginConsulta($dashboardRol, $ruta)
+        : $dashboardAcceso->getSubMenuAccesoLoginConsulta($dashboardRol, $ruta))->num_rows > 0;
+};
+?>
 <link rel="stylesheet" href="<?php echo SERVERURL; ?>vistas/plantilla/css/dashboard.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/dashboard.css') ?: time(); ?>">
 
 <div class="container-fluid">
@@ -39,7 +49,7 @@
             <div class="row">
         <!-- Card Clientes -->
         <div class="col-xl-3 col-md-6 mb-4">
-            <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>clientes/" class="card-link">
+            <?php $kpiTag = $dashboardPuedeAbrir('clientes') ? 'a' : 'div'; ?><<?= $kpiTag ?> class="card-link"<?php if ($kpiTag === 'a'): ?> href="<?= htmlspecialchars($izzyRutaOperativa('clientes'), ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>>
                 <div class="card dashboard-card bg-gradient-primary hover-effect">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
@@ -58,12 +68,12 @@
                         </div>
                     </div>
                 </div>
-            </a>
+            </<?= $kpiTag ?>>
         </div>
         
         <!-- Card Proveedores -->
         <div class="col-xl-3 col-md-6 mb-4">
-            <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>proveedores/" class="card-link">
+            <?php $kpiTag = $dashboardPuedeAbrir('proveedores') ? 'a' : 'div'; ?><<?= $kpiTag ?> class="card-link"<?php if ($kpiTag === 'a'): ?> href="<?= htmlspecialchars($izzyRutaOperativa('proveedores'), ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>>
                 <div class="card dashboard-card bg-gradient-success hover-effect">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
@@ -82,12 +92,12 @@
                         </div>
                     </div>
                 </div>
-            </a>
+            </<?= $kpiTag ?>>
         </div>
         
         <!-- Card Facturas -->
         <div class="col-xl-3 col-md-6 mb-4">
-            <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" class="card-link">
+            <?php $kpiTag = $dashboardPuedeAbrir('reporteVentas') ? 'a' : 'div'; ?><<?= $kpiTag ?> class="card-link"<?php if ($kpiTag === 'a'): ?> href="<?= htmlspecialchars($izzyRutaOperativa('reporteVentas'), ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>>
                 <div class="card dashboard-card bg-gradient-warning hover-effect">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
@@ -106,12 +116,12 @@
                         </div>
                     </div>
                 </div>
-            </a>
+            </<?= $kpiTag ?>>
         </div>
         
         <!-- Card Compras -->
         <div class="col-xl-3 col-md-6 mb-4">
-            <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" class="card-link">
+            <?php $kpiTag = $dashboardPuedeAbrir('reporteCompras') ? 'a' : 'div'; ?><<?= $kpiTag ?> class="card-link"<?php if ($kpiTag === 'a'): ?> href="<?= htmlspecialchars($izzyRutaOperativa('reporteCompras'), ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>>
                 <div class="card dashboard-card bg-gradient-danger hover-effect">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
@@ -130,7 +140,7 @@
                         </div>
                     </div>
                 </div>
-            </a>
+            </<?= $kpiTag ?>>
         </div>
     </div>
         </div>
@@ -179,10 +189,10 @@
 								<?php echo date("Y")-1; ?>
 							</button>
 						</div>
-						<a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" 
-						class="chart-btn" data-toggle="tooltip" data-placement="top" title="Ver reporte completo">
+						<?php if ($dashboardPuedeAbrir('reporteVentas')): ?><a href="<?= htmlspecialchars($izzyRutaOperativa('reporteVentas'), ENT_QUOTES, 'UTF-8') ?>"
+						class="chart-btn dashboard-destino" data-toggle="tooltip" data-placement="top" title="Ver reporte completo">
 							<i class="fas fa-arrow-right"></i>
-						</a>
+						</a><?php endif; ?>
 						<button class="chart-btn download-ventas" data-toggle="tooltip" data-placement="top" title="Descargar gráfico">
 							<i class="fas fa-download"></i>
 						</button>
@@ -228,10 +238,10 @@
 								<?php echo date("Y")-1; ?>
 							</button>
 						</div>
-						<a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" 
-						class="chart-btn" data-toggle="tooltip" data-placement="top" title="Ver reporte completo">
+						<?php if ($dashboardPuedeAbrir('reporteCompras')): ?><a href="<?= htmlspecialchars($izzyRutaOperativa('reporteCompras'), ENT_QUOTES, 'UTF-8') ?>"
+						class="chart-btn dashboard-destino" data-toggle="tooltip" data-placement="top" title="Ver reporte completo">
 							<i class="fas fa-arrow-right"></i>
-						</a>
+						</a><?php endif; ?>
 						<button class="chart-btn download-compras" data-toggle="tooltip" data-placement="top" title="Descargar gráfico">
 							<i class="fas fa-download"></i>
 						</button>
@@ -277,10 +287,10 @@
 								Últimos 6 Meses
 							</button>
 						</div>
-						<a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>transferencia/" 
-						class="chart-btn" data-toggle="tooltip" data-placement="top" title="Ver reporte completo">
+						<?php if ($dashboardPuedeAbrir('productos')): ?><a href="<?= htmlspecialchars($izzyRutaOperativa('productos'), ENT_QUOTES, 'UTF-8') ?>"
+						class="chart-btn dashboard-destino" data-toggle="tooltip" data-placement="top" title="Ver catálogo de productos">
 							<i class="fas fa-arrow-right"></i>
-						</a>
+						</a><?php endif; ?>
 						<button class="chart-btn download-top-productos" data-toggle="tooltip" data-placement="top" title="Descargar gráfico">
 							<i class="fas fa-download"></i>
 						</button>
@@ -331,14 +341,14 @@
                     </div>
 
                     <div class="dashboard-fiscales-header-actions">
-                        <a href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>secuencia/"
-                           class="dashboard-fiscales-link"
+                        <?php if ($dashboardPuedeAbrir('secuencia')): ?><a href="<?= htmlspecialchars($izzyRutaOperativa('secuencia'), ENT_QUOTES, 'UTF-8') ?>"
+                           class="dashboard-fiscales-link dashboard-destino"
                            data-toggle="tooltip"
                            data-placement="top"
                            title="Ver secuencias">
                             <span>Ver secuencias</span>
                             <i class="fas fa-arrow-right"></i>
-                        </a>
+                        </a><?php endif; ?>
 
                         <button type="button"
                                 class="btn btn-secondary dashboard-toggle-btn"

@@ -1,6 +1,8 @@
 <!-- ========== SCRIPTS BASE (sin defer - críticos) ========== -->
 <!-- 1. jQuery (debe cargarse primero) -->
+<?php if (empty($izzyVistaRestaurante)): ?>
 <script src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/query/jquery-3.5.1.min.js" crossorigin="anonymous"></script>
+<?php endif; ?>
 
 <!-- 2. Popper.js (requerido por Bootstrap) -->
 <script src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/popper/popper.min.js" crossorigin="anonymous"></script>
@@ -38,7 +40,11 @@
 
 <!-- ========== SCRIPTS ASYNC (independientes) ========== -->
 <!-- 10. Efectos visuales (sin dependencias) -->
+<?php if (empty($izzyVistaRestaurante)): ?>
+<?php if (empty($izzyNavegacionOperativa) && !in_array($vistaSolicitada ?? '', ['productosComerciales','registrarPlanes','asignacionPlanes'], true)): ?>
 <script async src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/snow.js" crossorigin="anonymous"></script>
+<?php endif; ?>
+<?php endif; ?>
 <script async src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/menu-despelgable.js"></script>
 
 <!-- 11. Moment.js y Notyf (si no son críticos) -->
@@ -53,11 +59,7 @@
 <script defer src="<?= htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8') ?>vistas/plantilla/js/top-navigation.js?v=<?= rawurlencode($izzyAssetVersion('vistas/plantilla/js/top-navigation.js')) ?>" crossorigin="anonymous"></script>
 <script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/js/scripts.js?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/js/scripts.js')); ?>" crossorigin="anonymous"></script>
 
-<!-- IZZY | UI premium específica de Cotización (no-op fuera de #view_quote) -->
-<script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/cotizacion_ui_premium.js" crossorigin="anonymous"></script>
 
-<!-- IZZY | UI premium específica de Facturación (no-op fuera de #view_bill) -->
-<script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/facturas_ui_premium.js" crossorigin="anonymous"></script>
 
 
 
@@ -206,6 +208,14 @@ input[type="checkbox"]:not(.custom-control-input):not(.onoffswitch-checkbox):dis
 
     function limpiarSelect2Formulario(form) {
         var $form = $(form);
+        // Un editor puede hidratar otro registro en el mismo turno que el reset.
+        // En ese caso solo hay que sincronizar Select2 con el valor final del DOM.
+        if (form.hasAttribute('data-reset-nativo')) {
+            queueMicrotask(function () {
+                $form.find('select.select2-hidden-accessible').trigger('change.select2');
+            });
+            return;
+        }
 
         window.setTimeout(function () {
             $form.find('select').each(function () {

@@ -6,7 +6,12 @@
 	
 	$insMainModel = new mainModel();
 	
-	$privilegio_id = $_POST['permisos_tipo_user_id'];
+    header('Content-Type: application/json; charset=utf-8');
+    $privilegio_id = filter_input(INPUT_POST, 'permisos_tipo_user_id', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    if (!$privilegio_id) {
+        echo json_encode([]);
+        exit;
+    }
 	
 	$result = $insMainModel->getTipoUsuariosAcceso($privilegio_id);
 	

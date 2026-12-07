@@ -21,109 +21,83 @@ if (typeof SERVERURL === 'undefined') {
   var SERVERURL = ''; 
 }
 
+const subtitulosRestaurante = {
+  'modal-reserva-mesa': 'Selecciona el cliente, la fecha y la hora de la reserva.',
+  'modal-mesa': 'Define la capacidad, la ubicación y la disponibilidad.',
+  'modal-cliente': 'Busca un cliente para la comanda actual.',
+  'modal-nuevo-cliente': 'Registra o actualiza los datos del cliente.',
+  'modal-categoria': 'Organiza los productos del catálogo por categoría.',
+  'modal-combos': 'Consulta y administra los combos del catálogo.',
+  'modal-combo-editor': 'Selecciona productos y define el precio del combo.',
+  'modal-cuentas-abiertas': 'Consulta o continúa una cuenta pendiente.',
+  'modal-ticket-comanda': 'Revisa e imprime el detalle de preparación.',
+  'modal-configuracion-restaurante': 'Ajusta la operación de Restaurante.',
+  'modal-help': 'Consulta cómo realizar las operaciones del Punto de venta.',
+  'modal-promociones-list': 'Consulta las promociones registradas.',
+  'modal-promocion': 'Define las condiciones y la vigencia de la promoción.',
+  'modal-promo-productos': 'Selecciona los productos incluidos.',
+  'modal-promo-categorias': 'Selecciona las categorías incluidas.',
+  'modal-facturas-emitidas-restaurante': 'Consulta los comprobantes de Restaurante.'
+};
+
+function prepararDialogoRestaurante(objetivo) {
+  const modal = typeof objetivo === 'string' ? document.querySelector(objetivo) : objetivo;
+  if (!modal) return;
+  if (modal.classList.contains('rs-modal') && !modal.hasAttribute('data-izzy-modal-portal')) {
+    const contenido = modal.querySelector(':scope > .modal-content');
+    const encabezado = contenido?.querySelector(':scope > .modal-header');
+    if (!encabezado) return;
+    const titulo = encabezado.querySelector('h2,h3,h4,h5');
+    if (!titulo) return;
+    titulo.id ||= modal.id + '-titulo';
+    let grupo = titulo.parentElement;
+    if (grupo === encabezado) {
+      grupo = document.createElement('div');
+      titulo.before(grupo);
+      grupo.append(titulo);
+    }
+    if (!grupo.querySelector('p,small')) {
+      const subtitulo = document.createElement('p');
+      subtitulo.className = 'mb-0';
+      subtitulo.textContent = subtitulosRestaurante[modal.id] || '';
+      grupo.append(subtitulo);
+    }
+    const cierre = encabezado.querySelector('.close');
+    if (cierre && cierre.tagName !== 'BUTTON') {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'close';
+      boton.innerHTML = '<span aria-hidden="true">&times;</span>';
+      boton.setAttribute('data-dismiss', 'modal');
+      cierre.replaceWith(boton);
+    }
+    modal.querySelectorAll('[data-close]').forEach(control => {
+      if (control.getAttribute('data-close') !== '#' + modal.id) return;
+      control.removeAttribute('data-close');
+      control.setAttribute('data-dismiss', 'modal');
+    });
+    const dialogo = document.createElement('div');
+    dialogo.className = 'modal-dialog modal-dialog-centered modal-dialog-scrollable';
+    contenido.before(dialogo);
+    dialogo.append(contenido);
+    modal.setAttribute('data-izzy-modal-portal', '');
+    modal.setAttribute('data-izzy-modal-focus', '');
+    modal.setAttribute('tabindex', '-1');
+    modal.setAttribute('aria-labelledby', titulo.id);
+    modal.classList.add('izzy-pos-dialog');
+  }
+  return modal;
+}
+
+function abrirDialogoRestaurante(objetivo) {
+  const modal = prepararDialogoRestaurante(objetivo);
+  if (modal) jQuery(modal).modal('show', document.activeElement);
+}
+
 var BASE = (typeof SERVERURL !== 'undefined' && SERVERURL) ? SERVERURL : (window.SERVERURL || '/');
 
 document.addEventListener('DOMContentLoaded', function () {
-  // Ocultar barras del layout si existen
-  const navbarTop = document.querySelector(".sb-topnav");
-  const navbarLateral = document.querySelector(".sb-sidenav");
-  if (navbarTop) navbarTop.style.display = "none";
-  if (navbarLateral) navbarLateral.style.display = "none";
-  document.body.classList.add('vista-facturacion-restaurante');
-
-  // ===========================================================
-  // PANTALLA COMPLETA — RESTAURANTE / POS
-  // ===========================================================
-  const btnFullscreenRestaurante = document.getElementById('btn-fullscreen-restaurante');
-
-  function rsFullscreenElementActual(){
-    return document.fullscreenElement
-      || document.webkitFullscreenElement
-      || document.msFullscreenElement
-      || null;
-  }
-
-  function rsActualizarBotonFullscreen(){
-    if(!btnFullscreenRestaurante) return;
-
-    const activo = !!rsFullscreenElementActual();
-
-    btnFullscreenRestaurante.setAttribute('aria-pressed', activo ? 'true' : 'false');
-    btnFullscreenRestaurante.setAttribute(
-      'aria-label',
-      activo ? 'Salir de pantalla completa' : 'Activar pantalla completa'
-    );
-    btnFullscreenRestaurante.title = activo ? 'Salir de pantalla completa' : 'Pantalla completa';
-
-    const icono = btnFullscreenRestaurante.querySelector('i');
-    const texto = btnFullscreenRestaurante.querySelector('span');
-
-    if(icono){
-      icono.className = activo ? 'fas fa-compress' : 'fas fa-expand';
-    }
-    if(texto){
-      texto.textContent = activo ? 'Salir de pantalla completa' : 'Pantalla completa';
-    }
-
-    btnFullscreenRestaurante.classList.toggle('is-active', activo);
-    document.body.classList.toggle('rs-fullscreen-activo', activo);
-  }
-
-  async function rsAlternarPantallaCompleta(){
-    try{
-      if(rsFullscreenElementActual()){
-        if(document.exitFullscreen){
-          await document.exitFullscreen();
-        }else if(document.webkitExitFullscreen){
-          document.webkitExitFullscreen();
-        }else if(document.msExitFullscreen){
-          document.msExitFullscreen();
-        }
-        return;
-      }
-
-      const objetivo = document.documentElement;
-
-      if(objetivo.requestFullscreen){
-        await objetivo.requestFullscreen();
-      }else if(objetivo.webkitRequestFullscreen){
-        objetivo.webkitRequestFullscreen();
-      }else if(objetivo.msRequestFullscreen){
-        objetivo.msRequestFullscreen();
-      }else if(typeof showNotify === 'function'){
-        showNotify(
-          'info',
-          'Pantalla completa',
-          'Este navegador no permite activar pantalla completa desde la página.'
-        );
-      }
-    }catch(error){
-      console.warn('[Restaurante] Pantalla completa:', error);
-
-      if(typeof showNotify === 'function'){
-        showNotify(
-          'info',
-          'Pantalla completa',
-          'El navegador bloqueó el cambio de pantalla completa.'
-        );
-      }
-    }finally{
-      window.setTimeout(rsActualizarBotonFullscreen, 50);
-    }
-  }
-
-  if(btnFullscreenRestaurante){
-    btnFullscreenRestaurante.addEventListener('click', function(event){
-      event.preventDefault();
-      rsAlternarPantallaCompleta();
-    });
-    rsActualizarBotonFullscreen();
-  }
-
-  document.addEventListener('fullscreenchange', rsActualizarBotonFullscreen);
-  document.addEventListener('webkitfullscreenchange', rsActualizarBotonFullscreen);
-  document.addEventListener('MSFullscreenChange', rsActualizarBotonFullscreen);
-
+  document.querySelectorAll('.rs-modal').forEach(prepararDialogoRestaurante);
   // ===== Estado =====
   let mesaSeleccionada = null;
   let facturaActual = null;
@@ -137,6 +111,8 @@ document.addEventListener('DOMContentLoaded', function () {
   let clienteSeleccionado = { id: 0, nombre: 'CONSUMIDOR FINAL', identificacion: '' };
   let promocionesVigentes = {};
   var cajaAbierta = false;
+  let contextoVentaListo = false;
+  let fiscalDisponible = false;
   let ultimoEstadoCajaConfirmado = null;
   var lastState = null;
   let servicioActual = 'mesa'; // 'mesa' | 'llevar'
@@ -171,7 +147,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  async function fetchWithTimeout(url, options, timeoutMs) {
+  async function fetchWithTimeout(url, options, timeoutMs, aceptarErrorHttp = false) {
     const opts = Object.assign({}, options || {});
     const timeout = Number(timeoutMs || REQUEST_TIMEOUT_MS);
     const controller = (typeof AbortController !== 'undefined' && !opts.signal) ? new AbortController() : null;
@@ -185,7 +161,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (authData && authData.redirect) window.location.href = authData.redirect;
         } catch (_) {}
       }
-      if (!response.ok) {
+      if (!response.ok && !aceptarErrorHttp) {
         throw new Error(`HTTP ${response.status}`);
       }
       return response;
@@ -227,7 +203,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const mesasCount = document.getElementById('mesas-count');
   let filtroMesaRapido = '';
   const productosContainer = document.getElementById('productos-container');
-  const categoriasTabs = document.getElementById('categorias-tabs') || document.querySelector('.categorias-tabs');
+  const categoriaCatalogo = document.getElementById('rs-categoria');
+  const editarCategoriaCatalogo = document.getElementById('rs-editar-categoria');
   const comandaItemsContainer = document.getElementById('comanda-items');
   const subtotalElement = document.getElementById('subtotal');
   const impuesto1Element = document.getElementById('impuesto1');
@@ -264,21 +241,17 @@ document.addEventListener('DOMContentLoaded', function () {
   const btnAddComboItem     = document.getElementById('btn-add-combo-item');
   const btnGuardarCombo     = document.getElementById('btn-guardar-combo');
   const btnAddRegla         = document.getElementById('btn-add-regla');
-  const scanCodigoInput     = document.getElementById('scan-codigo');
 
   // Modales
   const modalMesa = document.getElementById('modal-mesa');
   const modalCliente = document.getElementById('modal-cliente');
   const modalCategoria = document.getElementById('modal-categoria');
-  const modalProducto  = document.getElementById('modal-producto');
   const modalNuevoCliente = document.getElementById('modal-nuevo-cliente');
 
   // POLÍTICA DE MODALES RESTAURANTE:
   // Guardar o editar nunca debe cerrar un modal automáticamente.
   // El cierre solo ocurre por X, botones con data-close (Cerrar/Cancelar) o ESC.
   // Close genérico por X (span.close) y por data-close
-  const closeModalButtonsX = document.querySelectorAll('.close');
-  const closeModalButtonsData = document.querySelectorAll('[data-close]');
 
   const formMesa = document.getElementById('form-mesa');
   const formNuevoCliente = document.getElementById('form-nuevo-cliente');
@@ -301,7 +274,8 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function rsMobileMesasEnabled(){
-    return !(window.REST_CONFIG && Number(window.REST_CONFIG.usar_mesas) === 0);
+    return window.REST_MESAS_CONTRATADAS !== false
+      && !(window.REST_CONFIG && Number(window.REST_CONFIG.usar_mesas) === 0);
   }
 
   function rsMobileServicio(){
@@ -392,7 +366,6 @@ document.addEventListener('DOMContentLoaded', function () {
       <div class="rs-mobile-quick-actions">
         <button type="button" data-rs-proxy="#btn-cuentas-abiertas"><i class="fas fa-folder-open"></i><span>Cuentas</span></button>
         <button type="button" data-rs-proxy="#btn-factura-recurrente"><i class="fas fa-calendar-alt"></i><span>Recurrente</span></button>
-        <button type="button" id="rs-mobile-manage" data-rs-proxy="#btn-gestionar-acciones"><i class="fas fa-tools"></i><span>Gestionar</span></button>
       </div>
     `;
     main.insertBefore(assistant, main.firstChild);
@@ -434,12 +407,13 @@ document.addEventListener('DOMContentLoaded', function () {
         <small id="rs-mobile-count">0 productos</small>
         <strong id="rs-mobile-total">L 0.00</strong>
       </div>
-      <button type="button" id="rs-mobile-secondary" class="rs-mobile-action rs-mobile-action-secondary" style="display:none"></button>
+      <button type="button" id="rs-mobile-secondary" class="rs-mobile-action rs-mobile-action-secondary" hidden></button>
       <button type="button" id="rs-mobile-next" class="rs-mobile-action rs-mobile-action-next">
         <span>Continuar</span><i class="fas fa-arrow-right"></i>
       </button>
     `;
-    document.body.appendChild(bottom);
+    const navegacion = main.closest('.rs-workspace').querySelector('.rs-pos-mobile-nav');
+    navegacion.before(bottom);
 
     assistant.addEventListener('click',function(e){
       const proxy = e.target.closest('[data-rs-proxy]');
@@ -472,7 +446,7 @@ document.addEventListener('DOMContentLoaded', function () {
       clienteInfoElement,
       mesaSeleccionadaElement,
       document.querySelector('.factura-actions'),
-      document.getElementById('gestion-fija')
+      document.querySelector('.rs-checkout-actions')
     ].filter(Boolean).forEach(function(el){
       rsMobileObserver.observe(el,{childList:true,subtree:true,attributes:true,characterData:true});
     });
@@ -488,17 +462,14 @@ document.addEventListener('DOMContentLoaded', function () {
     rsMobileStep = step;
     document.body.setAttribute('data-rs-mobile-step',step);
 
+    document.querySelectorAll('.rs-pos-mobile-nav [data-rs-vista]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.rsVista === step));
+    });
     document.querySelectorAll('#rs-mobile-assistant [data-rs-step]').forEach(function(btn){
       const active = btn.getAttribute('data-rs-step') === step;
       btn.classList.toggle('is-active',active);
       btn.setAttribute('aria-current',active ? 'step' : 'false');
     });
-
-    if(step === 'productos' && buscarProductoInput){
-      window.setTimeout(function(){
-        try{ buscarProductoInput.focus({preventScroll:true}); }catch(_){}
-      },100);
-    }
 
     rsMobileUpdate();
   }
@@ -624,18 +595,15 @@ document.addEventListener('DOMContentLoaded', function () {
     if(ctxClient) ctxClient.textContent = nombre;
     if(countEl) countEl.textContent = count + (count === 1 ? ' producto' : ' productos');
     if(totalEl) totalEl.textContent = 'L ' + total.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2});
+
     if(cajaName) cajaName.textContent = nombre;
     if(cajaRtn){
       cajaRtn.textContent = rtn ? ('RTN ' + rtn.replace(/^RTN\s*/i,'')) : '';
       cajaRtn.style.display = rtn ? '' : 'none';
     }
 
-    const gestionarProxy = document.getElementById('rs-mobile-manage');
-    const gestionReal = document.getElementById('gestion-fija');
-    if(gestionarProxy){
-      gestionarProxy.style.display = (gestionReal && String(gestionReal.style.display || '') !== 'none') ? '' : 'none';
-    }
-
+    const cuentas = assistant.querySelector('[data-rs-proxy="#btn-cuentas-abiertas"]');
+    if (cuentas) cuentas.hidden = !document.getElementById('btn-cuentas-abiertas');
     const recurrentProxy = assistant.querySelector('[data-rs-proxy="#btn-factura-recurrente"]');
     const recurrentReal = document.getElementById('btn-factura-recurrente');
     if(recurrentProxy) recurrentProxy.style.display = rsMobileOriginalAllowed(recurrentReal) ? '' : 'none';
@@ -645,11 +613,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const secondary = document.getElementById('rs-mobile-secondary');
     if(!back || !next || !secondary) return;
 
-    next.disabled = (rsMobileStep === 'caja' && !cajaAbierta);
+    next.disabled = rsMobileStep === 'caja' && (!cajaAbierta || (!fiscalDisponible && !facturaActual?.emitida));
     next.setAttribute('aria-disabled', next.disabled ? 'true' : 'false');
 
-    back.style.display = (rsMobileStep === 'servicio' || (rsMobileStep === 'productos' && !rsMobileMesasEnabled())) ? 'none' : '';
-    secondary.style.display = 'none';
+    back.hidden = rsMobileStep === 'servicio' || (rsMobileStep === 'productos' && !rsMobileMesasEnabled());
+    secondary.hidden = true;
     secondary.innerHTML = '';
 
     if(rsMobileStep === 'servicio'){
@@ -659,7 +627,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }else if(rsMobileStep === 'pedido'){
       const guardarCuenta = document.getElementById('btn-guardar-cuenta');
       if(guardarCuenta && count > 0 && rsMobileOriginalAllowed(guardarCuenta)){
-        secondary.style.display = '';
+        secondary.hidden = false;
         secondary.innerHTML = '<i class="fas fa-bookmark"></i><span>Guardar</span>';
       }
 
@@ -672,7 +640,7 @@ document.addEventListener('DOMContentLoaded', function () {
         next.innerHTML = '<span>Cliente / Caja</span><i class="fas fa-arrow-right"></i>';
       }
     }else{
-      secondary.style.display = '';
+      secondary.hidden = false;
       secondary.innerHTML = '<i class="fas fa-user-edit"></i><span>Cliente</span>';
       next.innerHTML = '<i class="fas fa-cash-register"></i><span>Cobrar</span>';
     }
@@ -685,20 +653,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     rsMobileMedia = window.matchMedia(RS_MOBILE_QUERY);
-    rsMobileCreate();
 
     const apply = function(){
       if(rsMobileMedia.matches){
+        rsMobileCreate();
         document.body.classList.add('rs-mobile-assistant-enabled');
-        if(!rsMobileMesasEnabled()) rsMobileStep = 'productos';
-        else if (!facturaActual && !mesaSeleccionada && (!Array.isArray(comandaItems) || !comandaItems.length)) rsMobileStep = 'servicio';
         rsMobileSetStep(rsMobileStep);
         window.requestAnimationFrame(function(){
-          document.body.classList.remove('rs-mobile-booting');
           document.body.classList.add('rs-mobile-ready');
         });
       }else{
-        document.body.classList.remove('rs-mobile-booting','rs-mobile-ready');
+        document.body.classList.remove('rs-mobile-ready');
         document.body.classList.remove('rs-mobile-assistant-enabled');
         document.body.removeAttribute('data-rs-mobile-step');
         if(panelProductos) panelProductos.style.display = '';
@@ -713,82 +678,16 @@ document.addEventListener('DOMContentLoaded', function () {
       rsMobileMedia.addListener(apply);
     }
 
-    window.addEventListener('orientationchange',function(){
-      window.setTimeout(apply,120);
-    });
-
     apply();
   }
 
 
 
   // ===========================================================
-  //  CONTROL ÚNICO DEL PRIMER RENDER
-  //  Escritorio: libera al terminar la carga base.
-  //  Móvil: libera cuando carga base + asistente responsive están listos.
-  // ===========================================================
-  let rsBaseInitReady = false;
-  let rsMobileInitReady = false;
-  let rsBootFinished = false;
-
-  function rsEsTelefono(){
-    try{
-      return !!(window.matchMedia && window.matchMedia('(max-width: 599px)').matches);
-    }catch(_){
-      return window.innerWidth <= 599;
-    }
-  }
-
-  // ====== Inicio ======
-  // El salvavidas se programa ANTES de ejecutar init().
-  // Así ningún error de inicialización puede dejar el POS oculto.
-  const rsBootFailsafeTimer = window.setTimeout(function(){
-    finalizarCargaInicialRestaurante();
-  }, 6500);
-
-  Promise.resolve()
-    .then(function(){ return init(); })
-    .catch(function(error){
-      console.error('[Restaurante] Error durante la carga inicial:', error);
-      finalizarCargaInicialRestaurante();
-      if(typeof showNotify==='function'){
-        showNotify('error','Punto de venta','Una parte del módulo no respondió durante la carga. La pantalla fue liberada para evitar que quede bloqueada.');
-      }
-    });
-
-  function finalizarCargaInicialRestaurante(){
-    if (rsBootFinished) return;
-    rsBootFinished = true;
-
-    try { window.clearTimeout(rsBootFailsafeTimer); } catch(_){}
-    try {
-      if (window.__RS_BOOT_EMERGENCY) {
-        window.clearTimeout(window.__RS_BOOT_EMERGENCY);
-        window.__RS_BOOT_EMERGENCY = null;
-      }
-    } catch(_){}
-
-    const container = document.querySelector('.restaurante-container');
-    if (container) container.classList.remove('rs-boot-pending');
-
-    document.body.classList.remove('rs-booting','rs-mobile-booting');
-    document.body.classList.add('rs-ready');
-
-    const boot = document.getElementById('rs-boot-screen');
-    if (boot){
-      boot.setAttribute('aria-hidden','true');
-      boot.classList.add('rs-boot-done');
-    }
-  }
-
-  function intentarFinalizarCargaInicial(){
-    if (!rsBaseInitReady) return;
-
-    // En teléfono esperamos también a que el asistente esté construido.
-    if (rsEsTelefono() && !rsMobileInitReady) return;
-
-    window.requestAnimationFrame(finalizarCargaInicialRestaurante);
-  }
+  Promise.resolve().then(init).catch(function(error){
+    console.error('[Restaurante] Error al iniciar el POS:', error);
+    showNotify('error', 'Punto de venta', 'No se pudo iniciar el punto de venta. Recarga la página para reintentar.');
+  });
 
   function limpiarPedidoLocalNoPersistido({limpiarCliente=false, limpiarObservaciones=false}={}){
     // Este helper SOLO limpia memoria/UI del navegador.
@@ -836,43 +735,100 @@ document.addEventListener('DOMContentLoaded', function () {
           : '<i class="fas fa-cash-register"></i> Nueva venta';
       }
     } catch(_){}
-    try {
-      if (typeof rsMobileStep !== 'undefined') rsMobileStep = 'servicio';
-      if (isMobileAssistantActive()) rsMobileUpdate();
-    } catch(_){}
+    rsMobileStep = rsMobileMesasEnabled() ? 'servicio' : 'productos';
+    if (isMobileAssistantActive()) rsMobileSetStep(rsMobileStep);
+  }
+
+  function orientarPuntoDeVenta(destino = location.hash.slice(1)) {
+    const workspace = document.querySelector('.izzy-pos-workspace');
+    if (!workspace) return;
+    if (destino === 'caja' || destino === 'cuentas') {
+      if (destino === 'caja' || window.REST_PRODUCTO?.capacidades.includes('cuentas_abiertas')) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        document.getElementById(destino === 'caja' ? 'btn-apertura-caja' : 'btn-cuentas-abiertas')?.click();
+      }
+      return;
+    }
+    const acciones = {
+      nuevoCliente:'btn-nuevo-cliente-rapido', categorias:'btn-nueva-categoria', nuevoProducto:'btn-nuevo-producto',
+      combos:'btn-gestionar-combos', existencias:'btn-gestionar-inventario', recetas:'rs-abrir-recetas',
+      promociones:'btn-gestionar-promos', nuevaPromocion:'btn-nueva-promocion',
+      promoProductos:'btn-asignar-promo-productos', promoCategorias:'btn-asignar-promo-categorias',
+      facturasEmitidas:'btn-facturas-emitidas-restaurante', configuracionRestaurante:'btn-configuracion-restaurante'
+    };
+    const modoMesa = destino === 'mesas' && window.REST_MESAS_CONTRATADAS !== false;
+    const modoComanda = destino === 'comanda';
+    const destinoActivo = modoMesa ? 'pos-mesas' : modoComanda ? 'pos-comanda' : 'facturasRestaurante';
+    for (const id of ['facturasRestaurante', 'pos-mesas', 'pos-comanda']) {
+      const enlace = document.getElementById(id);
+      if (id === destinoActivo) enlace?.setAttribute('aria-current', 'page');
+      else enlace?.removeAttribute('aria-current');
+    }
+    if (Object.hasOwn(acciones, destino)) {
+      if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+      const enlace = document.getElementById('pos-accion-' + destino);
+      if (enlace && !enlace.classList.contains('perm-hidden')) document.getElementById(acciones[destino])?.click();
+      else showAlert('warning', 'Acceso restringido', 'La cuenta no tiene acceso a esta acción.');
+      return;
+    }
+    if (!modoMesa && !modoComanda) return;
+    if (isMobileAssistantActive()) {
+      rsMobileSetStep(modoMesa ? 'servicio' : 'pedido');
+      return;
+    }
+    const panel = document.querySelector(modoMesa ? '.mesas-sidebar' : '#panel-comanda');
+    if (panel) {
+      panel.tabIndex = -1;
+      panel.focus({preventScroll:true});
+    }
   }
 
   async function init() {
     resetVentaNuevaLocal();
     setupEventListeners();
-    bloquearCierrePorFondoYEsc();
-    initProductoImageUpload();
     initSelect2All();
     initHotkeys();
-    initSelectsPromos();
 
     // Estado inicial de cabecera
     setMesaSeleccionadaUI(null);
     setClienteInfoUI({ nombre:'Consumidor final', rtn:'' });
 
-    try {
-      await Promise.allSettled([
-        cargarISV().then(actualizarEtiquetasISVCabecera),
-        cargarMesas(),
-        cargarCategorias(),
-        cargarProductos(),
-        cargarClientes(),
-        Promise.resolve(getCajero())
-      ]);
-
-      // El estado real de caja y el contador SAR forman parte
-      // de la carga inicial. La UI no se revela antes de esto.
-      await verificarAperturaCaja();
-    } finally {
-      // La carga base ya terminó. Escritorio puede mostrarse;
-      // teléfono espera también al asistente responsive.
-      rsBaseInitReady = true;
-      intentarFinalizarCargaInicial();
+    toggleUIForCajaAbierta(false);
+    initMobileAssistant();
+    await Promise.all([
+      cargarISV(),
+      window.REST_MESAS_CONTRATADAS === false ? Promise.resolve() : cargarMesas(),
+      cargarCategorias(),
+      cargarProductos(),
+      cargarClientes(),
+      Promise.resolve(getCajero()),
+      verificarAperturaCaja(),
+      Promise.all([cargarConfiguracionOperacion(), cargarPermisosRestaurante()]).then(function(){
+        contextoVentaListo = true;
+        updateAccionPrincipalUI();
+        window.addEventListener('hashchange', () => orientarPuntoDeVenta());
+        document.addEventListener('click', event => {
+          const enlace = event.target.closest?.('a[data-pos-accion]');
+          if (!enlace || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          orientarPuntoDeVenta(enlace.dataset.posAccion);
+        });
+        orientarPuntoDeVenta();
+      })
+    ]);
+    const destino = new URL(location.href);
+    const cuenta = Number(destino.searchParams.get('continuar'));
+    const mesaId = Number(destino.searchParams.get('atender'));
+    if (cuenta > 0 || mesaId > 0) {
+      destino.searchParams.delete('continuar');
+      destino.searchParams.delete('atender');
+      history.replaceState(history.state, '', destino);
+      if (cuenta > 0) await abrirCuentaAbierta(cuenta);
+      else {
+        const mesa = mesas.find(m => Number(m.id) === mesaId);
+        if (mesa && mesa.estado !== 'mantenimiento') seleccionarMesa(mesa);
+        else showAlert('warning','Mesas','La mesa ya no está disponible.');
+      }
     }
   }
 
@@ -889,9 +845,7 @@ document.addEventListener('DOMContentLoaded', function () {
       cargarCategorias(),
       cargarClientes(),
       verificarAperturaCaja()
-    ]).then(function(){
-      try { if (isMobileAssistantActive()) rsMobileSetStep('servicio'); } catch(_){}
-    });
+    ]);
   });
 
   // Refresco periódico estable: no repinta si el estado no cambió y
@@ -1068,15 +1022,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     setText('label-fil-est-cocina',e1); setText('label-fil-est-barra',e2);
     setText('label-cat-est-cocina',e1); setText('label-cat-est-barra',e2);
-    setText('label-prod-est-cocina',e1); setText('label-prod-est-barra',e2);
+
 
     // Los grupos/estaciones son exclusivos del flujo de comandas.
     const filtroEstacion=document.getElementById('filtro-estacion');
     if(filtroEstacion) filtroEstacion.style.display=usaComandas?'':'none';
     const catEstWrap=document.getElementById('cat-estacion-wrap');
     if(catEstWrap) catEstWrap.style.display=usaComandas?'':'none';
-    const prodEstWrap=document.getElementById('prod-estacion-wrap');
-    if(prodEstWrap) prodEstWrap.style.display=usaComandas?'':'none';
     const configStations=document.getElementById('config-grupos-operacion');
     if(configStations) configStations.style.display=usaComandas?'':'none';
     setText('texto-btn-mostrar-comanda',usaComandas?'Ver Comanda':'Ver detalle');
@@ -1118,36 +1070,34 @@ document.addEventListener('DOMContentLoaded', function () {
     const usarMesas = !(window.REST_CONFIG && Number(window.REST_CONFIG.usar_mesas) === 0);
     const esMesa = usarMesas && servicioActual === 'mesa';
 
-    el.classList.remove('btn-success','btn-warning','btn-danger');
+    const lista = contextoVentaListo && ultimoEstadoCajaConfirmado !== null;
+    const puedeOperar = lista && cajaAbierta;
+    const puedeCobrar = puedeOperar && (fiscalDisponible || Boolean(facturaActual?.emitida));
+    const monto = totalElement?.textContent || 'L 0.00';
+    const etiqueta = esMesa ? (tieneFactura ? 'Actualizar pedido' : 'Guardar pedido') : (tieneItems ? 'Cobrar (' + monto + ')' : 'Cobrar');
+    const texto = el.querySelector('[data-rs-accion-principal]');
+    if (texto && texto.textContent !== etiqueta) texto.textContent = etiqueta;
+    el.title = !lista ? 'Consultando el estado de caja' : !cajaAbierta ? 'Abre una caja para continuar'
+      : !esMesa && !puedeCobrar ? 'Consulta la disponibilidad fiscal' : etiqueta;
+    izzyEstadoAccion(el, true, tieneItems && (esMesa ? puedeOperar && Boolean(mesaSeleccionada) : puedeCobrar));
 
-    if (!esMesa) {
-      el.innerHTML = '<i class="fas fa-cash-register"></i> Cobrar';
-      el.classList.add('btn-success');
-      el.title = 'Facturar y abrir el método de pago';
-      if (btnCobrarMesa) btnCobrarMesa.style.display = 'none';
-      if (btnGuardarCuenta) {
-        btnGuardarCuenta.style.display = tieneItems ? '' : 'none';
-        btnGuardarCuenta.innerHTML = '<i class="fas fa-bookmark"></i> Guardar para después';
-      }
-      if (btnRecurrente) btnRecurrente.style.display = '';
-      if (btnCerrar) btnCerrar.style.display = tieneFactura ? '' : 'none';
-    } else {
-      el.innerHTML = '<i class="fas fa-save"></i> Guardar pedido';
-      el.classList.add('btn-warning');
-      el.title = usaComandasOperacion()
-        ? 'Guardar/actualizar la cuenta y enviar únicamente lo nuevo a preparación'
-        : 'Guardar/actualizar la cuenta';
-      if (btnCobrarMesa) btnCobrarMesa.style.display = (mesaSeleccionada && tieneItems) ? '' : 'none';
-      if (btnGuardarCuenta) btnGuardarCuenta.style.display = 'none';
-      if (btnCerrar) btnCerrar.style.display = 'none';
-      if (btnRecurrente) btnRecurrente.style.display = 'none';
+    const cuentasPermitidas = el.closest('.rs-workspace').dataset.cuentasAbiertas === '1';
+    izzyEstadoAccion(btnGuardarCuenta, cuentasPermitidas && puedeOperar && !esMesa && tieneItems);
+    if (btnCobrarMesa) {
+      btnCobrarMesa.style.display = '';
+      izzyEstadoAccion(btnCobrarMesa, puedeOperar && esMesa && Boolean(mesaSeleccionada) && tieneItems, puedeCobrar);
     }
-
+    if (btnCerrar) {
+      btnCerrar.style.display = '';
+      izzyEstadoAccion(btnCerrar, puedeOperar && !esMesa && tieneFactura);
+    }
+    izzyEstadoAccion(btnRecurrente, lista && !esMesa, puedeOperar && !esMesa);
     if (btnImprimir) {
-      btnImprimir.style.display = tieneItems ? '' : 'none';
-      btnImprimir.disabled = !tieneItems;
+      btnImprimir.style.display = '';
+      izzyEstadoAccion(btnImprimir, lista && tieneItems);
     }
-    if (btnCuentas) btnCuentas.style.display = '';
+    if (btnCuentas) btnCuentas.disabled = !contextoVentaListo;
+
   }
 
   // Click único del botón
@@ -1231,134 +1181,16 @@ document.addEventListener('DOMContentLoaded', function () {
       // Apertura de caja (como ya lo tenías)
       $('#formAperturaCaja #colaboradores_id_apertura').val(id);
       $('#formAperturaCaja #usuario_apertura').val(nom);
-      $('#cajero-nombre').html('Cajero: ' + nom);
+      $('#cajero-nombre').text('Cajero: ' + nom);
     })
     .fail(function(xhr){
 
     });
   }
 
-  function getProdControls() {
-    return {
-      selCat: document.getElementById('prod-categoria'),
-      inpNombre: document.getElementById('prod-nombre'),
-      inpDesc: document.getElementById('prod-descripcion'),
-      inpPrecio: document.getElementById('prod-precio'),
-      chkISV1: document.getElementById('prod-isv1'),
-      chkISV2: document.getElementById('prod-isv2')
-    };
-  }
-
   function findProductoById(pid){
     pid = String(pid);
     return productos.find(p => String(p.productos_id) === pid);
-  }
-
-  // ==== SELECT2 ====
-function initSelect2All(){
-  if (!(window.jQuery && jQuery.fn && jQuery.fn.select2)) {
-      return;
-  }
-  
-  // Configuración base para todos los Select2
-  const baseConfig = {
-      width: '100%',
-      theme: 'bootstrap'
-  };
-  
-  // Función optimizada para inicializar Select2 en modales
-  function initSelect2WithModal(selector, modalSelector, config) {
-      const $element = $(selector);
-      const $modal = $(modalSelector);
-      
-      if ($element.length && $modal.length) {
-          // Destruir si ya estaba inicializado
-          if ($element.data('select2')) {
-              try {
-                  $element.select2('destroy');
-              } catch (e) {
-
-              }
-          }
-          
-          // Inicializar con la modal como parent
-          try {
-              $element.select2({
-                  ...config,
-                  dropdownParent: $modal
-              });
-              
-              // Forzar actualización visual
-              setTimeout(() => {
-                  $element.trigger('change.select2');
-              }, 50);
-              
-              return $element;
-          } catch (e) {
-
-          }
-      }
-      
-      return null;
-  }
-
-  // Selects del modal de Mesa
-  initSelect2WithModal('#ubicacion-mesa', '#modal-mesa', {
-      ...baseConfig,
-      minimumResultsForSearch: 0
-  });
-  
-  initSelect2WithModal('#estado-mesa', '#modal-mesa', {
-      ...baseConfig,
-      minimumResultsForSearch: 0
-  });
-  
-  // Select de categoría del Producto
-  initSelect2WithModal('#prod-categoria', '#modal-producto', {
-      ...baseConfig,
-      allowClear: true,
-      placeholder: $('#prod-categoria').data('placeholder') || ''
-  }).on('change', actualizarProdEstacionInfo);
-  
-  // Select del editor de combo (el más importante)
-  initSelect2WithModal('#combo-producto', '#modal-combo-editor', {
-      ...baseConfig,
-      allowClear: true,
-      placeholder: $('#combo-producto').data('placeholder') || 'Selecciona el producto combo'
-  });
-  
-  // Inicializar otros Select2 que no están en modales
-  $('select.select2').not('#ubicacion-mesa, #estado-mesa, #prod-categoria, #combo-producto').each(function() {
-      if (!$(this).data('select2')) {
-          $(this).select2(baseConfig);
-      }
-  });
-}
-  
-  function reinitSelect2ProdCategoria(){
-    if (!(window.jQuery && jQuery.fn && jQuery.fn.select2)) return;
-    const $el = $('#prod-categoria');
-    if (!$el.length) return;
-    if ($el.data('select2')) $el.select2('destroy');
-    $el.select2({
-      width: '100%',
-      allowClear: true,
-      placeholder: $el.data('placeholder') || '',
-      dropdownParent: $('#modal-producto')
-    }).on('change', actualizarProdEstacionInfo);
-  }
-
-  function initSelect2ForComboRow(rowEl){
-    if (!(window.jQuery && jQuery.fn && jQuery.fn.select2)) return;
-    const $sel = $(rowEl).find('select.combo-item-producto');
-    if ($sel.length){
-      if ($sel.data('select2')) $sel.select2('destroy');
-      $sel.select2({
-        width:'100%',
-        placeholder: $sel.data('placeholder') || 'Producto del combo',
-        dropdownParent: $('#modal-combo-editor')
-      });
-    }
   }
 
   // ==== ESTACIONES (Cocina/Barra) ====
@@ -1391,61 +1223,10 @@ function initSelect2All(){
     return r ? r.value : 'todas';
   }
 
-  function prodEstacionSeleccionadaUI() {
-    const wrap = document.getElementById('prod-estacion');
-    const r = wrap ? wrap.querySelector('input[name="prodEstacion"]:checked') : null;
-    return r ? r.value : 'cocina';
-  }
-
-  function fillProdCategoriaOptionsByEstacion(preselectId){
-    const { selCat } = getProdControls();
-    if (!selCat) return Promise.resolve();
-
-    if (!Array.isArray(categorias) || !categorias.length){
-      return ensureCategoriasReady().then(()=> fillProdCategoriaOptionsByEstacion(preselectId));
-    }
-
-    // La estación es una propiedad operativa del PRODUCTO. La categoría organiza el catálogo,
-    // pero no obliga al producto a cocinarse en la misma estación.
-    const list = categorias.slice().sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
-    selCat.innerHTML = '<option value="">Seleccione una categoría…</option>' +
-      list.map(c => `<option value="${c.id}" data-estacion="${normalizeEstacion(c)}">${escapeHtml(c.nombre)}</option>`).join('');
-
-    if (preselectId) selCat.value = String(preselectId);
-    reinitSelect2ProdCategoria();
-    actualizarProdEstacionInfo();
-    return Promise.resolve();
-  }  
-
-  function actualizarProdEstacionInfo(){
-    const sel = document.getElementById('prod-categoria');
-    const wrap = document.getElementById('prod-estacion-info');
-    const val  = document.getElementById('prod-estacion-info-val');
-    if (!sel || !wrap || !val) return;
-    const cid = sel.value ? String(sel.value) : '';
-    const cat = categorias.find(c => String(c.id) === cid);
-    if (cat){
-      wrap.style.display = 'block';
-      const est = normalizeEstacion(cat);
-      val.textContent = est === 'ninguna' ? 'Sin estación definida' : (est.charAt(0).toUpperCase() + est.slice(1));
-      wrap.title = 'La categoría puede tener una estación sugerida, pero la estación del producto se guarda de forma independiente.';
-    } else {
-      wrap.style.display = 'none';
-      val.textContent = '—';
-    }
-  }
-
-  // ================= Header helpers =================
   function setMesaSeleccionadaUI(nombreMesa) {
-    // Buscar el nodo SIEMPRE, así no depende de variables de otro ámbito
-    var el = document.getElementById('mesa-seleccionada');
-    if (!el) return; // si el span no existe aún, no rompas
-
-    if (!nombreMesa) {
-      el.innerHTML = '<i class="fas fa-table"></i> No seleccionada';
-    } else {
-      el.innerHTML = '<i class="fas fa-table"></i> Mesa: ' + nombreMesa;
-    }
+    if (!mesaSeleccionadaElement) return;
+    const id = nombreMesa && mesaSeleccionada?.id;
+    $(mesaSeleccionadaElement).val(id ? String(id) : '').trigger('change.select2');
   }
 
   // Asume que tienes: const clienteInfoElement = document.getElementById('cliente-info');
@@ -1513,16 +1294,7 @@ function initSelect2All(){
     if ($('#vendedor-select').hasClass('selectpicker')) $('#vendedor-select').selectpicker('refresh');
     if ($('#producto-select').hasClass('selectpicker')) $('#producto-select').selectpicker('refresh');
 
-    // Cambiar texto y estilo del botón Guardar cuando la caja está cerrada
-    if (disable) {
-      $('#btn-guardar')
-        .removeClass('btn-success btn-warning')
-        .addClass('btn-danger')
-        .html('<i class="fas fa-ban mr-1"></i> No disponible (Caja cerrada)');
-    } else {
-      $('#btn-guardar').removeClass('btn-danger');
-      updateAccionPrincipalUI(); // <- usamos nuestro rótulo contextual
-    }
+    updateAccionPrincipalUI();
 
     if (isMobileAssistantActive()) rsMobileUpdate();
   }
@@ -1616,29 +1388,14 @@ function initHotkeys(){
   // ===========================================================
 
   // 1) Consulta si la caja está abierta (1) o cerrada (2) SIN bloquear la interfaz
-  function getConsultarAperturaCaja(intentos = 0) {
-    return $.ajax({
-      type: 'POST',
-      url: BASE + 'core/getAperturaCajaUsuario.php',
-      timeout: REQUEST_TIMEOUT_MS
-    }).then(function (r) {
-      try {
-        var data = (typeof r === 'string') ? JSON.parse(r) : r;
-        var estado = Number(Array.isArray(data) ? data[0] : (data && (data.estado ?? data[0])));
-        return (estado === 1 || estado === 2) ? estado : null;
-      } catch (e) {
-        return null;
-      }
-    }, async function () {
-      // Un fallo temporal de red jamás debe convertirse visualmente
-      // en "caja cerrada". Reintentamos una vez y, si falla, conservamos
-      // el último estado confirmado.
-      if (intentos < 1) {
-        await new Promise(function(resolve){ setTimeout(resolve, 350); });
-        return getConsultarAperturaCaja(intentos + 1);
-      }
+  async function getConsultarAperturaCaja() {
+    try {
+      const datos = await restPost('loadCajaActiva');
+      if (datos?.status !== true) return null;
+      return datos.caja ? 1 : 2;
+    } catch (_) {
       return null;
-    });
+    }
   }
 
   // 2) Contador SAR, protegido contra solicitudes solapadas
@@ -1671,56 +1428,40 @@ function initHotkeys(){
   function showErrorState(){ if (typeof paintCounterError === 'function') paintCounterError(); } 
 
   // Abre modal para APERTURA
-  function formAperturaBill() {
-    $('#formAperturaCaja #proceso_aperturaCaja').val("Aperturar Caja");
-    $('#open_caja').show();
-    $('#close_caja').hide();
-    $('#formAperturaCaja #monto_apertura_grupo').show();
-
-    // Ruta en JS puro (sin PHP). BASE ya se usa en el archivo.
-    var _BASE = (typeof BASE !== 'undefined' && BASE)
-                ? BASE
-                : ((typeof SERVERURL !== 'undefined' && SERVERURL) ? SERVERURL : '/');
-
-    $('#formAperturaCaja')
-      .attr({ 'data-form': 'save', 'action': _BASE + 'ajax/addAperturaCajaAjax.php' });
-
-    $('#modal_apertura_caja').modal({
-      show: true,
-      keyboard: false,
-      backdrop: 'static'
+  function presentarModalCaja(cerrar, control) {
+    const modal = $('#modal_apertura_caja');
+    const form = $('#formAperturaCaja');
+    $('#titulo-modal-caja').text(cerrar ? 'Cierre de caja' : 'Apertura de caja');
+    $('#subtitulo-modal-caja').text(cerrar ? 'Finaliza la operación de tu punto de venta.' : 'Inicia la operación de tu punto de venta.');
+    $('#datos-modal-caja').text(cerrar ? 'Datos de cierre' : 'Datos de apertura');
+    $('#open_caja').toggle(!cerrar);
+    $('#close_caja').toggle(cerrar);
+    $('#monto_apertura_grupo').toggle(!cerrar);
+    $('#rs-caja-observaciones').prop('hidden', cerrar);
+    $('#observacion_apertura').prop('disabled', cerrar);
+    $('#monto_apertura').prop({ required:!cerrar, disabled:cerrar }).attr('min', '0');
+    $('#rs-caja-arqueo').prop('hidden', !cerrar);
+    $('#rs-efectivo-contado').prop({ required:cerrar, disabled:!cerrar });
+    $('#rs-observacion-cierre').prop('disabled', !cerrar);
+    const esperado = $('#caja-activa-efectivo').data('calculado');
+    const contado = $('#rs-efectivo-contado');
+    const recalcularArqueo = () => {
+      const diferencia = contado.val() === '' ? null : Number(contado.val()) - esperado;
+      $('#rs-resumen-arqueo').text(Number.isFinite(esperado)
+        ? 'Efectivo esperado ' + rsFacturaMoney(esperado) + (diferencia === null ? '' : ' · Diferencia ' + rsFacturaMoney(diferencia))
+        : 'Efectivo esperado no disponible.');
+    };
+    contado.off('input.rsArqueo').on('input.rsArqueo',recalcularArqueo);
+    if (cerrar) recalcularArqueo();
+    form.attr({ 'data-form': 'save', 'action': BASE + (cerrar ? 'ajax/addCierreCajaFacturasAjax.php' : 'ajax/addAperturaCajaAjax.php') });
+    modal.off('shown.bs.modal.rsCaja').one('shown.bs.modal.rsCaja', function () {
+      form.trigger('izzy:form-baseline');
+      if (matchMedia('(pointer:fine)').matches) {
+        if (cerrar) $('#rs-efectivo-contado').trigger('focus');
+        else $('#monto_apertura').trigger('focus');
+      }
     });
-
-    // Evitar múltiples binds al reabrir: enfoca una sola vez
-    $('#modal_apertura_caja').one('shown.bs.modal', function () {
-      $('#monto_apertura').trigger('focus');
-    });
-  }
-
-  // Abre modal para CIERRE
-  function formCierreBill() {
-    $('#formAperturaCaja #proceso_aperturaCaja').val("Cerrar Caja");
-    $('#open_caja').hide();
-    $('#close_caja').show();
-    $('#formAperturaCaja #monto_apertura_grupo').hide();
-
-    var _BASE = (typeof BASE !== 'undefined' && BASE)
-                ? BASE
-                : ((typeof SERVERURL !== 'undefined' && SERVERURL) ? SERVERURL : '/');
-
-    $('#formAperturaCaja')
-      .attr({ 'data-form': 'save', 'action': _BASE + 'ajax/addCierreCajaFacturasAjax.php' });
-
-    $('#modal_apertura_caja').modal({
-      show: true,
-      keyboard: false,
-      backdrop: 'static'
-    });
-
-    // (Opcional) Enfocar el primer campo visible del modal al abrir
-    $('#modal_apertura_caja').one('shown.bs.modal', function () {
-      $(this).find('input,select,textarea,button:enabled:visible').first().trigger('focus');
-    });
+    modal.modal({show:false, keyboard:true, backdrop:'static'}).modal('show', control);
   }
 
   // ===== Verificación de estado de caja y bloqueo de UI =====
@@ -1747,17 +1488,14 @@ function initHotkeys(){
       if (cambioReal) {
         ultimoEstadoCajaConfirmado = estado;
 
-        var $btn = $('#btn-apertura-caja');
-        if ($btn.length) {
-          if (cajaAbierta) {
-            $btn.removeClass('btn-primary').addClass('btn-warning')
-              .html('<i class="fas fa-lock mr-1"></i> Cerrar Caja')
-              .data('mode', 'cerrar');
-          } else {
-            $btn.removeClass('btn-warning').addClass('btn-primary')
-              .html('<i class="fas fa-lock-open mr-1"></i> Aperturar Caja')
-              .data('mode', 'abrir');
-          }
+        const caja = document.getElementById('btn-apertura-caja');
+        if (caja) {
+          caja.disabled = false;
+          caja.dataset.abierta = cajaAbierta ? '1' : '0';
+          caja.title = cajaAbierta ? 'Administrar caja' : 'Abrir caja';
+          caja.setAttribute('aria-label', cajaAbierta ? 'Administrar caja abierta' : 'Abrir caja');
+          caja.querySelector('span').textContent = cajaAbierta ? 'Caja abierta' : 'Abrir caja';
+          caja.querySelector('i').className = cajaAbierta ? 'fas fa-cash-register' : 'fas fa-lock-open';
         }
 
         toggleUIForCajaAbierta(cajaAbierta);
@@ -1786,7 +1524,7 @@ function initHotkeys(){
     var daysLeft = parseInt(datos.contador, 10);
     var fechaLimite = datos.fechaLimite;
 
-    var state = getCurrentState(count, daysLeft, fechaLimite);
+    var state = getCurrentState(count, daysLeft, fechaLimite, datos.estado);
     var cfg = getStateConfig(state, count, daysLeft, fechaLimite);
 
     var $counter = $('#factura-counter');
@@ -1806,22 +1544,25 @@ function initHotkeys(){
       $value = $('#factura-disponibles');
     }
     $value.text(cfg.mainText);
+    $counter.find('.rs-facturas-movil').text('Facturas (' + count + ')');
+    $counter.find('summary').attr('aria-label', cfg.mainText + '. Consultar disponibilidad fiscal y vigencia del CAI');
 
-    $counter.find('.counter-hint').remove();
-    if (cfg.hintHtml) {
-      $counter.append('<span class="counter-hint">' + cfg.hintHtml + '</span>');
+    const detail = document.getElementById('rs-fiscal-info');
+    if (detail) detail.textContent = new Intl.NumberFormat('es-HN').format(count) + ' facturas disponibles';
+    const vigencia = document.querySelector('[data-rs-fiscal-vigencia]');
+    if (vigencia) {
+      const iso = /^\d{4}-\d{2}-\d{2}/.exec(String(fechaLimite))?.[0];
+      const dia = iso ? new Date(iso + 'T12:00:00') : null;
+      const fecha = vigencia.querySelector('time');
+      fecha.textContent = dia && !isNaN(dia) ? new Intl.DateTimeFormat('es-HN',{dateStyle:'medium'}).format(dia) : 'Sin definir';
+      vigencia.hidden = false;
     }
+    $counter.find('.counter-hint').html(cfg.hintHtml || '');
 
     // clases de estado
     $counter
       .removeClass(function (i, c) { return (c.match(/\bcounter-\S+/g) || []).join(' '); })
-      .addClass(cfg.class)
-      .attr('title', cfg.mainText);
-
-    // animación leve
-    $counter.removeClass('state-change');
-    void $counter[0].offsetWidth;
-    $counter.addClass('state-change');
+      .addClass(cfg.class);
 
     lastState = state;
 
@@ -1837,16 +1578,23 @@ function initHotkeys(){
       $counter.append('<span id="factura-disponibles" class="counter-value"></span>');
       $value = $('#factura-disponibles');
     }
-    $value.text('Error al cargar');
+    $value.text('CAI sin confirmar');
+    $counter.find('.rs-facturas-movil').text('CAI');
+    fiscalDisponible = false;
+    updateAccionPrincipalUI();
+    $('#rs-fiscal-info').text('No se pudo consultar la disponibilidad fiscal.');
+    $('[data-rs-fiscal-vigencia]').prop('hidden',true);
+    $counter.find('.counter-hint').empty();
     $counter
       .removeClass(function (i, c) { return (c.match(/\bcounter-\S+/g) || []).join(' '); })
       .addClass('counter-danger');
   }
 
-  function getCurrentState(count, daysLeft, fechaLimite) {
+  function getCurrentState(count, daysLeft, fechaLimite, estadoFiscal) {
     if (!fechaLimite || String(fechaLimite).trim() === 'Sin definir') return 'no-config';
-    if (count < 0) return 'blocked';
+    if (estadoFiscal === 'no_iniciada') return 'upcoming';
     if (daysLeft < 0) return 'expired';
+    if (count <= 0) return 'blocked';
     if (daysLeft <= 5) return 'danger';
     if (count <= 9) return 'danger';
     if (count <= 30) return 'warning';
@@ -1866,7 +1614,7 @@ function initHotkeys(){
     var nDays  = (typeof daysLeft === 'number' && Number.isFinite(daysLeft)) ? daysLeft : null;
 
     // Texto principal
-    var main = nCount.toLocaleString('es-HN') + ' facturas';
+    var main = nCount.toLocaleString('es-HN') + (nCount === 1 ? ' factura disponible' : ' facturas disponibles');
 
     // Hint dinámico (solo cuando faltan <= 5 días)
     var hint = '';
@@ -1901,9 +1649,10 @@ function initHotkeys(){
       normal:     { icon:'fas fa-file-invoice',         class:'counter-normal',     mainText: main,                         hintHtml: hintHtml },
       warning:    { icon:'fas fa-hourglass-half',       class:'counter-warning',    mainText: main,                         hintHtml: hintHtml },
       danger:     { icon:'fas fa-exclamation-triangle', class:'counter-danger',     mainText: main,                         hintHtml: hintHtml },
-      expired:    { icon:'fas fa-calendar-times',       class:'counter-expired',    mainText:'Autorizaciones vencidas',     hintHtml: linkUpd  },
-      blocked:    { icon:'fas fa-ban',                  class:'counter-blocked',    mainText:'Límite alcanzado',            hintHtml: linkCfg  },
-      'no-config':{ icon:'fas fa-calendar-times',       class:'counter-no-config',  mainText:'Sin fecha límite',            hintHtml: linkCfg  }
+      upcoming:   { icon:'fas fa-calendar-alt',   class:'counter-warning',   mainText:main, estadoTexto:'CAI aún no vigente',      hintHtml:linkCfg },
+      expired:    { icon:'fas fa-calendar-times', class:'counter-expired',   mainText:main, estadoTexto:'Autorización vencida',    hintHtml:linkUpd },
+      blocked:    { icon:'fas fa-ban',            class:'counter-blocked',   mainText:main, estadoTexto:'Límite alcanzado',        hintHtml:linkCfg },
+      'no-config':{ icon:'fas fa-calendar-times', class:'counter-no-config', mainText:main, estadoTexto:'Sin autorización activa', hintHtml:linkCfg }
     };
 
     return configs[state] || configs.normal;
@@ -1911,29 +1660,48 @@ function initHotkeys(){
 
   // Habilitar / deshabilitar acciones según caja + SAR
   function updateButtonsState(count, fechaLimite, daysLeft) {
-    var vencido = daysLeft < 0;
-    var sarOK = (count > 0) && !!fechaLimite && String(fechaLimite).trim() !== 'Sin definir' && !vencido;
-
-    // El ticket operativo no depende de SAR ni de la apertura de caja.
+    fiscalDisponible = count > 0 && Boolean(fechaLimite) && String(fechaLimite).trim() !== 'Sin definir'
+      && daysLeft >= 0 && !['upcoming','expired','blocked','no-config'].includes(lastState);
     updateAccionPrincipalUI();
   }
 
-  function initSelectsPromos(){
-    try{
-      $('#promo-tipo').select2({width:'100%', dropdownParent:$('#modal-promocion')});
-      $('#promo-aplica-a').select2({width:'100%', dropdownParent:$('#modal-promocion')});
-      $('#pp-promocion').select2({width:'100%', dropdownParent:$('#modal-promo-productos')});
-      $('#pc-promocion').select2({width:'100%', dropdownParent:$('#modal-promo-categorias')});
-      // Los multiselect conservan su valor para el backend, pero su UI visible son tarjetas.
-      try { $('#pp-productos').select2('destroy'); } catch(_) {}
-      try { $('#pc-categorias').select2('destroy'); } catch(_) {}
-    }catch(e){}
-  }
-
   function setupEventListeners() {
+    document.getElementById('rs-filtros-catalogo')?.addEventListener('click', function () {
+      const abierto = this.closest('.productos-panel').classList.toggle('rs-filtros-abiertos');
+      this.setAttribute('aria-expanded', String(abierto));
+    });
+    const workspace = panelProductos?.closest('.rs-workspace');
+    document.addEventListener('izzy:pedido-qr-recibido', () => {
+      cargarMesas();
+      if (document.getElementById('modal-cuentas-abiertas')?.classList.contains('show')) cargarCuentasAbiertasUI();
+    });
+    const expandir = document.getElementById('rs-expandir-catalogo');
+    function presentarCatalogo(expandido) {
+      if (!workspace || !expandir) return;
+      workspace.classList.toggle('rs-catalogo-expandido', expandido);
+      expandir.setAttribute('aria-pressed', String(expandido));
+      expandir.title = expandido ? 'Restaurar catálogo' : 'Expandir catálogo';
+      expandir.setAttribute('aria-label', expandir.title);
+      expandir.firstElementChild.className = expandido ? 'fas fa-compress' : 'fas fa-expand';
+    }
+    expandir?.addEventListener('click', () => presentarCatalogo(expandir.getAttribute('aria-pressed') !== 'true'));
+    workspace?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || expandir?.getAttribute('aria-pressed') !== 'true') return;
+      presentarCatalogo(false);
+      expandir.focus();
+    });
+    workspace?.querySelectorAll('[data-rs-vista]').forEach(button => {
+      button.addEventListener('click', () => rsMobileSetStep(button.dataset.rsVista));
+    });
+    workspace?.querySelectorAll('[data-rs-accion]').forEach(button => {
+      button.addEventListener('click', () => document.getElementById(button.dataset.rsAccion)?.click());
+    });
+    $(mesaSeleccionadaElement).on('change.restMesa', function () {
+      if (!this.disabled) elegirMesa(Number(this.value), false);
+    });
     if (buscarMesaRapido) {
-      buscarMesaRapido.addEventListener('input', function(){ filtroMesaRapido=this.value||''; renderizarMesas(); });
-      buscarMesaRapido.addEventListener('keydown', function(e){ if(e.key==='Escape'){ this.value=''; filtroMesaRapido=''; renderizarMesas(); } });
+      buscarMesaRapido.addEventListener('input', function(){ filtroMesaRapido=this.value||''; paginaMesas=1; renderizarMesas(); });
+      buscarMesaRapido.addEventListener('keydown', function(e){ if(e.key==='Escape'){ this.value=''; filtroMesaRapido=''; paginaMesas=1; renderizarMesas(); } });
     }
     // Delegación: selección/deselección de mesa sin ocuparla por el simple clic
     document.addEventListener('click', function(e){
@@ -1942,17 +1710,20 @@ function initHotkeys(){
       if (e.target.closest('.mesa-actions')) return;
 
       const mesaId = parseInt(tile.getAttribute('data-mesa-id'), 10);
-      const mesa = mesas.find(m => Number(m.id || m.mesa_id) === mesaId);
-      if (!mesa) return;
+      elegirMesa(mesaId, true);
+    });
 
-      const estado = String(mesa.estado || tile.getAttribute('data-estado') || 'disponible').toLowerCase();
+    function elegirMesa(mesaId, desdeTarjeta) {
+      const mesa = mesas.find(m => Number(m.id || m.mesa_id) === mesaId);
+      if (mesaId && !mesa) return;
+      const estado = String(mesa?.estado || 'disponible').toLowerCase();
       if (estado === 'mantenimiento') {
         showAlert('warning','Mesa no disponible','La mesa se encuentra en mantenimiento.');
         return;
       }
 
       const actualId = mesaSeleccionada && Number(mesaSeleccionada.id || mesaSeleccionada.mesa_id || mesaSeleccionada || 0);
-      if (actualId === mesaId) {
+      if (!mesaId || (desdeTarjeta && actualId === mesaId)) {
         // Quitar selección NO libera ni cancela una cuenta guardada.
         // Todo cambio que todavía no fue Guardado/Enviado se descarta localmente.
         // Si la mesa tenía una cuenta persistida, al volver a abrirla se reconstruye
@@ -1983,108 +1754,126 @@ function initHotkeys(){
 
       seleccionarMesa(mesa);
       updateAccionPrincipalUI();
-    });
+    }
 
     // Click del botón único (abre el modal correcto)
     $(document).on('click', '#btn-apertura-caja', async function () {
-      var mode = $(this).data('mode');
-      if (mode === 'abrir') { formAperturaBill(); return; }
+      if (this.disabled) return;
+      this.disabled = true;
       try {
-        const d = await restPost('loadCuentasAbiertas');
-        const cuentas = (d && d.status && Array.isArray(d.cuentas)) ? d.cuentas : [];
-        const mesasAbiertas = cuentas.filter(c => Number(c.mesa_id || 0) > 0 && Number(c.es_anterior || 0) === 0);
-        if (mesasAbiertas.length) {
-          showAlert('warning','Cuentas de mesa abiertas',`Hay ${mesasAbiertas.length} cuenta(s) de mesa todavía abierta(s). Revísalas, cóbralas o libera la mesa antes de cerrar caja.`);
-          await cargarCuentasAbiertasUI();
-          return;
+        const estado = ultimoEstadoCajaConfirmado ?? await verificarAperturaCaja();
+        if (estado === 2) { presentarModalCaja(false, this); return; }
+        if (estado !== 1) throw new Error();
+        const datos = await restPost('loadCajaActiva');
+        if (!datos?.status || !datos.caja) {
+          verificarAperturaCaja();
+          throw new Error();
         }
-      } catch (_) {}
-      formCierreBill();
-    });
-  
-      // Dropdown Gestionar + submenús (Maestros / Inventario / Promociones / Sistema)
-    $(document).on('click','#btn-gestionar-acciones',function(e){
-      e.preventDefault();
-      e.stopPropagation();
-      $('#gestionar-menu').toggleClass('show');
-      if(!$('#gestionar-menu').hasClass('show')){
-        $('#gestionar-menu .gest-submenu').removeClass('is-open');
-        $('#gestionar-menu .gest-submenu-toggle').attr('aria-expanded','false');
+        const caja = datos.caja;
+        $('#caja-activa-usuario').text(caja.usuario || '');
+        $('#caja-activa-numero').text('Apertura #' + caja.apertura_id);
+        const fechaTexto = String(caja.fecha_registro || '').replace(' ', 'T');
+        const fecha = new Date(fechaTexto + 'Z');
+        const fechaValida = Number.isFinite(fecha.getTime());
+        $('#caja-activa-fecha').attr('datetime', fechaValida ? fechaTexto : null)
+          .text(fechaValida ? fecha.toLocaleDateString('es-HN', {day:'2-digit', month:'2-digit', year:'numeric', timeZone:'UTC'}) : 'No disponible');
+        $('#caja-activa-hora').text(fechaValida ? fecha.toLocaleTimeString('es-HN', {timeStyle:'short', timeZone:'UTC'}) : '');
+        $('#caja-activa-monto').text(rsFacturaMoney(caja.apertura));
+        const movimientos = $('#btn-movimientos-caja-activa').prop('disabled', true).attr('aria-expanded', 'false');
+        movimientos.find('span').text('Ver movimientos');
+        $('#caja-activa-movimientos').prop('hidden', true);
+        $('#caja-activa-movimientos-lista').empty();
+        const efectivo = $('#caja-activa-efectivo').text('Consultando…').data('apertura', caja.apertura_id).removeData('calculado');
+        $('#modal-caja-activa').modal({backdrop:'static', keyboard:true, show:false}).modal('show', this);
+        const body = new URLSearchParams({modo:'caja', apertura_id:caja.apertura_id, origen:'facturacion', solo_mi_caja:'1'});
+        fetchWithTimeout(BASE+'core/caja/getCuadreDiaCaja.php', {method:'POST', body})
+          .then(respuesta => respuesta.json())
+          .then(resultado => {
+            if (efectivo.data('apertura') !== caja.apertura_id) return;
+            if (!resultado?.success || !Number.isFinite(Number(resultado.resumen?.efectivo_esperado))) throw new Error();
+            efectivo.data('calculado',Number(resultado.resumen.efectivo_esperado)).text(rsFacturaMoney(resultado.resumen.efectivo_esperado));
+            const lista = $('#caja-activa-movimientos-lista');
+            const filas = [
+              ['Total cobrado', resultado.resumen.total_cobrado],
+              ...(resultado.medios_pago || []).map(item => ['Cobros · ' + item.medio, item.cobrado]),
+              ...(resultado.gastos || []).map(item => [item.tipo + ' · ' + item.cuenta, item.monto]),
+              ...(resultado.inversiones || []).map(item => [item.tipo + ' · ' + item.cuenta, item.monto])
+            ];
+            for (const [nombre, monto] of filas) {
+              lista.append($('<div>').append($('<dt>').text(nombre), $('<dd>').text(rsFacturaMoney(monto))));
+            }
+            movimientos.prop('disabled', false);
+          })
+          .catch(() => {
+            if (efectivo.data('apertura') === caja.apertura_id) efectivo.text('No disponible');
+          });
+      } catch (_) {
+        showAlert('warning', 'Caja', 'No se pudo consultar la apertura actual. Intenta de nuevo.');
+      } finally {
+        this.disabled = false;
       }
     });
 
-    $(document).on('click','#gestionar-menu .gest-submenu-toggle',function(e){
-      e.preventDefault();
-      e.stopPropagation();
-      const $grupo=$(this).closest('.gest-submenu');
-      const abrir=!$grupo.hasClass('is-open');
-      $('#gestionar-menu .gest-submenu').not($grupo).removeClass('is-open');
-      $('#gestionar-menu .gest-submenu-toggle').not(this).attr('aria-expanded','false');
-      $grupo.toggleClass('is-open',abrir);
-      $(this).attr('aria-expanded',abrir?'true':'false');
-      $('#gestionar-menu').addClass('show');
+    $(document).on('click', '#btn-movimientos-caja-activa', function () {
+      const expandido = this.getAttribute('aria-expanded') === 'true';
+      $('#caja-activa-movimientos').prop('hidden', expandido);
+      this.setAttribute('aria-expanded', String(!expandido));
+      this.querySelector('span').textContent = expandido ? 'Ver movimientos' : 'Ocultar movimientos';
+      if (!expandido) document.getElementById('caja-activa-movimientos').scrollIntoView({block:'nearest'});
     });
 
-    $(document).on('click',function(){
-      $('#gestionar-menu').removeClass('show');
-      $('#gestionar-menu .gest-submenu').removeClass('is-open');
-      $('#gestionar-menu .gest-submenu-toggle').attr('aria-expanded','false');
-    });
-
-    $(document).on('click','#gestionar-menu button:not(.gest-submenu-toggle)',function(e){
-      var t = $(this).data('target');
-      $('#gestionar-menu').removeClass('show');
-      $('#gestionar-menu .gest-submenu').removeClass('is-open');
-      $('#gestionar-menu .gest-submenu-toggle').attr('aria-expanded','false');
-      if(!t) return; // acciones con listener propio (configuración / facturas emitidas)
-      e.preventDefault(); e.stopPropagation();
-      var label = ($(this).text() || 'Administrar').trim();
-      autorizarGestionRestaurante(label, function(){
-        REST_AUTH_BYPASS = true;
-        try { $(t).trigger('click'); } finally { setTimeout(function(){ REST_AUTH_BYPASS=false; },0); }
-      });
-    });
-
-    // ====== Apertura y cierre genérico de modales .rs-modal
-    $(document).on('click','[data-close]',function(){
-      var sel = $(this).data('close'); $(sel).hide();
+    $(document).on('click', '#btn-cierre-caja-activa', async function () {
+      if (this.disabled) return;
+      this.disabled = true;
+      try {
+        const d = await restPost('loadCuentasAbiertas');
+        if (!d?.status || !Array.isArray(d.cuentas)) throw new Error();
+        const abiertas = d.cuentas.some(c => Number(c.mesa_id || 0) > 0);
+        const modal = $('#modal-caja-activa');
+        if (abiertas) {
+          showAlert('warning', 'Cuentas de mesa abiertas', 'Resuelve las cuentas de mesa abiertas antes de cerrar caja.');
+          return;
+        }
+        modal.one('hidden.bs.modal', () => queueMicrotask(() =>
+          presentarModalCaja(true, document.getElementById('btn-apertura-caja'))
+        ));
+        modal.modal('hide');
+      } catch (_) {
+        showAlert('warning', 'Caja', 'No se pudieron verificar las cuentas abiertas. Intenta de nuevo.');
+      } finally {
+        this.disabled = false;
+      }
     });
 
     // ====== Promos: abrir modales
     $('#btn-gestionar-promos').on('click', async function(){
-      $('#modal-promociones-list').show();
+      abrirDialogoRestaurante('#modal-promociones-list');
       await cargarPromocionesListado();
-      setTimeout(function() {
-        $('#modal-promociones-list').find('input, select, textarea, button').filter(':visible').first().focus();
-      }, 50);
     });
 
     $('#btn-nueva-promocion, #btn-abrir-nueva-promocion').on('click', function(){
       // reset simple
       $('#form-promocion')[0].reset();
       $('#promo-id').val('');
+      $('#promo-tipo').val('PORC').trigger('change.select2');
+      $('#promo-aplica-a').val('PRODUCTO').trigger('change.select2');
       $('#titulo-modal-promocion').text('Nueva promoción');
+      cargarImagenPromocion(null);
       // limpiar checks de días
       $('.promo-dia').prop('checked', false);
 
       // LIMPIAR VALIDACIÓN ANTES DE MOSTRAR
       limpiarValidacionFormulario('form-promocion');
 
-      $('#modal-promocion').show();
-      setTimeout(function() {
-        initSelectsPromos();
-        // Enfocar el primer input después de inicializar los selects
-        $('#promo-nombre').focus();
-      }, 0);
+      abrirDialogoRestaurante('#modal-promocion');
     });
 
     $('#btn-asignar-promo-productos').on('click', async function(){
-      $('#modal-promo-productos').show();
+      abrirDialogoRestaurante('#modal-promo-productos');
       renderListLoading($('#pp-listado'), 'Cargando productos asignados…');
       try {
-        initSelectsPromos();
+        izzyRefreshSelect2($('#pp-promocion'));
         await llenarSelectsPromoProductos();
-        setTimeout(function() { try { $('#pp-promocion').select2('focus'); } catch(_) {} }, 0);
       } catch (e) {
         renderListError($('#pp-listado'), e.message || 'No se pudo cargar la información');
         showAlert('error','Error', e.message || 'No se pudo cargar la información de promociones');
@@ -2092,12 +1881,11 @@ function initHotkeys(){
     });
 
     $('#btn-asignar-promo-categorias').on('click', async function(){
-      $('#modal-promo-categorias').show();
+      abrirDialogoRestaurante('#modal-promo-categorias');
       renderListLoading($('#pc-listado'), 'Cargando categorías asignadas…');
       try {
-        initSelectsPromos();
+        izzyRefreshSelect2($('#pc-promocion'));
         await llenarSelectsPromoCategorias();
-        setTimeout(function() { try { $('#pc-promocion').select2('focus'); } catch(_) {} }, 0);
       } catch (e) {
         renderListError($('#pc-listado'), e.message || 'No se pudo cargar la información');
         showAlert('error','Error', e.message || 'No se pudo cargar la información de promociones');
@@ -2118,8 +1906,14 @@ function initHotkeys(){
         const accion = data.promo_id ? 'updatePromocion' : 'savePromocion';
         setButtonBusy(btn, true, data.promo_id ? 'Actualizando…' : 'Guardando…');
 
-        const res = await apiPromos(accion, data);
+        const archivo = document.getElementById('promo-imagen').files[0];
+        const res = await apiPromos(accion, {...data, retirar_imagen: retirarImagenPromocion ? 1 : 0}, archivo);
         if(!res || !res.status){ throw new Error(res && res.message ? res.message : 'No se pudo guardar'); }
+        const id = Number(data.promo_id || res.promo_id);
+        if (archivo || retirarImagenPromocion) versionImagenPromocion = Date.now();
+        cargarImagenPromocion({promo_id:id,tiene_imagen:Boolean(archivo || (imagenPromocionActual && !retirarImagenPromocion))});
+        $('#promo-id').val(id);
+        $('#titulo-modal-promocion').text('Editar promoción');
         showAlert('success','Éxito', data.promo_id ? 'Promoción actualizada' : 'Promoción creada');
         // El modal permanece abierto después de guardar/editar.
         // Solo se cierra por X, botón Cerrar/Cancelar o tecla ESC.
@@ -2127,7 +1921,8 @@ function initHotkeys(){
         await Promise.allSettled([
           llenarPromosSelect($('#pp-promocion')),
           llenarPromosSelect($('#pc-promocion')),
-          cargarPromocionesListado()
+          cargarPromocionesListado(),
+          refrescarPromocionesCatalogo()
         ]);
       }catch(e){
         showAlert('error','Error', e.message || 'Error al guardar la promoción');
@@ -2136,9 +1931,41 @@ function initHotkeys(){
       }
     });
 
+    $('#promo-imagen').on('change', function () {
+      const archivo = this.files[0];
+      if (archivo?.size > 2 * 1024 * 1024) {
+        this.value = '';
+        showNotify('error','Promociones','Selecciona una fotografía de hasta 2 MB.');
+      }
+      pintarImagenPromocion();
+    });
+    $('#promo-retirar-imagen').on('click', function () {
+      const archivo = document.getElementById('promo-imagen');
+      retirarImagenPromocion = !archivo.files.length;
+      archivo.value = '';
+      pintarImagenPromocion();
+    });
+
     $(document).on('click', '.promo-edit', function(){
       const id = parseInt($(this).data('id'), 10);
       if (id) abrirEdicionPromocion(id);
+    });
+    $(document).on('click', '.promo-retirar', async function () {
+      const promocion = promocionesListado.find(item => Number(item.promo_id) === Number(this.dataset.id));
+      if (!promocion) return;
+      const confirmado = await swal({
+        title:'¿Retirar la promoción?',text:promocion.nombre,icon:'warning',
+        buttons:['Cancelar','Retirar'],dangerMode:true,closeOnClickOutside:false
+      });
+      if (!confirmado) return;
+      try {
+        const resultado = await apiPromos('updatePromocion',{promo_id:promocion.promo_id,estado:0});
+        if (!resultado?.status) throw new Error(resultado?.message || 'No se pudo retirar la promoción.');
+        await Promise.all([cargarPromocionesListado(),refrescarPromocionesCatalogo()]);
+        showNotify('success','Promociones','Promoción retirada del catálogo.');
+      } catch (error) {
+        showNotify('error','Promociones',error.message);
+      }
     });
 
     if (srvMesa) {
@@ -2246,149 +2073,39 @@ function initHotkeys(){
     $(document).off('input.promoPickerProductos','#pp-buscar-producto').on('input.promoPickerProductos','#pp-buscar-producto',function(){ renderPromoProductosPicker(window.__promoProductosPicker || [], this.value); });
     $(document).off('input.promoPickerCategorias','#pc-buscar-categoria').on('input.promoPickerCategorias','#pc-buscar-categoria',function(){ renderPromoCategoriasPicker(window.__promoCategoriasPicker || [], this.value); });
 
-    // ====== Función genérica para enfocar el primer input en modales
-    $(document).on('shown', '.rs-modal', function() {
-      var $modal = $(this);
-      // Pequeña demora para asegurar que el modal esté completamente visible
-      setTimeout(function() {
-        // Buscar el primer input, select o textarea que no esté oculto o deshabilitado
-        var $firstInput = $modal.find('input:visible:not(:disabled), select:visible:not(:disabled), textarea:visible:not(:disabled)').first();
-        if ($firstInput.length) {
-          // Si es un select2, usar el método específico de select2
-          if ($firstInput.hasClass('select2-hidden-accessible')) {
-            $firstInput.select2('focus');
-          } else {
-            $firstInput.focus();
-          }
-        }
-      }, 100);
+    const categoriaActiva = () => categoriaCatalogo?.value || null;
+    let buscarPendiente;
+    const aplicarBusqueda = () => {
+      clearTimeout(buscarPendiente);
+      if (buscarProductoInput?.isConnected) filtrarProductos(buscarProductoInput.value, categoriaActiva());
+    };
+    buscarProductoInput?.addEventListener('input', () => {
+      clearTimeout(buscarPendiente);
+      buscarPendiente = setTimeout(aplicarBusqueda, 120);
     });
-
-    // ====== Añadir esta funcionalidad a otros modales existentes
-    // Modal para nueva/editar mesa
-    $(document).on('click', '#btn-nueva-mesa', function() {
-      $('#modal-mesa').show();      
-      setTimeout(function() {
-        $('#numero-mesa').focus();
-      }, 100);
+    buscarProductoInput?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      clearTimeout(buscarPendiente);
+      if (tryBarcodeAdd(buscarProductoInput.value)) buscarProductoInput.value = '';
+      aplicarBusqueda();
     });
-
-    // Modal para seleccionar cliente
-    $(document).on('click', '#btn-cambiar-cliente', function() {
-      $('#modal-cliente').show();
-      setTimeout(function() {
-        $('#buscar-cliente').focus();
-      }, 100);
+    btnBuscar?.addEventListener('click', aplicarBusqueda);
+    $(categoriaCatalogo).on('change.restCategoria', () => {
+      editarCategoriaCatalogo.hidden = !categoriaCatalogo.value;
+      aplicarBusqueda();
     });
-
-    // Modal para nuevo/editar cliente
-    $(document).on('click', '#btn-nuevo-cliente', function() {
-      $('#modal-nuevo-cliente').show();
-      setTimeout(function() {
-        $('#cli-nombre').focus();
-      }, 100);
+    editarCategoriaCatalogo?.addEventListener('click', () => {
+      const categoria = categorias.find(c => String(c.id) === categoriaCatalogo.value);
+      if (categoria) autorizarGestionRestaurante('Editar categoría', () => abrirEdicionCategoria(categoria), categoria.id);
     });
-
-    // Modal para nueva categoría
-    $(document).on('click', '#btn-nueva-categoria', function() {
-      $('#modal-categoria').show();
-      setTimeout(function() {
-        $('#cat-nombre').focus();
-      }, 100);
+    document.getElementById('rs-escanear')?.addEventListener('click', () => {
+      buscarProductoInput?.focus();
+      buscarProductoInput?.select();
     });
-
-    // Modal para nuevo producto
-    $(document).on('click', '#btn-nuevo-producto', function() {
-      // LIMPIAR VALIDACIÓN ANTES DE MOSTRAR
-      limpiarValidacionFormulario('form-producto');
-
-      $('#modal-producto').show();
-      setTimeout(function() {
-        $('#prod-nombre').focus();
-      }, 100);
-    });
-
-    // Modal para combos
-    $(document).on('click', '#btn-gestionar-combos', function() {
-      $('#modal-combos').show();
-      setTimeout(function() {
-        $('#modal-combos').find('input, select, textarea').first().focus();
-      }, 100);
-    });
-    // ===== Búsqueda productos =====
-    if (buscarProductoInput) {
-      // filtra por nombre/desc al escribir
-      buscarProductoInput.addEventListener('input', function () {
-        filtrarProductos(this.value);
-      });
-      // Enter: intenta como código primero; si no, filtra
-      buscarProductoInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          if (!tryBarcodeAdd(this.value)) {
-            filtrarProductos(this.value);
-          } else {
-            this.value = '';
-          }
-        }
-      });
-    }
-
-    if (btnBuscar) {
-      btnBuscar.addEventListener('click', function () {
-        const t = buscarProductoInput ? buscarProductoInput.value : '';
-        if (!tryBarcodeAdd(t)) {
-          filtrarProductos(t);
-        } else if (buscarProductoInput) {
-          buscarProductoInput.value = '';
-        }
-      });
-    }
-
-    // Campo dedicado al escáner (recomendado)
-    if (scanCodigoInput) {
-      scanCodigoInput.addEventListener('keydown', function(e){
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const ok = tryBarcodeAdd(this.value);
-          this.value = '';
-          if (!ok) showAlert('warning','No encontrado','Código no corresponde a ningún producto');
-        }
-      });
-    }
 
     // Nueva mesa
     if (btnNuevaMesa) btnNuevaMesa.addEventListener('click', mostrarModalMesa);
-
-    // Cierre por "X"
-    closeModalButtonsX.forEach(btn => {
-      btn.addEventListener('click', function () {
-        const target = this.getAttribute('data-close');
-        if (target) {
-          const m = document.querySelector(target);
-          if (m) m.style.display = 'none';
-        } else {
-          if (modalMesa) modalMesa.style.display = 'none';
-          if (modalCliente) modalCliente.style.display = 'none';
-          if (modalCategoria) modalCategoria.style.display = 'none';
-          if (modalProducto) modalProducto.style.display = 'none';
-          if (modalNuevoCliente) modalNuevoCliente.style.display = 'none';
-          if (modalCombos) modalCombos.style.display = 'none';
-          // Mantener el editor del combo abierto después de crear/actualizar.
-      // Solo X/Cerrar/Cancelar/ESC deben cerrarlo.
-        }
-      });
-    });
-
-    // Cierre por botones con data-close
-    closeModalButtonsData.forEach(btn => {
-      btn.addEventListener('click', function () {
-        const target = this.getAttribute('data-close');
-        if (!target) return;
-        const m = document.querySelector(target);
-        if (m) m.style.display = 'none';
-      });
-    });
 
     // Guardar mesa (crear/editar)
     if (formMesa) {
@@ -2401,23 +2118,9 @@ function initHotkeys(){
     // Guardar factura
     if (btnGuardar) btnGuardar.addEventListener('click', onAccionPrincipalClick);
 
-    // Ticket de comanda (la factura fiscal se imprime al finalizar el pago oficial)
-    if (btnImprimir) {
-      btnImprimir.addEventListener('click', function () {
-        abrirTicketComanda();
-      });
-    }
-
     // Otros
     if (btnLimpiar) btnLimpiar.addEventListener('click', limpiarComanda);
     if (btnCerrar) btnCerrar.addEventListener('click', cerrarFactura);
-
-    // Búsqueda productos
-    if (buscarProductoInput) {
-      buscarProductoInput.addEventListener('input', function () { filtrarProductos(this.value); });
-      buscarProductoInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); filtrarProductos(this.value); } });
-    }
-    if (btnBuscar) btnBuscar.addEventListener('click', function () { filtrarProductos(buscarProductoInput ? buscarProductoInput.value : ''); });
 
     // Cliente: seleccionar / buscar
     const btnCambiarCliente = document.getElementById('btn-cambiar-cliente');
@@ -2469,14 +2172,6 @@ function initHotkeys(){
 
     // Segmentado estación del modal de Producto.
     // La estación pertenece al PRODUCTO; cambiar Cocina/Barra NO debe borrar la categoría.
-    document.querySelectorAll('#prod-estacion input[name="prodEstacion"]').forEach(radio=>{
-      radio.addEventListener('change', ()=> {
-        const actual = (document.getElementById('prod-categoria') || {}).value || '';
-        fillProdCategoriaOptionsByEstacion(actual);
-      });
-    });
-
-    // Categoría / Producto
     const btnNuevaCategoria = document.getElementById('btn-nueva-categoria');
     const btnNuevoProducto  = document.getElementById('btn-nuevo-producto');
 
@@ -2489,52 +2184,17 @@ function initHotkeys(){
     
       setCatEstacion('cocina'); // ← **este es el fix**
     
-      if (modalCategoria) modalCategoria.style.display='block';
+      if (modalCategoria) abrirDialogoRestaurante(modalCategoria);
 
       // LIMPIAR VALIDACIÓN ANTES DE MOSTRAR
       limpiarValidacionFormulario('form-categoria');
 
-      setTimeout(()=>inp && inp.focus(),10);
+      if (!matchMedia('(pointer: coarse)').matches) inp?.focus();
     });    
 
-    if (btnNuevoProducto) btnNuevoProducto.addEventListener('click', ()=>{
-      editContext.productoId = null;
-      const { inpNombre, inpDesc, inpPrecio, chkISV1, chkISV2 } = getProdControls();
-    
-      if (inpNombre) inpNombre.value='';
-      if (inpDesc)   inpDesc.value='';
-      if (inpPrecio) {
-        inpPrecio.value = '';
-        inpPrecio.placeholder = '0.00';
-      }
-      if (chkISV1)   chkISV1.checked=false;
-      if (chkISV2)   chkISV2.checked=false;
-    
-      const hid = document.getElementById('prod-id');
-      if (hid) hid.value = '';
-    
-      const t = document.getElementById('titulo-modal-producto');
-      if (t) t.textContent = 'Nuevo Producto';
-    
-      prepararModalProductoISV();
-      resetProductoImagen();
-      initProductoImageUpload();
-    
-      // 1) Selecciona REALMENTE Cocina
-      setProdEstacion('cocina');
-    
-      // 2) Si por timing aún no hay categorías, espera y llena; si ya hay, no pasa nada
-      ensureCategoriasReady().then(()=> fillProdCategoriaOptionsByEstacion());
-    
-      if (modalProducto) modalProducto.style.display='block';
-      setTimeout(()=>{ inpNombre && inpNombre.focus(); },10);
-    });    
-
+    btnNuevoProducto?.addEventListener('click', () => window.modal_productos(true));
     const btnGuardarCategoria = document.getElementById('btn-guardar-categoria');
     if (btnGuardarCategoria) btnGuardarCategoria.addEventListener('click', guardarCategoriaDesdeModal);
-    const btnGuardarProducto = document.getElementById('btn-guardar-producto');
-    if (btnGuardarProducto) btnGuardarProducto.addEventListener('click', guardarProductoBasico);
-
     // Gestión de combos - listeners
     if (btnGestionarCombos) btnGestionarCombos.addEventListener('click', abrirModalCombos);
     if (btnNuevoCombo) btnNuevoCombo.addEventListener('click', ()=> {
@@ -2601,14 +2261,52 @@ function initHotkeys(){
   const AJAX_PROMOS = BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php';
 
   // Post JSON con manejo de error
-  async function apiPromos(action, data){
+  async function apiPromos(action, data, archivo){
+    data = {...data, csrf:document.getElementById('form-promocion')?.dataset.csrf};
+    const payload = {method:'POST'};
+    if (archivo) {
+      const form = new FormData();
+      form.set('action', action);
+      Object.entries(data).forEach(([clave, valor]) => form.set(clave, valor ?? ''));
+      form.set('imagen_promocion', archivo);
+      payload.body = form;
+    } else {
+      payload.headers = {'Content-Type':'application/json'};
+      payload.body = JSON.stringify({action, data});
+    }
     const r = await fetchWithTimeout(AJAX_PROMOS, {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ action, data })
+      ...payload
     });
     let j=null; try{ j = await r.json(); }catch(_){}
     return j;
+  }
+
+  let imagenPromocionActual = '';
+  let imagenPromocionTemporal = '';
+  let retirarImagenPromocion = false;
+  let versionImagenPromocion = 0;
+
+  function urlImagenPromocion(promo) {
+    return promo?.tiene_imagen ? `${AJAX_PROMOS}?imagen_promocion=${Number(promo.promo_id)}&v=${versionImagenPromocion}` : '';
+  }
+
+  function cargarImagenPromocion(promo) {
+    document.getElementById('promo-imagen').value = '';
+    imagenPromocionActual = urlImagenPromocion(promo);
+    retirarImagenPromocion = false;
+    pintarImagenPromocion();
+  }
+
+  function pintarImagenPromocion() {
+    if (imagenPromocionTemporal) URL.revokeObjectURL(imagenPromocionTemporal);
+    const archivo = document.getElementById('promo-imagen').files[0];
+    imagenPromocionTemporal = archivo ? URL.createObjectURL(archivo) : '';
+    const origen = imagenPromocionTemporal || (retirarImagenPromocion ? '' : imagenPromocionActual);
+    const vista = document.getElementById('promo-imagen-vista');
+    if (origen) vista.src = origen;
+    else vista.removeAttribute('src');
+    vista.hidden = !origen;
+    document.getElementById('promo-retirar-imagen').hidden = !origen;
   }
 
   // ======= PROMOS: estado y utilidades =======
@@ -2636,6 +2334,12 @@ function initHotkeys(){
     });
   }
 
+  async function refrescarPromocionesCatalogo() {
+    await fetchPromosVigentesProductos();
+    filtrarProductos(buscarProductoInput?.value || '',
+      categoriaCatalogo?.value || null, true);
+  }
+
   /**
    * Calcula el precio con descuento de promoción
    */
@@ -2652,6 +2356,21 @@ function initHotkeys(){
       return { base, promo: p };
     }
     return { base, promo: null };
+  }
+
+  function promocionProducto(productoId) {
+    const contrato = window.REST_PRODUCTO;
+    if (contrato?.producto === 'pos' && !contrato.capacidades?.some(c => c === 'promociones' || c === 'ofertas')) return null;
+    const oferta = PROMOS_VIGENTES[Number(productoId)];
+    if (!oferta?.promo_id || countdownLabel(oferta.fin_iso || '') === 'expirada') return null;
+    return oferta;
+  }
+
+  function precioPromocionalParaComanda(producto) {
+    const oferta = promocionProducto(producto.id);
+    if (!oferta) return {};
+    const { base, promo } = precioConPromo({precio_venta:producto.precio},oferta);
+    return promo === null ? {} : { promo_id:Number(oferta.promo_id), descuentoUnitario:base-promo };
   }
 
   /**
@@ -2696,7 +2415,7 @@ function initHotkeys(){
     const tooltip = `${promo.nombre || 'Promoción'} · finaliza ${fin}`;
 
     return `
-      <div class="badge-promocion" data-tipo="${tipo}" data-tooltip="${tooltip}">
+      <div class="badge-promocion" data-tipo="${escapeHtml(tipo)}" data-tooltip="${escapeHtml(tooltip)}">
         <i class="fas fa-bolt"></i>
         <span class="badge-promo-text">${etiqueta}</span>
         <span class="badge-promo-count" data-ends="${fin}">${countdownLabel(fin)}</span>
@@ -2711,7 +2430,16 @@ function initHotkeys(){
     // Detener ticker anterior si existe
     stopPromosTicker();
     
-    PROMOS_TICKER = setInterval(() => {
+    PROMOS_TICKER = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      const anterior = JSON.stringify(PROMOS_VIGENTES);
+      if (!productosContainer?.contains(document.activeElement) &&
+        (window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.some(c => c === 'promociones' || c === 'ofertas'))) {
+        await fetchPromosVigentesProductos();
+        if (anterior !== JSON.stringify(PROMOS_VIGENTES)) {
+          filtrarProductos(buscarProductoInput?.value || '',categoriaCatalogo?.value || null,true);
+        }
+      }
       // Actualizar contadores de promociones
       document.querySelectorAll('.badge-promo-count').forEach(el => {
         const fin = el.getAttribute('data-ends');
@@ -2817,8 +2545,12 @@ function initHotkeys(){
             <div class="promo-list-field"><span>Aplica a</span><strong>${escapeHtml(p.aplica_a || '')}</strong></div>
             <div class="promo-list-field"><span>Prioridad</span><strong>${Number(p.prioridad || 0)}</strong></div>
             <div class="promo-list-field"><span>Estado</span><strong class="promo-state ${estadoClass}">${estado}</strong></div>
-            <div class="promo-list-actions">
-              <button type="button" class="btn btn-sm btn-primary promo-edit" data-id="${Number(p.promo_id)}"><i class="fas fa-edit"></i> Editar</button>
+            <div class="promo-list-actions dropdown">
+              <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-toggle="dropdown" aria-expanded="false"><i class="fas fa-cog" aria-hidden="true"></i> Acciones</button>
+              <div class="dropdown-menu dropdown-menu-right">
+                <button type="button" class="dropdown-item promo-edit" data-id="${Number(p.promo_id)}"><i class="fas fa-edit text-primary mr-1" aria-hidden="true"></i> Editar</button>
+                ${Number(p.estado) === 1 ? `<button type="button" class="dropdown-item promo-retirar" data-id="${Number(p.promo_id)}"><i class="fas fa-archive text-danger mr-1" aria-hidden="true"></i> Retirar</button>` : ''}
+              </div>
             </div>
           </div>`);
       });
@@ -2833,6 +2565,7 @@ function initHotkeys(){
     const form = document.getElementById('form-promocion');
     if (form) form.classList.remove('was-validated');
     $('#promo-id').val(p.promo_id || '');
+    cargarImagenPromocion(p);
     $('#promo-nombre').val(p.nombre || '');
     $('#promo-descripcion').val(p.descripcion || '');
     $('#promo-tipo').val(p.tipo_descuento || 'PORC').trigger('change');
@@ -2850,8 +2583,7 @@ function initHotkeys(){
     $('#promo-acumula').prop('checked', Number(p.acumula_con_mayoreo) === 1);
     $('#promo-estado').prop('checked', Number(p.estado) === 1);
     $('#titulo-modal-promocion').text('Editar promoción');
-    $('#modal-promocion').show();
-    setTimeout(() => $('#promo-nombre').trigger('focus'), 0);
+    abrirDialogoRestaurante('#modal-promocion');
   }
 
   /* ---------- SELECTS (llenado) ---------- */
@@ -3021,27 +2753,6 @@ function initHotkeys(){
 // Utilidad: escapar HTML (si ya tienes escapeHtml, esta usa la tuya)
 function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
 
-  // Mantener cierre por fondo bloqueado, pero permitir cerrar con ESC cuando corresponda
-  function bloquearCierrePorFondoYEsc(){
-    [modalMesa, modalCliente, modalCategoria, modalProducto, modalNuevoCliente, modalCombos, modalComboEditor].forEach(m => {
-      if (!m) return;
-      m.addEventListener('click', (ev)=>{ if (ev.target === m) { ev.stopPropagation(); ev.preventDefault(); } });
-    });
-
-    window.addEventListener('keydown', (ev)=>{
-      if (ev.key !== 'Escape') return;
-      const visibles = Array.from(document.querySelectorAll('.rs-modal')).filter(m => {
-        const cs = window.getComputedStyle(m);
-        return cs.display !== 'none' && cs.visibility !== 'hidden';
-      });
-      const modal = visibles.length ? visibles[visibles.length - 1] : null;
-      if (!modal) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      modal.style.display = 'none';
-    }, true);
-  }
-
   function mostrarVista(que) {
     if (isMobileAssistantActive()) {
       rsMobileSetStep(que === 'productos' ? 'productos' : 'pedido');
@@ -3060,18 +2771,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     }
   }
 
-    // ===== cargarReglasCombo =====
-  function cargarReglasCombo(comboId){
-    return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
-      method:'POST',
-      headers:{'Content-Type':'application/x-www-form-urlencoded'},
-      body:`action=loadComboCategoriaReglas&combo_id=${comboId}`
-    })
-    .then(r=>r.json())
-    .then(d => (d && d.status) ? (d.reglas || []) : []);
-  }
-
-  
   // ===== ISV (para totales de la comanda) =====
   // MISMA REGLA QUE FACTURA.PHP:
   // isv_id=1 => ISV1 | isv_id=2 => ISV2.
@@ -3145,7 +2844,19 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     })
       .then(response => response.json())
       .then(data => {
-        if (data.status) { mesas = data.mesas; renderizarMesas(); }
+        if (data.status) {
+          mesas = data.mesas;
+          if (mesaSeleccionadaElement) {
+            mesaSeleccionadaElement.replaceChildren(new Option('Seleccione una mesa', ''), ...mesas.map(mesa => {
+              const opcion = new Option('Mesa ' + mesa.numero, mesa.id || mesa.mesa_id);
+              opcion.disabled = String(mesa.estado).toLowerCase() === 'mantenimiento';
+              return opcion;
+            }));
+            mesaSeleccionadaElement.disabled = !mesas.some(mesa => String(mesa.estado).toLowerCase() !== 'mantenimiento');
+            setMesaSeleccionadaUI(mesaSeleccionada?.numero);
+          }
+          renderizarMesas();
+        }
         else { showAlert('error', 'Error', 'No se pudieron cargar las mesas'); }
       })
       .catch(() => { showAlert('error', 'Error', 'Error al cargar las mesas'); });
@@ -3206,16 +2917,70 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   setServicioTipo('llevar');  // Por defecto funciona como "supermercado"
   setMesaSeleccionadaUI(null);
     
+  function mostrarPaginas(contenedor, pagina, total) {
+    const inicio = Math.max(1, Math.min(pagina - 1, total - 2));
+    const anterior = document.activeElement;
+    const paginas = Array.from({length:Math.min(3,total)}, (_, indice) => {
+      const numero = inicio + indice;
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'btn btn-sm';
+      boton.dataset.rsPagina = numero;
+      boton.textContent = numero;
+      boton.setAttribute('aria-label', 'Página ' + numero + ' de ' + total);
+      boton.setAttribute('aria-current', numero === pagina ? 'page' : 'false');
+      return boton;
+    });
+    contenedor.replaceChildren(...paginas);
+    if (anterior?.dataset?.rsPagina && !anterior.isConnected) {
+      contenedor.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+    }
+  }
+
+  let filtroEstadoMesa = '';
+  let paginaMesas = 1;
+  const mesasPorPagina = 6;
+  const navegadorMesas = document.getElementById('rs-mesas-paginas');
+  navegadorMesas?.addEventListener('click', event => {
+    const boton = event.target.closest('[data-mesa-pagina],[data-rs-pagina]');
+    if (!boton || boton.disabled) return;
+    paginaMesas = boton.dataset.rsPagina ? Number(boton.dataset.rsPagina) : paginaMesas + Number(boton.dataset.mesaPagina);
+    renderizarMesas();
+  });
+  const botonesMesa = document.querySelectorAll('[data-mesa-filtro]');
+  botonesMesa.forEach(button => button.addEventListener('click', () => {
+    filtroEstadoMesa = button.dataset.mesaFiltro;
+    paginaMesas = 1;
+    botonesMesa.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    renderizarMesas();
+  }));
+
+  const botonesVista = document.querySelectorAll('[data-catalogo-vista]');
+  botonesVista.forEach(button => button.addEventListener('click', () => {
+    if (!productosContainer) return;
+    productosContainer.classList.toggle('rs-catalog-list', button.dataset.catalogoVista === 'lista');
+    botonesVista.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  }));
+
   function renderizarMesas() {
     if (!mesasContainer) return;
     mesasContainer.innerHTML = '';
     const todasMesas = Array.isArray(mesas) ? mesas : [];
     const termino = String(filtroMesaRapido || '').toLowerCase().trim();
-    const mesasVisibles = !termino ? todasMesas : todasMesas.filter(m => {
+    const mesasVisibles = todasMesas.filter(m => {
+      if (filtroEstadoMesa && String(m.estado || "disponible").toLowerCase() !== filtroEstadoMesa) return false;
       const texto = [m.numero,m.ubicacion,m.estado,m.reserva && m.reserva.cliente_nombre].filter(Boolean).join(' ').toLowerCase();
       return texto.includes(termino);
     });
-    if (mesasCount) mesasCount.textContent = termino ? `${mesasVisibles.length}/${todasMesas.length}` : String(todasMesas.length);
+    const cantidadPaginas = Math.max(1, Math.ceil(mesasVisibles.length / mesasPorPagina));
+    paginaMesas = Math.max(1, Math.min(paginaMesas, cantidadPaginas));
+    if (navegadorMesas) {
+      navegadorMesas.hidden = cantidadPaginas === 1;
+      mostrarPaginas(document.getElementById('rs-mesas-pagina-actual'), paginaMesas, cantidadPaginas);
+      navegadorMesas.querySelector('[data-mesa-pagina="-1"]').disabled = paginaMesas === 1;
+      navegadorMesas.querySelector('[data-mesa-pagina="1"]').disabled = paginaMesas === cantidadPaginas;
+    }
+    if (mesasCount) mesasCount.textContent = (termino || filtroEstadoMesa) ? `${mesasVisibles.length}/${todasMesas.length}` : String(todasMesas.length);
     if (!todasMesas.length) {
       mesasContainer.innerHTML = `<div class="mesa-empty-state"><i class="fas fa-chair"></i><strong>Sin mesas</strong><span>Crea una con “Nueva”.</span></div>`;
       return;
@@ -3234,9 +2999,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       }
     };
 
-    mesasVisibles.forEach(mesa => {
+    mesasVisibles.slice((paginaMesas - 1) * mesasPorPagina, paginaMesas * mesasPorPagina).forEach(mesa => {
       const id       = mesa.id || mesa.mesa_id;
       const numero   = mesa.numero;
+      const nombreMesa = /^mesa\b/i.test(String(numero)) ? numero : 'Mesa ' + numero;
       const cap      = mesa.capacidad || 4;
       const ubic     = mesa.ubicacion || 'Interior';
       const estado   = (mesa.estado || 'disponible').toLowerCase();
@@ -3248,6 +3014,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       mesaElement.setAttribute('data-estado', estado);
       mesaElement.setAttribute('data-ocupada', estado === 'ocupada' ? '1' : '0');
       mesaElement.setAttribute('data-nombre', numero);
+      if (reserva) mesaElement.title = [reserva.cliente_nombre, reserva.fecha_reserva, reserva.hora_reserva?.slice(0, 5)].filter(Boolean).join(' · ');
 
       const reservaHtml = reserva ? `
         <div class="mesa-reserva-info">
@@ -3257,21 +3024,27 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
       mesaElement.innerHTML = `
         <div class="mesa-header mesa-header--clean">
-          <span class="mesa-numero">Mesa: ${escapeHtml(numero)}</span>
-          <div class="mesa-header-tools">
-            <span class="mesa-capacidad" title="Capacidad">${cap} <i class="fas fa-user"></i></span>
-            <div class="mesa-actions mesa-actions--inline">
-              ${estado === 'disponible' ? '<button class="btn-reservar-mesa" title="Reservar mesa" type="button" aria-label="Reservar mesa"><i class="fas fa-calendar-plus"></i></button>' : ''}
-              ${estado === 'reservada' ? '<button class="btn-cancelar-reserva" title="Cancelar reserva" type="button" aria-label="Cancelar reserva"><i class="fas fa-calendar-times"></i></button>' : ''}
-              ${estado === 'ocupada' ? '<button class="btn-liberar-mesa" title="Liberar mesa" type="button" aria-label="Liberar mesa"><i class="fas fa-door-open"></i></button>' : ''}
-              <button class="btn-icon btn-icon--sm btn-edit-mesa" title="Editar mesa" type="button" aria-label="Editar mesa"><i class="fas fa-pen"></i></button>
-              ${!['ocupada','reservada'].includes(estado) ? '<button class="btn-icon btn-icon--sm btn-delete-mesa" title="Eliminar mesa" type="button" aria-label="Eliminar mesa"><i class="fas fa-trash-alt"></i></button>' : ''}
-            </div>
+          <div class="rs-mesa-identidad">
+            <i class="fas fa-chair" aria-hidden="true"></i>
+            <span class="mesa-numero">${escapeHtml(nombreMesa)}</span>
           </div>
+          <span class="mesa-capacidad" title="Capacidad"><i class="fas fa-user-friends" aria-hidden="true"></i> ${cap}</span>
         </div>
+        ${tienePermisoRestaurante('restaurante_mesas') ? `
+          <div class="mesa-actions acciones-dropdown dropdown">
+            <button data-izzy-actions-icon-only title="Acciones de mesa" type="button" aria-label="Acciones de ${escapeHtml(nombreMesa)}" aria-haspopup="true" aria-expanded="false"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button>
+            <div class="dropdown-menu acciones-menu">
+              ${estado === 'disponible' ? '<button class="dropdown-item accion-item btn-reservar-mesa" type="button"><i class="fas fa-calendar-plus text-primary" aria-hidden="true"></i> Reservar mesa</button>' : ''}
+              ${estado === 'reservada' ? '<button class="dropdown-item accion-item btn-cancelar-reserva" type="button"><i class="fas fa-calendar-times text-warning" aria-hidden="true"></i> Cancelar reserva</button>' : ''}
+              ${estado === 'ocupada' ? '<button class="dropdown-item accion-item btn-liberar-mesa" type="button"><i class="fas fa-door-open text-success" aria-hidden="true"></i> Liberar mesa</button>' : ''}
+              <button class="dropdown-item accion-item btn-edit-mesa" type="button"><i class="fas fa-pen text-primary" aria-hidden="true"></i> Editar mesa</button>
+              ${!['ocupada','reservada'].includes(estado) ? '<button class="dropdown-item accion-item btn-delete-mesa" type="button"><i class="fas fa-trash-alt text-danger" aria-hidden="true"></i> Eliminar mesa</button>' : ''}
+            </div>
+          </div>` : ''}
         <div class="mesa-info">
-          <span class="mesa-ubicacion"><i class="fas fa-map-marker-alt"></i> ${escapeHtml(ubic)}</span>
-          <span class="mesa-estado estado ${estado}"><i class="${iconFor(estado)}"></i> ${estado.toUpperCase()}</span>
+          <span class="sr-only">${escapeHtml(ubic)}</span>
+          <span class="mesa-estado estado ${estado}"><i class="${iconFor(estado)}" aria-hidden="true"></i> ${estado === 'disponible' ? 'Libre' : estado === 'reservada' ? 'Reserva' : escapeHtml(estado)}</span>
+          ${estado === 'ocupada' && mesa.minutos_ocupada != null ? `<span class="rs-mesa-tiempo"><i class="fas fa-clock" aria-hidden="true"></i> ${Number(mesa.minutos_ocupada)} min</span>` : ''}
         </div>
         ${reservaHtml}`;
 
@@ -3303,8 +3076,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     showConfirm('Liberar mesa', texto, async ()=>{
       try{
         setButtonBusy(boton, true, '');
-        const r = await fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:`action=liberarMesa&mesa_id=${encodeURIComponent(mesaId)}`});
-        const d = await r.json();
+        const d = await restPost('liberarMesa', {mesa_id: mesaId});
         if (!d || !(d.ok || d.status)) throw new Error((d && (d.message || d.msg)) || 'No se pudo liberar la mesa');
         const actualId = Number((mesaSeleccionada && (mesaSeleccionada.id || mesaSeleccionada.mesa_id)) || mesaSeleccionada || 0);
         if (actualId === mesaId) {
@@ -3399,6 +3171,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
         // Se carga únicamente cuando el usuario lo confirma y SOLO desde servidor.
         cargarFacturaMesa(mesaId);
+        rsMobileSetStep('productos');
       });
       return;
     }
@@ -3435,10 +3208,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       setTipoFacturaRestaurante('contado',{silencioso:true});
       updateProductBadges();
       updateAccionPrincipalUI();
-      if(isMobileAssistantActive()){
-        rsMobileStep = 'servicio';
-        rsMobileUpdate();
-      }
+      if (isMobileAssistantActive()) rsMobileSetStep('productos');
     }
   }
 
@@ -3454,14 +3224,17 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     if (id) id.value = mesa.id || mesa.mesa_id || '';
     if (n) n.value  = mesa.numero || '';
     if (c) c.value  = mesa.capacidad || 4;
-    if (u) u.value  = mesa.ubicacion || 'Interior';
+    if (u) {
+      const salon=mesa.ubicacion || 'Interior';
+      if (u.options && !Array.from(u.options).some(o=>o.value===salon)) u.add(new Option(salon,salon));
+      u.value=salon;
+      $(u).trigger('change.select2');
+    }
     if (eSel) eSel.value = String(mesa.estado || 'disponible').toLowerCase()==='mantenimiento' ? 'mantenimiento' : 'disponible';
 
     limpiarValidacionFormulario('form-mesa');
 
-    if (modalMesa) modalMesa.style.display = 'block';
-    reinitSelect2InModal('#modal-mesa');
-    setTimeout(()=> n && n.focus(), 10);
+    if (modalMesa) abrirDialogoRestaurante(modalMesa);
   }
 
   function mostrarModalMesa() {
@@ -3477,14 +3250,8 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     if (c) c.value = '4';
     if (u) u.value = 'Interior';
     const eSel = document.getElementById('estado-mesa'); if (eSel) eSel.value = 'disponible';
-    if (modalMesa) modalMesa.style.display = 'block';
-    
-     // LIMPIAR VALIDACIÓN ANTES DE MOSTRAR
     limpiarValidacionFormulario('form-mesa');
-    // Añade esta línea:
-    reinitSelect2InModal('#modal-mesa');
-    
-    setTimeout(() => { if (n) { n.focus(); n.select && n.select(); } }, 10);
+    if (modalMesa) abrirDialogoRestaurante(modalMesa);
   }
 
   function eliminarMesaUI(mesa, boton) {
@@ -3541,6 +3308,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     showConfirm(accion === 'editar' ? 'Editar Mesa' : 'Nueva Mesa', mensaje, () => {
       const fd = new FormData();
       fd.append('action', mesaId ? 'updateMesa' : 'saveMesa');
+      fd.append('csrf',csrfSalon());
       if (mesaId) fd.append('mesa_id', mesaId);
       fd.append('numero', numeroMesa);
       fd.append('capacidad', capacidad);
@@ -3585,8 +3353,8 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   }
 
   function renderizarCategorias() {
-    if (!categoriasTabs) return;
-    categoriasTabs.innerHTML = '';
+    if (!categoriaCatalogo) return;
+    const seleccion = categoriaCatalogo.value;
 
     const estSel = estacionSeleccionadaUI();
     // Las pestañas de categoría siguen a los PRODUCTOS visibles de la estación.
@@ -3599,46 +3367,17 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       catsFiltradas = categorias.filter(c => idsVisibles.has(String(c.id)));
     }
 
-    const todasCategoria = document.createElement('div');
-    todasCategoria.className = 'categoria-tab active';
-    todasCategoria.textContent = 'Todas';
-    todasCategoria.addEventListener('click', () => {
-      document.querySelectorAll('.categoria-tab').forEach(tab => tab.classList.remove('active'));
-      todasCategoria.classList.add('active');
-      filtrarProductos(buscarProductoInput ? buscarProductoInput.value : '');
-    });
-    categoriasTabs.appendChild(todasCategoria);
-
-    catsFiltradas.forEach(categoria => {
-      const categoriaElement = document.createElement('div');
-      categoriaElement.className = 'categoria-tab';
-      categoriaElement.dataset.id = categoria.id;
-
-      const spanText = document.createElement('span');
-      spanText.textContent = categoria.nombre;
-      categoriaElement.appendChild(spanText);
-
-      const btnEditCat = document.createElement('button');
-      btnEditCat.className = 'edit-cat-btn';
-      btnEditCat.title = 'Editar categoría';
-      btnEditCat.type = 'button';
-      btnEditCat.innerHTML = '<i class="fas fa-pen"></i>';
-      btnEditCat.addEventListener('click', (e) => {
-        e.stopPropagation();
-        autorizarGestionRestaurante('Editar categoría', ()=>abrirEdicionCategoria(categoria), categoria.id || '');
-      });
-      categoriaElement.appendChild(btnEditCat);
-
-      categoriaElement.addEventListener('click', () => {
-        document.querySelectorAll('.categoria-tab').forEach(tab => tab.classList.remove('active'));
-        categoriaElement.classList.add('active');
-        filtrarProductos(buscarProductoInput ? buscarProductoInput.value : '', categoria.id);
-      });
-      categoriasTabs.appendChild(categoriaElement);
-    });
+    categoriaCatalogo.replaceChildren(
+      new Option('Todas las categorías',''),
+      ...catsFiltradas.map(categoria => new Option(categoria.nombre,categoria.id))
+    );
+    categoriaCatalogo.value = catsFiltradas.some(c => String(c.id) === seleccion) ? seleccion : '';
+    $(categoriaCatalogo).trigger('change.select2');
+    editarCategoriaCatalogo.hidden = !categoriaCatalogo.value;
   }
 
   function cargarProductos() {
+    productosContainer?.setAttribute("aria-busy", "true");
     return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -3647,7 +3386,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     .then(r => r.json())
     .then(async data => {
       if (data.status) {
-        productos = data.productos || [];
+        const contratoCombos = window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.includes('combos');
+        productos = (data.productos || []).filter(producto => contratoCombos || !producto.combo_id);
+        window.__comboProductoIds = new Set(productos.filter(producto => producto.combo_id).map(producto => Number(producto.productos_id)));
   
         // === CARGAR PROMOCIONES ===
         try {
@@ -3657,6 +3398,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         }
   
         renderizarProductos(productos);
+
   
         // Iniciar contador de promociones
         try {
@@ -3672,24 +3414,105 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
           renderizarCategorias();
         }
       } else {
-        showAlert('error', 'Error', 'No se pudieron cargar los productos');
+        throw new Error('No se pudieron cargar los productos');
       }
     })
-    .catch(() => { 
-      showAlert('error', 'Error', 'Error al cargar los productos'); 
-    });
+    .catch(error => {
+      if (!productosContainer) return;
+      console.error('[Restaurante] Catálogo:', error);
+      productosContainer.innerHTML = '<div class="rs-catalog-status" role="status"><strong>No se pudo cargar el catálogo.</strong><button type="button" class="btn btn-primary">Volver a intentar</button></div>';
+      productosContainer.querySelector('button').addEventListener('click', event => {
+        event.currentTarget.disabled = true;
+        cargarProductos();
+      });
+    })
+    .finally(() => productosContainer?.setAttribute('aria-busy', 'false'));
   }
-      
-  function renderizarProductos(productosList) {
+
+  const catalogoPaginado = { pagina: 1, lista: [], tipo: 'todos' };
+  const claveFavoritos = `izzy.restaurante.favoritos.${window.REST_DB}.${window.REST_EMPRESA}.${window.REST_COLABORADOR_ID}`;
+  let favoritos = new Set();
+  try {
+    const registro = JSON.parse(localStorage.getItem(claveFavoritos) || '[]');
+    if (Array.isArray(registro)) favoritos = new Set(registro.filter(Number.isSafeInteger));
+  } catch (_) {}
+
+
+  function paginarCatalogo(lista, conservar) {
+    const nav = document.getElementById('rs-catalogo-paginacion');
+    if (!nav) return lista;
+    const anteriores = catalogoPaginado.lista;
+    if (!conservar && (lista.length !== anteriores.length || lista.some((p,i) => p.productos_id !== anteriores[i]?.productos_id))) {
+      catalogoPaginado.pagina = 1;
+    }
+    catalogoPaginado.lista = lista;
+    const selector = document.getElementById('rs-catalogo-limite');
+    const opcionTodos = selector.querySelector('[value=todos]');
+    const textoTodos = 'Todos (' + lista.length + ')';
+    if (opcionTodos.textContent !== textoTodos) {
+      const todosSeleccionado = opcionTodos.selected;
+      opcionTodos.replaceWith(new Option(textoTodos,'todos',false,todosSeleccionado));
+      $(selector).trigger('change.select2');
+    }
+    const limite = Number(selector.value) || Math.max(1,lista.length);
+    const max = Math.max(1,Math.ceil(lista.length/limite));
+    const pagina = Math.min(max,Math.max(1,catalogoPaginado.pagina));
+    catalogoPaginado.pagina = pagina;
+    const primero = (pagina-1)*limite;
+    const ultimo = Math.min(primero + limite,lista.length);
+    document.getElementById('rs-catalogo-conteo').textContent = lista.length
+      ? 'Mostrando ' + (primero+1) + '–' + ultimo + ' de ' + lista.length + ' productos' : 'Sin productos';
+    mostrarPaginas(document.getElementById('rs-catalogo-pagina'), pagina, max);
+    nav.querySelector('[data-catalogo-pagina="-1"]').disabled = pagina === 1;
+    nav.querySelector('[data-catalogo-pagina="1"]').disabled = pagina === max;
+    return lista.slice(primero,ultimo);
+  }
+
+  if (matchMedia('(min-width:900px) and (max-width:1249px)').matches) {
+    const limiteCatalogo = document.getElementById('rs-catalogo-limite');
+    $(limiteCatalogo).val('6').trigger('change.select2');
+  }
+  $('#rs-catalogo-limite').on('change.restLimite', () => {
+    catalogoPaginado.pagina = 1;
+    renderizarProductos(catalogoPaginado.lista,true);
+  });
+  document.getElementById('rs-catalogo-paginacion')?.addEventListener('click', evento => {
+    const boton = evento.target.closest('[data-catalogo-pagina],[data-rs-pagina]');
+    if (!boton || boton.disabled) return;
+    catalogoPaginado.pagina = boton.dataset.rsPagina ? Number(boton.dataset.rsPagina) : catalogoPaginado.pagina + Number(boton.dataset.catalogoPagina);
+    renderizarProductos(catalogoPaginado.lista,true);
+  });
+  document.getElementById('rs-catalogo-tipos')?.addEventListener('click', evento => {
+    const boton = evento.target.closest('[data-catalogo-tipo]');
+    if (!boton) return;
+    catalogoPaginado.tipo = boton.dataset.catalogoTipo;
+    if (catalogoPaginado.tipo === 'todos' && estacionSeleccionadaUI() !== 'todas') {
+      const todas = document.getElementById('fil-est-todas');
+      todas.checked = true;
+      renderizarCategorias();
+    }
+    for (const control of boton.parentElement.querySelectorAll('button')) {
+      control.setAttribute('aria-pressed',String(control === boton));
+    }
+    filtrarProductos(document.getElementById('buscar-producto')?.value || '',categoriaCatalogo?.value || null);
+  });
+
+  function renderizarProductos(productosList, conservarPagina = false) {
+    productosList = paginarCatalogo(Array.isArray(productosList) ? productosList : [], conservarPagina);
     if (!productosContainer) return;
     productosContainer.innerHTML = '';
   
-    if (!Array.isArray(productosList) || !productosList.length) {
+    if (!productosList.length) {
+      const sinFavoritos = catalogoPaginado.tipo === 'favoritos' && favoritos.size === 0;
+      const sinCatalogo = !Array.isArray(productos) || !productos.length;
+      const titulo = sinFavoritos ? 'Sin favoritos' : sinCatalogo ? 'Sin productos' : 'Sin coincidencias';
+      const consejo = sinFavoritos ? 'Marca el corazón de una tarjeta para guardarla.'
+        : sinCatalogo ? 'El catálogo aún no tiene productos disponibles.' : 'Prueba otra búsqueda o cambia los filtros.';
       productosContainer.innerHTML = `
         <div class="state-empty">
-          <div class="icon"><i class="fas fa-shopping-basket"></i></div>
-          <h4>Sin productos</h4>
-          <p>Agrega uno con el botón "Nuevo producto".</p>
+          <div class="icon"><i class="fas fa-shopping-basket" aria-hidden="true"></i></div>
+          <h4>${titulo}</h4>
+          <p>${consejo}</p>
         </div>`;
       return;
     }
@@ -3710,6 +3533,8 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       productoElement.className = 'producto-item';
       if (!productoElement.style.position) productoElement.style.position = 'relative';
       productoElement.setAttribute('data-producto-id', String(producto.productos_id));
+      const promoData = promocionProducto(producto.productos_id);
+      const fotoPromocion = urlImagenPromocion(promoData);
   
       // Acciones (editar)
       const actions = document.createElement('div');
@@ -3720,20 +3545,52 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       btnZoom.title = 'Ver imagen';
       btnZoom.setAttribute('aria-label','Ver imagen de '+(producto.nombre||'producto'));
       btnZoom.innerHTML = '<i class="fas fa-search-plus"></i>';
-      btnZoom.addEventListener('click', (e) => {
-        e.stopPropagation();
-        abrirFotoProducto(producto);
+      const archivoReal = producto.file_name && !/^(image_preview|sin[_-]imagen|no[_-]image)\./i.test(producto.file_name);
+      const fotoCompleta = fotoPromocion || (archivoReal ? BASE + 'vistas/plantilla/img/products/' + encodeURIComponent(producto.file_name) : '');
+      if (fotoCompleta) {
+        btnZoom.hidden = true;
+        btnZoom.classList.add('iv-trigger');
+        btnZoom.dataset.ivSrc = fotoCompleta;
+        btnZoom.dataset.ivTitle = producto.nombre || 'Producto';
+        actions.appendChild(btnZoom);
+      }
+
+      const favorito = document.createElement('button');
+      favorito.type = 'button';
+      favorito.className = 'btn-icon btn-icon--sm rs-producto-favorito';
+      favorito.innerHTML = '<i class="fas fa-heart" aria-hidden="true"></i>';
+      const idFavorito = Number(producto.productos_id);
+      const pintarFavorito = () => {
+        const marcado = favoritos.has(idFavorito);
+        const etiqueta = (marcado ? 'Quitar de favoritos: ' : 'Añadir a favoritos: ') + producto.nombre;
+        favorito.setAttribute('aria-pressed', String(marcado));
+        favorito.setAttribute('aria-label', etiqueta);
+        favorito.title = etiqueta;
+      };
+      pintarFavorito();
+      favorito.addEventListener('click', event => {
+        event.stopPropagation();
+        if (!favoritos.delete(idFavorito)) favoritos.add(idFavorito);
+        try { localStorage.setItem(claveFavoritos, JSON.stringify(Array.from(favoritos))); } catch (_) {}
+        if (catalogoPaginado.tipo === 'favoritos') {
+          const filtro = document.querySelector('[data-catalogo-tipo=favoritos]');
+          filtro?.click();
+          filtro?.focus();
+        } else {
+          pintarFavorito();
+        }
       });
-      actions.appendChild(btnZoom);
+      actions.appendChild(favorito);
 
       const btnEditar = document.createElement('button');
       btnEditar.type = 'button';
       btnEditar.className = 'btn-icon btn-icon--sm btn-edit-producto-admin';
+      btnEditar.style.display = tienePermisoRestaurante('restaurante_productos') ? '' : 'none';
       btnEditar.title = 'Editar';
       btnEditar.innerHTML = '<i class="fas fa-pen"></i>';
       btnEditar.addEventListener('click', (e) => {
         e.stopPropagation();
-        autorizarGestionRestaurante('Editar producto', ()=>abrirEdicionProducto(producto), producto.productos_id || '');
+        autorizarGestionRestaurante('Editar producto', ()=>window.productosEditar(producto, true), producto.productos_id || '');
       });
       actions.appendChild(btnEditar);
       productoElement.appendChild(actions);
@@ -3743,23 +3600,38 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       imagenContainer.className = 'producto-imagen-container';
       const imagenDiv = document.createElement('div');
       imagenDiv.className = 'producto-imagen';
-      if (producto.file_name) {
+      const marcarSinImagen = () => {
+        btnZoom.remove();
+        imagenDiv.classList.add('sin-imagen');
+        const icono = document.createElement('i');
+        icono.className = 'fas fa-box-open';
+        icono.setAttribute('aria-hidden','true');
+        imagenDiv.replaceChildren(icono);
+      };
+      if (fotoPromocion || archivoReal) {
         const img = document.createElement('img');
-        img.src = `${SERVERURL}vistas/plantilla/img/products/${producto.file_name}?${Date.now()}`;
+        const file = /^(?:pos_)[0-9a-f]{32}\.(webp|png)$/.test(producto.file_name) ? 'thumb_' + producto.file_name : producto.file_name;
+        const fotoProducto = producto.file_name ? `${SERVERURL}vistas/plantilla/img/products/${encodeURIComponent(file)}` : '';
+        img.src = fotoPromocion || fotoProducto;
         img.alt = producto.nombre;
         img.className = 'imagen-producto';
         img.loading = 'lazy';
-        img.onerror = function () { this.remove(); imagenDiv.classList.add('sin-imagen'); };
+        img.addEventListener('load', () => {
+          btnZoom.hidden = false;
+          if (fotoProducto && img.src === fotoProducto && archivoReal) {
+            btnZoom.dataset.ivSrc = BASE + 'vistas/plantilla/img/products/' + encodeURIComponent(producto.file_name);
+          }
+        });
+        img.addEventListener('error', () => {
+          if (fotoPromocion && fotoProducto && archivoReal && img.src !== fotoProducto) img.src = fotoProducto;
+          else marcarSinImagen();
+        });
         imagenDiv.appendChild(img);
       } else {
-        imagenDiv.classList.add('sin-imagen');
+        marcarSinImagen();
       }
   
       // Badge de promo (si hay)
-      let promoData = PROMOS_VIGENTES[ Number(producto.productos_id) ];
-      if (Array.isArray(promoData) && promoData.length) {
-        promoData = promoData.sort((a,b)=> (b.prioridad||0)-(a.prioridad||0))[0];
-      }
       if (promoData) {
         const wrap = document.createElement('div');
         wrap.innerHTML = buildPromoBadge(promoData);
@@ -3798,27 +3670,32 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
           </div>`;
       }
   
-      const estacionHtml = usaComandasOperacion() ? `
+      const estacion = normalizeEstacion(producto);
+      const estacionHtml = usaComandasOperacion() && estacion !== 'ninguna' ? `
         <div class="producto-meta-line">
-          <span class="producto-estacion-badge producto-estacion-${normalizeEstacion(producto)}">
-            <i class="${normalizeEstacion(producto)==='barra'?'fas fa-glass-martini-alt':'fas fa-utensils'}"></i>
-            ${escapeHtml(etiquetaEstacion(normalizeEstacion(producto)==='barra'?'barra':'cocina'))}
+          <span class="producto-estacion-badge producto-estacion-${estacion}">
+            <i class="${estacion==='barra'?'fas fa-glass-martini-alt':'fas fa-utensils'}"></i>
+            ${escapeHtml(etiquetaEstacion(estacion))}
           </span>
         </div>` : '';
       contenidoDiv.innerHTML = `
         ${comboBadge}
         ${nombreHtml}
+        <span class="rs-en-comanda"><i class="fas fa-check-circle" aria-hidden="true"></i> En comanda</span>
         ${estacionHtml}
         ${descHtml}
-        ${preciosHtml}
+        <div class="rs-producto-compra">${preciosHtml}</div>
       `;
       productoElement.appendChild(contenidoDiv);
   
       // Botón Agregar
       const btnAgregar = document.createElement('button');
       btnAgregar.className = 'btn-agregar';
-      btnAgregar.innerHTML = '<i class="fas fa-cart-plus"></i> Agregar';
-      productoElement.appendChild(btnAgregar);
+      btnAgregar.type = 'button';
+      btnAgregar.setAttribute('aria-label', 'Agregar ' + producto.nombre);
+      btnAgregar.title = 'Agregar ' + producto.nombre;
+      btnAgregar.innerHTML = '<i class="fas fa-cart-plus" aria-hidden="true"></i><span>Agregar</span>';
+      contenidoDiv.querySelector(".rs-producto-compra").appendChild(btnAgregar);
   
       // Payload para comanda
       const datosProducto = {
@@ -3828,6 +3705,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         descripcion: producto.descripcion || '',
         imagen: producto.file_name ? `${SERVERURL}vistas/plantilla/img/products/${producto.file_name}` : `${SERVERURL}vistas/plantilla/img/products/image_preview.png`,
         categoria_id: producto.categoria_id,
+        isv_venta: Number(producto.isv_venta),
         isv1: parseInt(producto.isv1 || 0) === 1,
         isv2: parseInt(producto.isv2 || 0) === 1,
         para_cocina: normalizeEstacion(producto) === 'cocina' ? 1 : 0,
@@ -3846,42 +3724,275 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   }  
 
   function comboPorProductoId(productoId){
-    return (combos || []).find(c =>
+    const combo = (combos || []).find(c =>
       Number(c.productos_id || c.producto_id || 0) === Number(productoId || 0)
       && Number(c.activo == null ? 1 : c.activo) === 1
-    ) || null;
+    );
+    if (combo) return combo;
+    return productoMaestroPorId(productoId)?.combo_id ? productoMaestroPorId(productoId) : null;
+  }
+
+
+  async function abrirPersonalizacionRestaurante(producto) {
+    const dialogo = document.getElementById('rs-personalizar');
+    if (dialogo.open) return false;
+    const form = dialogo.querySelector('form');
+    const estado = dialogo.querySelector('[role="status"]');
+    const opciones = document.getElementById('rs-personalizar-ingredientes');
+    const cantidad = document.getElementById('rs-personalizar-cantidad');
+    const nota = document.getElementById('rs-personalizar-nota');
+    const total = document.getElementById('rs-personalizar-total');
+    const enviar = form.querySelector('[type="submit"]');
+    form.reset();
+    opciones.replaceChildren();
+    total.textContent = '';
+    estado.textContent = 'Consultando ingredientes…';
+    document.getElementById('rs-personalizar-producto').textContent = producto.nombre;
+    const foto = document.getElementById('rs-personalizar-foto');
+    foto.hidden = !producto.imagen;
+    if (producto.imagen) foto.src = producto.imagen;
+    enviar.disabled = true;
+    dialogo.showModal();
+
+    let activo = true;
+    let ocupado = false;
+    const nombres = {};
+    const cerrar = () => { if (!ocupado) dialogo.close(); };
+    for (const boton of dialogo.querySelectorAll('[data-personalizacion-cerrar]')) boton.onclick = cerrar;
+    dialogo.oncancel = evento => { evento.preventDefault(); cerrar(); };
+    dialogo.onclose = () => { activo = false; form.onsubmit = null; form.oninput = null; };
+    const recetaRespuesta = await restPost('loadRecetaRestaurante',{productos_id:producto.id}).catch(() => null);
+    if (!activo) return false;
+    const receta = recetaRespuesta?.receta;
+    if (!receta || receta.modo !== 'preparacion') {
+      estado.textContent = 'Esta preparación ya no está disponible. Actualiza el catálogo.';
+      return false;
+    }
+
+    function agregarOpciones(titulo,lineas) {
+      if (!lineas.length) return;
+      const grupo = document.createElement('fieldset');
+      const leyenda = document.createElement('legend');
+      leyenda.textContent = titulo;
+      grupo.append(leyenda);
+      for (const linea of lineas) {
+        const etiqueta = document.createElement('label');
+        etiqueta.className = 'rs-personalizacion-opcion';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = linea.insumo_id;
+        input.dataset.tipo = linea.tipo;
+        input.dataset.adicional = linea.adicional;
+        input.dataset.producto = linea.productos_id;
+        input.dataset.sustituye = linea.sustituye_id;
+        input.checked = linea.tipo === 'base';
+        input.disabled = linea.tipo === 'base' && Number(linea.removible) !== 1;
+        const aumento = Number(linea.adicional) > 0 ? ' · + L ' + Number(linea.adicional).toFixed(2) : '';
+        const texto = linea.tipo === 'sustitucion'
+          ? (nombres[linea.sustituye_id] || 'Ingrediente') + ' por ' + linea.nombre
+          : linea.nombre;
+        etiqueta.append(input,texto+aumento);
+        grupo.append(etiqueta);
+      }
+      opciones.append(grupo);
+    }
+
+    for (const insumo of receta.insumos) {
+      if (insumo.tipo === 'base') nombres[insumo.productos_id] = insumo.nombre;
+    }
+    agregarOpciones('Incluidos',receta.insumos.filter(i => i.tipo === 'base'));
+    agregarOpciones('Extras',receta.insumos.filter(i => i.tipo === 'extra'));
+    agregarOpciones('Sustituciones',receta.insumos.filter(i => i.tipo === 'sustitucion'));
+
+    function mostrarTotal() {
+      const adicionales = Array.from(opciones.querySelectorAll('input:checked')).reduce((precio,input) =>
+        precio + (input.dataset.tipo === 'base' ? 0 : Number(input.dataset.adicional)),0);
+      total.textContent = 'Total L ' + ((Number(receta.precio_venta)+adicionales)*Number(cantidad.value || 1)).toFixed(2);
+    }
+    form.oninput = evento => {
+      const input = evento.target;
+      if (input.dataset.tipo === 'sustitucion' && input.checked) {
+        for (const otro of opciones.querySelectorAll('[data-tipo="sustitucion"]')) {
+          if (otro !== input && otro.dataset.sustituye === input.dataset.sustituye) otro.checked = false;
+        }
+        for (const base of opciones.querySelectorAll('[data-tipo="base"]')) {
+          if (base.dataset.producto === input.dataset.sustituye) base.checked = true;
+        }
+      }
+      if (input.dataset.tipo === 'base' && !input.checked) {
+        for (const otro of opciones.querySelectorAll('[data-tipo="sustitucion"]')) {
+          if (otro.dataset.sustituye === input.dataset.producto) otro.checked = false;
+        }
+      }
+      mostrarTotal();
+    };
+    mostrarTotal();
+    estado.textContent = '';
+    enviar.disabled = false;
+
+    form.onsubmit = async evento => {
+      evento.preventDefault();
+      if (ocupado) return;
+      ocupado = true;
+      enviar.disabled = true;
+      const ids = selector => Array.from(opciones.querySelectorAll(selector), input => Number(input.value));
+      const seleccion = {
+        retirados:ids('[data-tipo="base"]:not(:checked)'),
+        extras:ids('[data-tipo="extra"]:checked'),
+        sustituciones:ids('[data-tipo="sustitucion"]:checked'),
+        nota:nota.value.trim()
+      };
+      try {
+        const d = await restPost('cotizarPersonalizacionRestaurante',{productos_id:producto.id,
+          receta_id:receta.receta_id,seleccion:JSON.stringify(seleccion),cantidad:cantidad.value});
+        if (!d?.status) throw Error(d?.message || 'No se pudo calcular la preparación.');
+        const linea = crypto.randomUUID();
+        const imp = d.personalizacion;
+        const unidades = Number(cantidad.value);
+        comandaItems.push({ producto:{...producto,descripcion:imp.instrucciones.join(' · ')}, cantidad:unidades,
+          precio:Number(imp.precio),total:unidades*Number(imp.precio), linea, receta_id:imp.receta_id,seleccion:imp.seleccion,
+          instrucciones:imp.instrucciones,...precioPromocionalParaComanda(producto) });
+        actualizarComandaUI();
+        if (isMobileAssistantActive()) rsMobileUpdate();
+        dialogo.close();
+      } catch (error) {
+        estado.textContent = error.message;
+      } finally {
+        enviar.disabled = false;
+        ocupado = false;
+      }
+    };
+    return true;
   }
 
   async function agregarProductoConValidacionCombo(datosProducto){
-    const combo=comboPorProductoId(datosProducto && datosProducto.id);
-    if(!combo){ agregarProductoComanda(datosProducto); return true; }
+    const producto = productoMaestroPorId(datosProducto?.id);
+    const recetaId = Number(producto?.receta_preparacion_id || 0);
+    if (recetaId) {
+      const contratado = window.REST_PRODUCTO?.producto !== 'pos' || window.REST_PRODUCTO?.capacidades?.includes('personalizaciones');
+      if (contratado) return abrirPersonalizacionRestaurante(datosProducto);
+      agregarProductoComanda(datosProducto, recetaId);
+      return true;
+    }
 
-    const actual=(comandaItems||[]).find(it =>
-      Number(it.productos_id || it.producto_id || (it.producto&&it.producto.id) || 0) === Number(datosProducto.id)
-    );
-    const cantidad=Math.max(1,Number(actual&&actual.cantidad||0)+1);
-
-    try{
-      const d=await $.ajax({
-        type:'POST',
-        url:BASE+'core/facturasRestaurante/facturasRestauranteAjax.php',
-        dataType:'json',
-        data:{action:'calcularDisponibilidadCombo',combo_id:Number(combo.combo_id||combo.id||0),cantidad}
-      });
-      if(!d||!d.status) throw new Error((d&&(d.message||d.msg))||'No se pudo validar el inventario del combo.');
-      if(String(d.alcanza_para||'').toLowerCase()!=='si'){
-        showAlert('warning','Combo sin inventario suficiente',`Disponibles: ${Number(d.disponibles||0)}. Revise los componentes del combo.`);
-        return false;
-      }
+    if (!comboPorProductoId(datosProducto?.id)) {
       agregarProductoComanda(datosProducto);
       return true;
-    }catch(e){
-      showAlert('error','Inventario del combo',e.message||'No se pudo validar la disponibilidad.');
-      return false;
     }
+    return abrirComboVenta(datosProducto);
   }
 
-  function filtrarProductos(termino, categoriaId = null) {
+  async function abrirComboVenta(producto) {
+    const dialogo = document.getElementById('rs-combo-venta');
+    if (dialogo.open) return false;
+    const formulario = dialogo.querySelector('form');
+    const estado = dialogo.querySelector('[data-combo-estado]');
+    const componentes = dialogo.querySelector('[data-combo-componentes]');
+    const enviar = formulario.querySelector('[type=submit]');
+    const cerrar = () => { if (!ocupado) dialogo.close(); };
+    let ocupado = false;
+    let config;
+    enviar.disabled = true;
+    formulario.onsubmit = null;
+    dialogo.oncancel = evento => { evento.preventDefault(); cerrar(); };
+    for (const boton of dialogo.querySelectorAll('[data-combo-cerrar]')) boton.onclick = cerrar;
+    dialogo.querySelector('[data-combo-nombre]').textContent = producto.nombre;
+    componentes.replaceChildren();
+    estado.textContent = 'Consultando componentes…';
+    dialogo.showModal();
+    try{
+      const datos = await restPost('loadComboVenta',{productos_id:producto.id});
+      if (!dialogo.open) return false;
+      if (!datos?.status) throw new Error(datos?.message || 'No se pudo consultar el combo.');
+      config = datos.config;
+      for (const parte of config.componentes) {
+        const bloque = document.createElement('fieldset');
+        bloque.dataset.componente = parte.combo_detalle_id;
+        const titulo = document.createElement('legend');
+        titulo.textContent = parte.nombre;
+        bloque.append(titulo);
+        const fijo = Number(parte.obligatorio) === 1;
+        const etiqueta = document.createElement('label');
+        etiqueta.className = 'rs-personalizacion-opcion';
+        const opcion = document.createElement('input');
+        opcion.type = 'checkbox';
+        opcion.dataset.opcion = '';
+        opcion.checked = fijo;
+        opcion.disabled = fijo;
+        const adicional = Number(parte.precio_extra);
+        etiqueta.append(opcion, fijo ? 'Incluido' : 'Añadir' + (adicional ? ' · + L ' + adicional.toFixed(2) : ''));
+        bloque.append(etiqueta);
+        const ingredientes = document.createElement('fieldset');
+        ingredientes.dataset.ingredientes = '';
+        ingredientes.disabled = !fijo;
+        for (const insumo of parte.ingredientes || []) {
+          const etiquetaInsumo = document.createElement('label');
+          etiquetaInsumo.className = 'rs-personalizacion-opcion';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = insumo.insumo_id;
+          input.dataset.tipo = insumo.tipo;
+          input.dataset.producto = insumo.productos_id;
+          input.dataset.sustituye = insumo.sustituye_id;
+          input.checked = insumo.tipo === 'base';
+          input.disabled = insumo.tipo === 'base' && Number(insumo.removible) !== 1;
+          const base = parte.ingredientes.find(i => i.tipo === 'base' && Number(i.productos_id) === Number(insumo.sustituye_id));
+          const texto = insumo.tipo === 'extra' ? 'Extra ' + insumo.nombre
+            : insumo.tipo === 'sustitucion' ? (base?.nombre || 'Ingrediente') + ' por ' + insumo.nombre : insumo.nombre;
+          const precio = Number(insumo.adicional);
+          etiquetaInsumo.append(input,texto + (precio ? ' · + L ' + precio.toFixed(2) : ''));
+          ingredientes.append(etiquetaInsumo);
+        }
+        opcion.onchange = () => { ingredientes.disabled = !opcion.checked; };
+        if (ingredientes.childElementCount) bloque.append(ingredientes);
+        componentes.append(bloque);
+      }
+      estado.textContent = 'Precio base ' + rsFacturaMoney(config.precio);
+      enviar.disabled = !config.componentes.length;
+      if (matchMedia('(pointer:fine)').matches) componentes.querySelector('input:not(:disabled)')?.focus();
+    }catch(e){
+      estado.textContent = e.message;
+      return false;
+    }
+    formulario.onsubmit = async evento => {
+      evento.preventDefault();
+      if (ocupado) return;
+      ocupado = true;
+      enviar.disabled = true;
+      const seleccion = {version:Number(config.version_actual),opciones:[],ajustes:{}};
+      for (const bloque of componentes.children) {
+        const opcion = bloque.querySelector('[data-opcion]');
+        if (!opcion.checked) continue;
+        const id = Number(bloque.dataset.componente);
+        if (!opcion.disabled) seleccion.opciones.push(id);
+        const ids = selector => Array.from(bloque.querySelectorAll(selector),control => Number(control.value));
+        const ajustes = {
+          retirados:ids('[data-tipo=base]:not(:checked)'),
+          extras:ids('[data-tipo=extra]:checked'),
+          sustituciones:ids('[data-tipo=sustitucion]:checked')
+        };
+        if (Object.values(ajustes).some(lista => lista.length)) seleccion.ajustes[id] = ajustes;
+      }
+      try {
+        const datos = await restPost('cotizarComboVenta',{productos_id:producto.id,combo:JSON.stringify(seleccion)});
+        if (!datos?.status) throw new Error(datos?.message || 'No se pudo añadir el combo.');
+        const precio = Number(datos.precio);
+        const oferta = precioPromocionalParaComanda({...producto,precio:Number(config.precio)});
+        comandaItems.push({producto,cantidad:1,precio,total:precio,linea:crypto.randomUUID(),
+          combo:seleccion,instrucciones:datos.instrucciones,...oferta});
+        actualizarComandaUI();
+        dialogo.close();
+      } catch (error) {
+        estado.textContent = error.message;
+      } finally {
+        ocupado = false;
+        enviar.disabled = false;
+      }
+    };
+    return true;
+  }
+
+  function filtrarProductos(termino, categoriaId = null, conservarPagina = false) {
     let productosFiltrados = Array.isArray(productos) ? productos.slice() : [];
 
     // La estación operativa viene del PRODUCTO; la categoría solo organiza el catálogo.
@@ -3895,17 +4006,28 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       const t = String(termino).toLowerCase().trim();
       productosFiltrados = productosFiltrados.filter(p =>
         (p.nombre && String(p.nombre).toLowerCase().includes(t)) ||
-        (p.descripcion && String(p.descripcion).toLowerCase().includes(t))
+        (p.descripcion && String(p.descripcion).toLowerCase().includes(t)) ||
+        [p.barCode, p.codigo, p.referencia].some(valor => String(valor || '').toLowerCase().includes(t))
       );
     }
 
+    categoriaId ||= categoriaCatalogo?.value;
     if (categoriaId) {
       productosFiltrados = productosFiltrados.filter(p =>
         parseInt(p.categoria_id, 10) === parseInt(categoriaId, 10)
       );
     }
 
-    renderizarProductos(productosFiltrados);
+    if (catalogoPaginado.tipo === 'combos') {
+      productosFiltrados = productosFiltrados.filter(p => window.__comboProductoIds?.has(Number(p.productos_id)));
+    } else if (catalogoPaginado.tipo === 'productos') {
+      productosFiltrados = productosFiltrados.filter(p => !Number(p.combo_id) && !window.__comboProductoIds?.has(Number(p.productos_id)));
+    } else if (catalogoPaginado.tipo === 'favoritos') {
+      productosFiltrados = productosFiltrados.filter(p => favoritos.has(Number(p.productos_id)));
+    } else if (catalogoPaginado.tipo === 'promociones') {
+      productosFiltrados = productosFiltrados.filter(p => Boolean(PROMOS_VIGENTES[Number(p.productos_id)]));
+    }
+    renderizarProductos(productosFiltrados, conservarPagina);
   }
 
   function tryBarcodeAdd(code){
@@ -3921,6 +4043,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       descripcion: prod.descripcion || '',
       imagen: prod.file_name ? `${SERVERURL}vistas/plantilla/img/products/${prod.file_name}` : `${SERVERURL}vistas/plantilla/img/products/image_preview.png`,
       categoria_id: prod.categoria_id,
+      isv_venta: Number(prod.isv_venta),
       isv1: parseInt(prod.isv1 || 0) === 1,
       isv2: parseInt(prod.isv2 || 0) === 1,
       para_cocina: normalizeEstacion(prod) === 'cocina' ? 1 : 0,
@@ -3979,7 +4102,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
           const form = document.getElementById('form-nuevo-cliente');
           if (form){ form.reset(); form.classList.remove('was-validated'); }
           (document.getElementById('cli-id')||{}).value = '';
-          const t = document.getElementById('titulo-modal-cliente'); if (t) t.textContent = 'Nuevo Cliente';
+          const t = document.querySelector('#titulo-modal-cliente > span'); if (t) t.textContent = 'Nuevo cliente';
           const inp = document.getElementById('cli-nombre'); if (inp){ inp.focus({preventScroll:true}); inp.select?.(); }
         } else if (prevFocusEl && typeof prevFocusEl.focus === 'function'){
           // EDICIÓN: mantener foco donde estaba
@@ -4064,132 +4187,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   // ===================================================================
   // PRODUCTO: guardar (no limpia en edición; sí limpia cuando es nuevo)
   // ===================================================================
-  function guardarProductoBasico(){
-    const { inpNombre, inpDesc, selCat, inpPrecio, chkISV1, chkISV2 } = getProdControls();
-
-    const lastEstacion = (document.querySelector('input[name="prodEstacion"]:checked')?.value || 'cocina').toLowerCase();
-
-    if (!validateForm('form-producto')) return;
-
-    const id     = (document.getElementById('prod-id')||{}).value || '';
-    const nombre = (inpNombre||{}).value?.trim() || '';
-    const desc   = (inpDesc||{}).value?.trim() || '';
-    const catId  = (selCat||{}).value || '';
-    const precio = parseFloat((inpPrecio||{}).value || '0') || 0;
-    const isv1   = !!(chkISV1||{}).checked;
-    const isv2   = !!(chkISV2||{}).checked;
-
-    const esEdicion   = !!id;
-    const titulo      = esEdicion ? 'Editar Producto' : 'Nuevo Producto';
-    const mensaje     = esEdicion
-      ? `¿Está seguro que desea editar el producto "${nombre}"?`
-      : `¿Está seguro que desea guardar el nuevo producto "${nombre}"?`;
-    const prevFocusEl = document.activeElement;
-
-    showConfirm(titulo, mensaje, async () => {
-      const saveBtn = document.getElementById('btn-guardar-producto');
-      if (saveBtn && saveBtn.disabled) return;
-      try{
-        setButtonBusy(saveBtn, true, esEdicion ? 'Actualizando…' : 'Guardando…');
-        const fd = new FormData();
-        fd.append('action', esEdicion ? 'updateProductoBasico' : 'saveProductoBasico');
-        if (esEdicion) fd.append('productos_id', String(parseInt(id,10)));
-        fd.append('nombre', nombre);
-        fd.append('descripcion', desc);
-        fd.append('categoria_id', String(parseInt(catId,10)));
-        fd.append('precio_venta', String(precio.toFixed(2)));
-        fd.append('isv1', isv1 ? '1' : '0');
-        fd.append('isv2', isv2 ? '1' : '0');
-        fd.append('estacion', lastEstacion);
-
-        const file = (typeof getProductoImagenFile === 'function') ? getProductoImagenFile() : null;
-        if (file) fd.append('imagen_producto', file);
-
-        const resp = await fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', { method:'POST', body: fd });
-        let d = null; try { d = await resp.json(); } catch(_) {}
-        if (!d || !d.status){
-          showAlert('error','Error', (d && (d.message||d.msg)) || 'No se pudo guardar'); return;
-        }
-
-        showAlert('success','Éxito', esEdicion ? 'Producto actualizado' : 'Producto guardado');
-
-        if (!esEdicion){
-          // NUEVO: limpiar + preparar para otro
-          const form = document.getElementById('form-producto');
-          if (form){ form.reset(); form.classList.remove('was-validated'); }
-          const elId = document.getElementById('prod-id'); if (elId) elId.value = '';
-          const t = document.getElementById('titulo-modal-producto'); if (t) t.textContent = 'Nuevo Producto';
-          if (typeof resetProductoImagen === 'function') resetProductoImagen();
-
-          // restaurar estación y recargar categorías seleccionando la primera
-          const r = document.querySelector(`input[name="prodEstacion"][value="${lastEstacion}"]`);
-          if (r){ r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); }
-
-          const cargar = (typeof cargarCategoriasProductoPorEstacion === 'function')
-                        ? cargarCategoriasProductoPorEstacion
-                        : (typeof cargarCategoriasPorEstacion === 'function')
-                          ? cargarCategoriasPorEstacion
-                          : (typeof filtrarSelectCategoriasPorEstacion === 'function')
-                            ? filtrarSelectCategoriasPorEstacion
-                            : null;
-
-          const seleccionarPrimera = () => {
-            const sel = document.getElementById('prod-categoria');
-            if (!sel) return;
-            let firstVal = '';
-            for (let i=0;i<sel.options.length;i++){
-              const op = sel.options[i];
-              if (!op.disabled && op.value !== ''){ firstVal = op.value; break; }
-            }
-            if (!firstVal) return;
-            if (window.jQuery){ window.jQuery(sel).val(firstVal).trigger('change'); }
-            else { sel.value = firstVal; sel.dispatchEvent(new Event('change',{bubbles:true})); }
-          };
-
-          if (cargar){
-            const maybe = cargar(lastEstacion);
-            if (maybe && typeof maybe.then === 'function') maybe.then(()=> setTimeout(seleccionarPrimera, 10));
-            else setTimeout(seleccionarPrimera, 50);
-          } else { setTimeout(seleccionarPrimera, 20); }
-
-          // foco al nombre para tipear el siguiente
-          if (inpNombre && typeof inpNombre.focus === 'function'){
-            inpNombre.focus({preventScroll:true});
-            inpNombre.select?.();
-          }
-        } else {
-          // EDICIÓN: mantener foco donde estaba
-          if (prevFocusEl && typeof prevFocusEl.focus === 'function'){
-            setTimeout(()=>{ try{ prevFocusEl.focus({preventScroll:true}); }catch(_){} }, 0);
-          }
-        }
-
-        // Refrescar catálogos usando SIEMPRE la respuesta real del servidor.
-        if (typeof cargarCategorias === 'function') await cargarCategorias();
-        if (typeof cargarProductos === 'function') await cargarProductos();
-
-        // Verificación de consistencia: después de guardar, el producto debe regresar
-        // desde loadProductos con la misma estación seleccionada.
-        const productoGuardadoId = esEdicion ? parseInt(id, 10) : parseInt(d.producto_id || 0, 10);
-        if (productoGuardadoId > 0) {
-          const productoServidor = productos.find(p => parseInt(p.productos_id, 10) === productoGuardadoId);
-          if (productoServidor && normalizeEstacion(productoServidor) !== lastEstacion) {
-            throw new Error(`El servidor no confirmó la estación ${etiquetaEstacion(lastEstacion === 'barra' ? 'barra' : 'cocina')} del producto. Revise productos.estacion.`);
-          }
-        }
-
-        renderizarCategorias();
-        filtrarProductos(buscarProductoInput ? buscarProductoInput.value : '');
-
-      } catch(err){
-        showAlert('error','Error', (err && err.message) ? err.message : 'No se pudo guardar el producto');
-      } finally {
-        setButtonBusy(saveBtn, false);
-      }
-    });
-  }
-  
-  // ===== Clientes =====
   function cargarClientes() {
     return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
       method: 'POST',
@@ -4200,7 +4197,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       .then(data => {
         if (data.status) {
           clientes = data.clientes || [];
-          if (modalCliente && modalCliente.style.display === 'block') renderizarClientes();
+          if (modalCliente && modalCliente.classList.contains('show')) renderizarClientes();
         } else {
           showAlert('error', 'Error', 'No se pudieron cargar los clientes');
         }
@@ -4292,7 +4289,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   
     pintarClienteInfoHeader();
   
-    if (modalCliente) modalCliente.style.display = 'none';
+    if (modalCliente) jQuery(modalCliente).modal('hide');
   }  
 
   function mostrarModalCliente() {
@@ -4306,8 +4303,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     if (btnEditarSel) btnEditarSel.disabled = true;
 
     if (buscador) buscador.value = '';
-    if (modalCliente) modalCliente.style.display = 'block';
-    setTimeout(() => { if (buscador) { buscador.focus(); buscador.select && buscador.select(); } }, 10);
+    if (modalCliente) abrirDialogoRestaurante(modalCliente);
   }
 
   function filtrarClientes(termino) {
@@ -4328,13 +4324,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   function abrirModalNuevoCliente(){
     const campos = ['cli-id','cli-nombre','cli-rtn','cli-localidad','cli-telefono','cli-correo'];
     campos.forEach(id => { const el = document.getElementById(id); if (el) el.value=''; });
-    document.getElementById('titulo-modal-cliente') && (document.getElementById('titulo-modal-cliente').textContent = 'Nuevo Cliente');
-    if (modalNuevoCliente) modalNuevoCliente.style.display = 'block';
-
-    // LIMPIAR VALIDACIÓN ANTES DE MOSTRAR
+    const titulo = document.querySelector('#titulo-modal-cliente > span');
+    if (titulo) titulo.textContent = 'Nuevo cliente';
     limpiarValidacionFormulario('form-nuevo-cliente');
-
-    setTimeout(()=>{ const el = document.getElementById('cli-nombre'); el && el.focus(); },10);
+    if (modalNuevoCliente) abrirDialogoRestaurante(modalNuevoCliente);
   }
 
   function abrirEdicionCliente(c){
@@ -4345,9 +4338,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     limpiarValidacionFormulario('form-nuevo-cliente');
   
     // Título y mostrar modal
-    const titulo = document.getElementById('titulo-modal-cliente');
+    const titulo = document.querySelector('#titulo-modal-cliente > span');
     if (titulo) titulo.textContent = 'Editar Cliente';
-    if (modalNuevoCliente) modalNuevoCliente.style.display = 'block';
+    if (modalNuevoCliente) abrirDialogoRestaurante(modalNuevoCliente);
   
     // Precargar campos (con fallback seguros)
     setTimeout(() => {
@@ -4445,6 +4438,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
             nombre: item.nombre_producto,
             precio: parseFloat(item.precio),
             descripcion: item.descripcion_producto || '',
+            isv_venta: Number(item.isv_venta),
             isv1: Number(item.isv1 || 0) === 1,
             isv2: Number(item.isv2 || 0) === 1,
             para_cocina: 0,
@@ -4454,7 +4448,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
           precio: parseFloat(item.precio),
           total: parseFloat(item.precio) * parseFloat(item.cantidad),
           descuento: Number(item.descuento || 0),
-          isv_valor: Number(item.isv_valor || 0)
+          promo_id: Number(item.promo_id || 0),
+          descuentoUnitario: Number(item.descuento || 0) / Number(item.cantidad),
+          isv_valor: Number(item.isv_valor || 0),
+          linea:item.linea, receta_id:item.receta_id, seleccion:item.seleccion, combo:item.combo, instrucciones:item.instrucciones
         }));
 
         const nomMesa = mesaSeleccionada
@@ -4526,13 +4523,16 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     });
   }
 
-  function agregarProductoComanda(producto) {
-    const existente = comandaItems.find(i => i.producto.id === producto.id);
+  function agregarProductoComanda(producto, recetaId = 0) {
+    const oferta = precioPromocionalParaComanda(producto);
+    const existente = comandaItems.find(i => !i.linea && Number(i.producto.id) === Number(producto.id)
+      && Number(i.promo_id || 0) === Number(oferta.promo_id || 0));
     if (existente) {
       existente.cantidad += 1;
       existente.total = existente.cantidad * existente.precio;
     } else {
-      comandaItems.push({ producto, cantidad: 1, precio: producto.precio, total: producto.precio });
+      const receta = recetaId ? {linea:crypto.randomUUID(), receta_id:recetaId, seleccion:{}} : {};
+      comandaItems.push({ producto, cantidad: 1, precio: producto.precio, total: producto.precio, ...oferta, ...receta });
     }
     actualizarComandaUI();
     if (window.innerWidth <= 768 && !isMobileAssistantActive()) {
@@ -4546,43 +4546,72 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     if (!comandaItemsContainer) return;
     comandaItemsContainer.innerHTML = '';
 
+    if (!comandaItems.length) {
+      comandaItemsContainer.innerHTML = '<div class="rs-order-empty"><i class="fas fa-shopping-basket" aria-hidden="true"></i><strong>Tu comanda está vacía</strong><span>Agrega un producto para empezar.</span></div>';
+      calcularTotales();
+      return;
+    }
     const table = document.createElement('table');
     table.className = 'comanda-table';
-    const thead = document.createElement('thead');
-    thead.innerHTML = `
-      <tr>
-        <th style="width:40%">Producto</th>
-        <th style="width:15%">Cantidad</th>
-        <th style="width:15%">P. Unitario</th>
-        <th style="width:15%">Subtotal</th>
-        <th style="width:15%">Acción</th>
-      </tr>`;
-    table.appendChild(thead);
+    table.innerHTML = `
+      <colgroup>
+        <col class="rs-comanda-col-producto">
+        <col class="rs-comanda-col-cantidad">
+        <col class="rs-comanda-col-subtotal">
+        <col class="rs-comanda-col-acciones">
+      </colgroup>
+      <thead><tr>
+        <th scope="col">Producto</th>
+        <th scope="col">Cantidad</th>
+        <th scope="col">Subtotal</th>
+        <th scope="col">Acciones</th>
+      </tr></thead>`;
 
     const tbody = document.createElement('tbody');
     const formatNumber = (num) => new Intl.NumberFormat('es-HN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
 
     comandaItems.forEach((item, index) => {
+      if (item.promo_id) {
+        item.descuento = Math.round((Number(item.cantidad) * item.descuentoUnitario + Number.EPSILON) * 100) / 100;
+      }
       const row = document.createElement('tr');
       row.className = 'fade-in';
+      const nombre = String(item.producto.nombre || '');
+      const descripcion = item.instrucciones?.length ? item.instrucciones.join(' · ') : String(item.producto.descripcion || '');
+      const maestro = productoMaestroPorId(item.producto.id);
+      const medida = maestro?.medida || item.producto.medida || 'Und';
+      const archivo = String(maestro?.file_name || item.producto.file_name || '');
+      const foto = /^[a-z0-9_.-]+$/i.test(archivo) && archivo !== '..'
+        ? '<img class="rs-comanda-foto" alt="" loading="lazy" src="' + escapeHtml(BASE) +
+          'vistas/plantilla/img/products/' + encodeURIComponent(archivo) + '">'
+        : '<span class="rs-comanda-foto rs-comanda-placeholder"><i class="fas fa-box" aria-hidden="true"></i></span>';
+      const importe = Math.max(0, Number(item.total) - Number(item.descuento || 0));
       row.innerHTML = `
-        <td>
+        <td class="comanda-celda-producto">
           <div class="comanda-producto-info">
-            <span class="comanda-producto-nombre" title="${item.producto.nombre}">${item.producto.nombre}</span>
-            ${item.producto.descripcion ? `<small class="comanda-producto-desc" title="${item.producto.descripcion}">${item.producto.descripcion}</small>` : ''}
+            ${foto}
+            <span class="comanda-producto-nombre" title="${escapeHtml(nombre)}">${escapeHtml(nombre)}</span>
+            <small class="rs-comanda-precio">L ${formatNumber(item.precio)} / ${escapeHtml(medida)}</small>
+            ${descripcion ? `<small class="comanda-producto-desc${item.instrucciones?.length ? ' comanda-instrucciones' : ''}" title="${escapeHtml(descripcion)}">${escapeHtml(descripcion)}</small>` : ''}
+            ${item.promo_id ? '<small class="comanda-producto-desc text-success"><i class="fas fa-tag" aria-hidden="true"></i> Promoción</small>' : ''}
           </div>
         </td>
-        <td class="comanda-item-cantidad">
-          <button class="btn-cantidad" data-index="${index}" data-action="decrement">-</button>
-          <input type="number" min="1" value="${item.cantidad}" data-index="${index}">
-          <button class="btn-cantidad" data-index="${index}" data-action="increment">+</button>
+        <td class="comanda-celda-cantidad">
+          <div class="comanda-item-cantidad">
+            <button class="btn-cantidad" data-index="${index}" data-action="decrement" aria-label="Reducir cantidad"><i class="fas fa-minus" aria-hidden="true"></i></button>
+            <input type="number" min="0.000001" max="999999999999.999999" step="0.000001" value="${item.cantidad}" data-index="${index}" aria-label="Cantidad en ${escapeHtml(medida)}">
+            <button class="btn-cantidad" data-index="${index}" data-action="increment" aria-label="Aumentar cantidad"><i class="fas fa-plus" aria-hidden="true"></i></button>
+          </div>
         </td>
-        <td class="comanda-item-precio"><span class="moneda">L</span> ${formatNumber(item.precio)}</td>
-        <td class="comanda-item-total"><span class="moneda">L</span> ${formatNumber(item.total)}</td>
+        <td class="comanda-item-total"><span class="moneda">L</span> ${formatNumber(importe)}</td>
         <td class="comanda-item-eliminar">
-          <button class="btn-eliminar" data-index="${index}"><i class="fas fa-trash"></i></button>
+          <button class="btn-eliminar" type="button" aria-label="Quitar producto" data-index="${index}"><i class="fas fa-trash"></i></button>
         </td>
       `;
+      const miniatura = row.querySelector('img.rs-comanda-foto');
+      miniatura?.addEventListener('error', () => {
+        miniatura.src = BASE + 'vistas/plantilla/img/products/image_preview.png';
+      }, {once:true});
       tbody.appendChild(row);
     });
 
@@ -4599,8 +4628,12 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     document.querySelectorAll('.comanda-item-cantidad input').forEach(input => {
       input.addEventListener('change', function () {
         const idx = parseInt(this.getAttribute('data-index'));
-        const val = Math.max(1, parseInt(this.value) || 1);
-        actualizarCantidadInput(idx, val);
+        if (!this.validity.valid || !this.value) {
+          this.value = comandaItems[idx].cantidad;
+          showNotify('warning','Cantidad','Ingresa una cantidad positiva de hasta seis decimales.');
+          return;
+        }
+        actualizarCantidadInput(idx, this.valueAsNumber);
       });
     });
     document.querySelectorAll('.btn-eliminar').forEach(btn => {
@@ -4639,17 +4672,16 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
 
   function actualizarCantidad(index, action) {
     if (index < 0 || index >= comandaItems.length) return;
-    if (action === 'increment') comandaItems[index].cantidad += 1;
+    const actual = Number(comandaItems[index].cantidad);
+    if (action === 'increment') actualizarCantidadInput(index, Number((actual + 1).toFixed(6)));
     else if (action === 'decrement') {
-      if (comandaItems[index].cantidad > 1) comandaItems[index].cantidad -= 1;
-      else { eliminarItemComanda(index); return; }
+      if (actual > 1) actualizarCantidadInput(index, Number((actual - 1).toFixed(6)));
+      else eliminarItemComanda(index);
     }
-    comandaItems[index].total = comandaItems[index].cantidad * comandaItems[index].precio;
-    actualizarComandaUI();
   }
 
   function actualizarCantidadInput(index, nuevaCantidad) {
-    if (index < 0 || index >= comandaItems.length || nuevaCantidad < 1) return;
+    if (index < 0 || index >= comandaItems.length || !Number.isFinite(nuevaCantidad) || nuevaCantidad < 0.000001) return;
     comandaItems[index].cantidad = nuevaCantidad;
     comandaItems[index].total = comandaItems[index].cantidad * comandaItems[index].precio;
     actualizarComandaUI();
@@ -4661,10 +4693,16 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     actualizarComandaUI();
   }
 
-  function calcularTotales() {
-    const r1 = (Number(isvRates[1]) || 0) / 100.0;
-    const r2 = (Number(isvRates[2]) || 0) / 100.0;
+  function impuestosLineaRestaurante(baseNeta, producto) {
+    if (Number(producto?.isv_venta) !== 1) return [0, 0];
+    const general = Number(producto.isv1 || 0);
+    const especial = Number(producto.isv2 || 0);
+    const impuesto = id => Math.round((baseNeta * (Number(isvRates[id]) || 0)) + Number.EPSILON) / 100;
+    if (especial === 1) return [0, impuesto(2)];
+    return general === 1 || (general === 0 && especial === 0) ? [impuesto(1), 0] : [0, 0];
+  }
 
+  function calcularTotales() {
     let subtotal = 0;
     let descuentos = 0;
     let imp1 = 0;
@@ -4680,10 +4718,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       subtotal += baseBruta;
       descuentos += descuento;
 
-      // Cada producto grava SOLO el impuesto marcado en su ficha.
-      // isv1 usa isv_id=1; isv2 usa isv_id=2.
-      if (it.producto && it.producto.isv1 === true) imp1 += baseNeta * r1;
-      if (it.producto && it.producto.isv2 === true) imp2 += baseNeta * r2;
+      const [isvGeneral, isvEspecial] = impuestosLineaRestaurante(baseNeta, it.producto);
+      imp1 += isvGeneral;
+      imp2 += isvEspecial;
     });
 
     const total = (subtotal - descuentos) + imp1 + imp2;
@@ -4696,6 +4733,19 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     if (impuesto1Element) impuesto1Element.textContent = `L ${fmt(imp1)}`;
     if (impuesto2Element) impuesto2Element.textContent = `L ${fmt(imp2)}`;
     if (totalElement) totalElement.textContent = `L ${fmt(total)}`;
+    updateAccionPrincipalUI();
+
+    const pantalla = {
+      subtotal, descuento:descuentos, isv15:imp1, isv18:imp2, total,
+      productos:(comandaItems || []).map(item => {
+        const cantidad = Number(item.cantidad || 1);
+        const descuento = Math.max(0, Number(item.descuento || 0));
+        const precio = Number(item.precio || item.producto?.precio || 0);
+        return {nombre:item.producto?.nombre || 'Producto', cantidad, descuento, importe:Math.max(0, precio * cantidad - descuento)};
+      })
+    };
+    if (window.IzzyPantallaCliente) window.IzzyPantallaCliente.actualizar(pantalla);
+    else window.IzzyVistaClientePendiente = pantalla;
 
     actualizarEtiquetasISVCabecera();
     updateAccionPrincipalUI();
@@ -4731,15 +4781,13 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     document.getElementById('reserva-hora').value = horaLocalHHMM();
     document.getElementById('reserva-personas').value = Math.min(Number(mesa.capacidad || 2), 2) || 2;
     document.getElementById('reserva-notas').value = '';
-    modal.style.display = 'block';
-    reinitSelect2InModal('#modal-reserva-mesa');
-    setTimeout(()=>{ try { $('#reserva-cliente').select2('open'); } catch(_){} },60);
+    abrirDialogoRestaurante(modal);
   }
 
   function cancelarReservaMesaUI(mesa){
     showConfirm('Cancelar reserva', `¿Desea cancelar la reserva de la Mesa ${mesa.numero}?`, async ()=>{
       try{
-        const body = new URLSearchParams({action:'cancelarReservaMesa', mesa_id:String(mesa.id || mesa.mesa_id || 0)});
+        const body = new URLSearchParams({action:'cancelarReservaMesa',csrf:csrfSalon(), mesa_id:String(mesa.id || mesa.mesa_id || 0)});
         const r = await fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
           method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:body.toString()
         });
@@ -4764,7 +4812,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     }
     setButtonBusy(btn,true,'Guardando…');
     try{
-      const body=new URLSearchParams({action:'reservarMesa',mesa_id:String(mesa_id),clientes_id:String(clientes_id),fecha_reserva,hora_reserva,personas:String(personas),notas});
+      const body=new URLSearchParams({action:'reservarMesa',csrf:csrfSalon(),mesa_id:String(mesa_id),clientes_id:String(clientes_id),fecha_reserva,hora_reserva,personas:String(personas),notas});
       const r=await fetchWithTimeout(BASE+'core/facturasRestaurante/facturasRestauranteAjax.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
       const d=await r.json();
       if(!d || !d.status) throw new Error((d&&d.message)||'No se pudo reservar la mesa');
@@ -4779,7 +4827,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   function obtenerTotalComanda(){
     const txt = totalElement ? String(totalElement.textContent || '') : '';
     const n = Number(txt.replace(/[^0-9.,-]/g,'').replace(/,/g,''));
-    if (Number.isFinite(n) && n > 0) return n;
+    if (txt.trim() && Number.isFinite(n) && n >= 0) return n;
     return (comandaItems || []).reduce((a,it)=>a+(Number(it.precio||it.producto?.precio||0)*Number(it.cantidad||1)),0);
   }
 
@@ -4790,7 +4838,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       precio:Number(it.precio || (it.producto && it.producto.precio) || 0),
       isv_valor:Number(it.isv_valor || 0),
       descuento:Number(it.descuento || 0),
-      medida:(it.medida || '')
+      promo_id:it.promo_id,
+      medida:(it.producto?.medida || it.medida || productoMaestroPorId(it.producto?.id)?.medida || 'Und'),
+      linea:it.linea,receta_id:it.receta_id,seleccion:it.seleccion,combo:it.combo
     })));
   }
 
@@ -4984,6 +5034,17 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   async function finalizarUITrasPagoRestaurante(contexto){
     if(!contexto || contexto.finalizado) return;
     contexto.finalizado=true;
+    try {
+      const cierre = await restPost('cerrarCuentaOperativa', {
+        factura_id: contexto.factura_id,
+        modo: contexto.esCredito ? 'credito' : 'pago'
+      });
+      if (cierre?.status !== true) throw new Error('La cuenta aún tiene saldo o sigue pendiente de confirmar.');
+    } catch (error) {
+      contexto.finalizado = false;
+      showAlert('warning', 'Cuenta en revisión', error.message);
+      return;
+    }
     // Para llevar se envía a preparación DESPUÉS de confirmar el pago.
     // Así no aparece una orden en Cocina si el cliente abandona/cancela el pago.
     window.izzyOfferDocumentShare?.('factura',contexto.factura_id,'facturasRestaurante');
@@ -4996,19 +5057,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       setTimeout(()=>imprimirTicketAutomatico(contexto.ticket_snapshot),250);
     }
 
-    // Una vez pagada, ya no debe seguir apareciendo en Cuentas abiertas.
-    try{
-      await $.ajax({
-        type:'POST',
-        url:BASE+'core/facturasRestaurante/facturasRestauranteAjax.php',
-        dataType:'json',
-        data:{action:'cerrarCuentaOperativa',factura_id:contexto.factura_id}
-      });
-    }catch(_){}
-
     if(contexto.servicio==='mesa' && contexto.liberar_mesa && contexto.mesa_id){
       try{
-        const r=await $.ajax({type:'POST',url:BASE+'core/facturasRestaurante/facturasRestauranteAjax.php',dataType:'json',data:{action:'liberarMesa',mesa_id:contexto.mesa_id}});
+        const r = await restPost('liberarMesa', {mesa_id: contexto.mesa_id, factura_confirmada: contexto.factura_id});
         if(!r || !(r.ok || r.status)) showAlert('warning','Mesa','La factura se pagó, pero no se pudo liberar la mesa automáticamente.');
       }catch(e){
         showAlert('warning','Mesa','La factura se pagó, pero no se pudo liberar la mesa automáticamente.');
@@ -5033,50 +5084,12 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     contextoPagoRestaurante=null;
   }
 
-  function instalarHookPagoRestaurante(){
-    if(window.__REST_PAGO_HOOK_INSTALLED__) return;
-    window.__REST_PAGO_HOOK_INSTALLED__=true;
-
-    // 1) Compatibilidad: si main.php expone handleServerResponse, envolverlo.
-    //    contexto.finalizado evita ejecutar dos veces el cierre de Restaurante.
-    if(typeof window.handleServerResponse === 'function'){
-      const original=window.handleServerResponse;
-      window.handleServerResponse=function(resp){
-        const ctx=contextoPagoRestaurante;
-        const salida=original.apply(this,arguments);
-        if(ctx && resp && resp.status===true && !ctx.finalizado){
-          setTimeout(()=>finalizarUITrasPagoRestaurante(ctx),0);
-        }
-        return salida;
-      };
+  document.addEventListener('izzy:pago-confirmado', (evento) => {
+    const contexto = contextoPagoRestaurante;
+    if (contexto && !contexto.finalizado && Number(evento.detail?.facturaId) === Number(contexto.factura_id)) {
+      finalizarUITrasPagoRestaurante(contexto);
     }
-
-    // 2) Observador robusto del AJAX real de pagos.
-    //    El flujo oficial de main.php usa $.ajax() sobre estos endpoints. No
-    //    modificamos main.php: solo escuchamos una respuesta exitosa y, si
-    //    pertenece a una venta de Restaurante actualmente en cobro, enviamos
-    //    la comanda incremental y cerramos la cuenta operativa.
-    $(document).off('ajaxSuccess.restPago').on('ajaxSuccess.restPago',function(_evt,xhr,settings,data){
-      const ctx=contextoPagoRestaurante;
-      if(!ctx || ctx.finalizado) return;
-
-      const url=String((settings&&settings.url)||'').toLowerCase();
-      const esPagoFactura = /addpagofacturas(?:efectivo|tarjeta|transferencia|cheque|puntos)ajax\.php/.test(url);
-      if(!esPagoFactura) return;
-
-      let resp=data;
-      if(!resp || typeof resp!=='object'){
-        resp=(xhr&&xhr.responseJSON)||null;
-      }
-      if((!resp || typeof resp!=='object') && xhr && xhr.responseText){
-        try{resp=JSON.parse(xhr.responseText);}catch(_){resp=null;}
-      }
-
-      if(resp && resp.status===true){
-        setTimeout(()=>finalizarUITrasPagoRestaurante(ctx),0);
-      }
-    });
-  }
+  });
 
   function inyectarOpcionLiberarMesaPago(){
     const bar=document.getElementById('global_options_bar');
@@ -5122,9 +5135,17 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     setButtonBusy(cobrarBtn,true,'Preparando factura…');
     try{
       let facturaId = facturaIdActual();
-      if(servicio==='mesa'){
+      const usaBorradorFiscal = comandaItems.some(item => item.linea || item.promo_id);
+      if(servicio==='mesa' && !(facturaActual?.emitida && usaBorradorFiscal)){
         const saved=await guardarCuentaMesa({silencioso:true,imprimirAlEnviar:false,enviarComanda:false});
         facturaId=Number(saved.factura_id||facturaId||0);
+      } else if (usaBorradorFiscal && !facturaActual?.emitida) {
+        const saved = await restPost('guardarFacturaRestaurante', { servicio:'llevar', factura_id:facturaId,
+          clientes_id:clienteIdActual(), tipo_factura:tipoFacturaRestauranteActual(),
+          observaciones:String(observacionesTextarea?.value||''),detalle:prepararDetalleRestaurante(),enviar_comanda:0 });
+        if (!saved?.ok) throw Error(saved?.msg || 'No se pudo guardar la preparación.');
+        facturaId = Number(saved.factura_id || 0);
+        facturaActual = {facturas_id:facturaId};
       }
 
       contextoPagoRestaurante={
@@ -5148,30 +5169,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       const realId=validarRespuestaFacturaNormal(response);
       contextoPagoRestaurante.factura_id=realId;
       if(contextoPagoRestaurante.ticket_snapshot) contextoPagoRestaurante.ticket_snapshot.factura_id=realId;
-      facturaActual={id:realId,factura_id:realId,facturas_id:realId};
-
-      // Para llevar: una vez que el controlador oficial ya creó la factura real,
-      // registrar inmediatamente la orden de preparación. No dependemos del
-      // callback posterior del modal de pago para que Cocina reciba la orden.
-      if(servicio==='llevar' && debeEnviarPantallaComanda()){
-        const envio=await $.ajax({
-          type:'POST',
-          url:BASE+'core/facturasRestaurante/facturasRestauranteAjax.php',
-          dataType:'json',
-          timeout:15000,
-          data:{
-            action:'registrarComandaCocina',
-            factura_id:realId,
-            mesa_id:0,
-            servicio:'llevar',
-            comentarios:contextoPagoRestaurante.observaciones||''
-          }
-        });
-        if(!envio || !envio.ok){
-          throw new Error((envio&&(envio.msg||envio.message))||'La factura se creó, pero no se pudo enviar la orden a Cocina/Barra.');
-        }
-        contextoPagoRestaurante.comanda_enviada=true;
-      }
+      facturaActual={id:realId,factura_id:realId,facturas_id:realId,emitida:true};
 
       // IMPORTANTE: no ejecutar con eval() el script devuelto por addFacturaAjax.
       // Ese script pertenece a la vista normal de Facturas y puede intentar
@@ -5179,6 +5177,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       // El backend oficial YA hizo la factura/numeración; desde aquí abrimos
       // solamente el flujo oficial de pago con el ID real generado.
       const esCredito = tipoFacturaRestauranteActual() === 2;
+      contextoPagoRestaurante.esCredito = esCredito;
 
       if(esCredito){
         // El controlador oficial ya registró la CxC. No existe pago inmediato.
@@ -5206,7 +5205,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
         }
 
         prepararModalPagoContextual(contextoPagoRestaurante);
-        instalarHookPagoRestaurante();
 
         if(typeof pago !== 'function'){
           throw new Error('No está disponible el flujo oficial de pagos.');
@@ -5279,7 +5277,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `action=closeFactura&factura_id=${encodeURIComponent(fid)}`
+        body: `action=closeFactura&csrf=${encodeURIComponent(csrfSalon())}&factura_id=${encodeURIComponent(fid)}`
       })
         .then(r => r.json())
         .then(data => {
@@ -5307,169 +5305,6 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   }
 
   // ======= ISV del modal de Producto =======
-  function prepararModalProductoISV(valoresEdicion = null){
-    const chk1 = document.getElementById('prod-isv1');
-    const chk2 = document.getElementById('prod-isv2');
-
-    const tieneEdicion = valoresEdicion && typeof valoresEdicion === 'object';
-    const editISV1 = tieneEdicion ? (parseInt(valoresEdicion.isv1 || 0, 10) === 1) : null;
-    const editISV2 = tieneEdicion ? (parseInt(valoresEdicion.isv2 || 0, 10) === 1) : null;
-
-    function setIsvLabelSingleLine(chk, rate){
-      if (!chk) return;
-      const label = chk.closest('label');
-      if (!label) return;
-      const cb = chk;
-      label.innerHTML = '';
-      label.appendChild(cb);
-      const span = document.createElement('span');
-      span.className = 'isv-inline';
-      span.textContent = ` ISV ${Number(rate)}%`;
-      span.style.marginLeft = '8px';
-      label.appendChild(span);
-      cb.setAttribute('data-valor', (Number(rate) || 0) / 100);
-    }
-
-    return fetchWithTimeout(`${SERVERURL}core/productos/getIsvConfig.php`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-    })
-    .then(r=>r.json())
-    .then(res=>{
-      if (!res || !res.success) throw new Error('Respuesta inválida');
-      if (chk1){
-        chk1.checked = tieneEdicion ? editISV1 : (Number(res.isv1.activar) === 1);
-        setIsvLabelSingleLine(chk1, res.isv1.valor);
-      }
-      if (chk2){
-        chk2.checked = tieneEdicion ? (editISV2 && !editISV1) : (Number(res.isv2.activar) === 1);
-        setIsvLabelSingleLine(chk2, res.isv2.valor);
-      }
-      aplicarSeleccionExclusivaISVProducto();
-      if (chk1 && chk2 && chk1.checked && chk2.checked){ chk2.checked = false; }
-      return true;
-    })
-    .catch(()=>{
-      setIsvLabelSingleLine(chk1, isvRates[1] || 0);
-      setIsvLabelSingleLine(chk2, isvRates[2] || 0);
-      if (tieneEdicion) {
-        if (chk1) chk1.checked = editISV1;
-        if (chk2) chk2.checked = editISV2 && !editISV1;
-      }
-      aplicarSeleccionExclusivaISVProducto();
-      return false;
-    });
-  }
-
-  function aplicarSeleccionExclusivaISVProducto(){
-    const chk1 = document.getElementById('prod-isv1');
-    const chk2 = document.getElementById('prod-isv2');
-    if (chk1){
-      chk1.onchange = function(){ if (this.checked && chk2) chk2.checked = false; };
-    }
-    if (chk2){
-      chk2.onchange = function(){ if (this.checked && chk1) chk1.checked = false; };
-    }
-  }
-
-  // ===== Edición: abrir modal de PRODUCTO (precargado, con foco correcto)
-  function abrirEdicionProducto(prod){
-    // Contexto de edición
-    editContext.productoId = prod?.productos_id || '';
-
-    // Limpiar validación previa
-    limpiarValidacionFormulario('form-producto');
-
-    // Referencias de controles
-    const { selCat, inpNombre, inpDesc, inpPrecio, chkISV1, chkISV2 } = getProdControls();
-
-    // Precargar campos base
-    if (inpNombre) inpNombre.value = prod?.nombre || '';
-    if (inpDesc)   inpDesc.value   = prod?.descripcion || '';
-    if (inpPrecio) inpPrecio.value = (parseFloat(prod?.precio_venta)||0).toFixed(2);
-    if (chkISV1)   chkISV1.checked = parseInt(prod?.isv1,10) === 1;
-    if (chkISV2)   chkISV2.checked = (parseInt(prod?.isv2,10) === 1) && !chkISV1?.checked;
-
-    // Hidden id
-    const hid = document.getElementById('prod-id');
-    if (hid) hid.value = String(prod?.productos_id || '');
-
-    // Título
-    const ttl = document.getElementById('titulo-modal-producto');
-    if (ttl) ttl.textContent = 'Editar Producto';
-
-    // Estación real del producto. La categoría es independiente.
-    const est = normalizeEstacion(prod);
-    const realEst = (est === 'barra') ? 'barra' : 'cocina';
-    const radio = document.querySelector(`#prod-estacion input[value="${realEst}"]`);
-    if (radio) radio.checked = true;
-
-    const categoriaIdEdicion = String(prod?.categoria_id ?? '');
-    const setCategoriaSeleccionada = () => {
-      if (!selCat || !categoriaIdEdicion) return;
-      selCat.value = categoriaIdEdicion;
-      if (window.jQuery) {
-        window.jQuery(selCat).val(categoriaIdEdicion).trigger('change');
-      } else {
-        selCat.dispatchEvent(new Event('change', { bubbles:true }));
-      }
-    };
-
-    ensureCategoriasReady()
-      .then(()=>fillProdCategoriaOptionsByEstacion(categoriaIdEdicion))
-      .then(()=>setCategoriaSeleccionada())
-      .catch(()=>setCategoriaSeleccionada());
-
-    // Imagen (preview si existe)
-    try {
-      if (typeof resetProductoImagen === 'function') resetProductoImagen();
-      setTimeout(() => {
-        if (!prod?.file_name) return;
-
-        const preview = document.getElementById('productoPreview');
-        const info    = document.getElementById('productoInfo');
-        if (!preview || !info) return;
-
-        preview.innerHTML = '';
-        const img = document.createElement('img');
-        img.src = `${SERVERURL}vistas/plantilla/img/products/${prod.file_name}?${Date.now()}`;
-        img.alt = prod?.nombre || '';
-        preview.appendChild(img);
-
-        const removeBtn = document.createElement('button');
-        removeBtn.className = 'btn-remove-image';
-        removeBtn.type = 'button';
-        removeBtn.title = 'Eliminar imagen';
-        removeBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-        removeBtn.addEventListener('click', e => {
-          e.stopPropagation();
-          if (typeof resetProductoImagen === 'function') resetProductoImagen();
-        });
-        preview.appendChild(removeBtn);
-
-        preview.style.display = 'block';
-        info.textContent = prod.file_name;
-      }, 50);
-    } catch(_) {}
-
-    // Preparar toggles/ISV y uploader si aplica
-    try { if (typeof prepararModalProductoISV === 'function') prepararModalProductoISV(prod); } catch(_) {}
-    try { if (typeof initProductoImageUpload   === 'function') initProductoImageUpload();   } catch(_) {}
-
-    // Mostrar modal
-    if (typeof modalProducto !== 'undefined' && modalProducto) {
-      modalProducto.style.display = 'block';
-    }
-
-    // 👉 Foco + selección en el primer input (nombre), ya con el modal abierto
-    setTimeout(() => {
-      if (inpNombre) {
-        inpNombre.focus({ preventScroll:true });
-        inpNombre.select?.();
-      }
-    }, 60);
-  }
-
   function abrirEdicionCategoria(cat){
     editContext.categoriaId = cat.id;
     const inp = document.getElementById('cat-nombre');
@@ -5490,7 +5325,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     limpiarValidacionFormulario('form-categoria');
   
     // Mostrar modal
-    if (modalCategoria) modalCategoria.style.display = 'block';
+    if (modalCategoria) abrirDialogoRestaurante(modalCategoria);
   
     // 👉 Foco inmediato al input nombre
     if (inp) {
@@ -5502,149 +5337,9 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   }  
 
   // ===== Uploader de imagen producto =====
-  function initProductoImageUpload() {
-    const dropArea   = document.getElementById('productoDropArea');
-    const fileInput  = document.getElementById('imagen_producto');
-    const preview    = document.getElementById('productoPreview');
-    const fileInfo   = document.getElementById('productoInfo');
-    const selectBtn  = document.getElementById('btnSeleccionarImagen');
-
-    if (!dropArea || !fileInput || fileInput.dataset.initialized) return;
-    fileInput.dataset.initialized = 'true';
-
-    let isProcessing = false;
-
-    ['dragenter','dragoover','dragleave','drop'].forEach(ev =>
-      dropArea.addEventListener(ev, preventDefaults, false)
-    );
-    ['dragenter','dragover'].forEach(ev =>
-      dropArea.addEventListener(ev, () => dropArea.classList.add('drag-over'), false)
-    );
-    ['dragleave','drop'].forEach(ev =>
-      dropArea.addEventListener(ev, () => dropArea.classList.remove('drag-over'), false)
-    );
-    dropArea.addEventListener('drop', e => {
-      const files = e.dataTransfer?.files || [];
-      if (files.length) handleFiles(files);
-    });
-
-    if (selectBtn) {
-      const openChooser = (e) => { e.preventDefault(); e.stopPropagation(); fileInput.click(); };
-      selectBtn.addEventListener('click', openChooser);
-    }
-
-    fileInput.addEventListener('change', e => {
-      if (isProcessing) return;
-      isProcessing = true;
-      handleFiles(e.target.files);
-      isProcessing = false;
-    });
-
-    document.addEventListener('paste', e => {
-      const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items || [];
-      let file = null;
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].kind === 'file' && items[i].type.startsWith('image/')) {
-          file = items[i].getAsFile();
-          break;
-        }
-      }
-      if (file) {
-        e.preventDefault();
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        handleFiles(dt.files);
-      }
-    });
-
-    function preventDefaults(e) { e.preventDefault(); e.stopPropagation(); }
-
-    function handleFiles(fileList) {
-      if (!fileList || !fileList.length) return;
-      const file = fileList[0];
-
-      if (!file.type.startsWith('image/')) {
-        showNotify('error', 'Error', 'No puede realizar esta accion a las facturas canceladas!');
-        resetProductoImagen();
-        return;
-      }
-      if (file.size > 2 * 1024 * 1024) {
-          showNotify('error', 'Error', 'La imagen no debe exceder 2MB');
-          resetProductoImagen();
-          return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = ev => {
-        if (preview) {
-          preview.innerHTML = '';
-
-          const img = document.createElement('img');
-          img.src = ev.target.result;
-          img.alt = file.name;
-          preview.appendChild(img);
-
-          const removeBtn = document.createElement('button');
-          removeBtn.className = 'btn-remove-image';
-          removeBtn.type = 'button';
-          removeBtn.title = 'Eliminar imagen';
-          removeBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-          removeBtn.addEventListener('click', e => {
-            e.stopPropagation();
-            resetProductoImagen();
-          });
-          preview.appendChild(removeBtn);
-
-          preview.style.display = 'block';
-        }
-        if (fileInfo) fileInfo.textContent = `${file.name} (${formatFileSize(file.size)})`;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function formatFileSize(bytes) {
-      if (bytes === 0) return '0 Bytes';
-      const k = 1024, sizes = ['Bytes','KB','MB','GB'], i = Math.floor(Math.log(bytes)/Math.log(k));
-      return (bytes/Math.pow(k,i)).toFixed(2) + ' ' + sizes[i];
-    }
-  }
-
-  function resetProductoImagen() {
-    const fileInput = document.getElementById('imagen_producto');
-    const preview = document.getElementById('productoPreview');
-    const fileInfo = document.getElementById('productoInfo');
-    if (fileInput) fileInput.value = '';
-    if (preview) { preview.innerHTML = ''; preview.style.display = 'none'; }
-    if (fileInfo) fileInfo.textContent = 'Ningún archivo seleccionado';
-  }
-
-  function getProductoImagenFile(){
-    const fileInput = document.getElementById('imagen_producto');
-    return fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
-  }
-
-  function subirImagenProducto(productoId, file){
-    const fd = new FormData();
-    fd.append('producto_id', productoId);
-    fd.append('imagen_producto', file);
-    return fetchWithTimeout(`${SERVERURL}core/productos/uploadImagenProducto.php`, {
-      method: 'POST',
-      body: fd
-    }).then(r=>r.json())
-      .then(j=> !!(j && j.status))
-      .catch(()=>false);
-  }
-
-// ======== GESTIÓN DE COMBOS (v2, alineado a BD) ========
-
-// --- Config UI ---
-const UNIDADES_COMBO = ['und','porción','g','kg','ml','l'];
-const MAX_COMPONENTES = 100;
-
-// Abre modal principal (listado) y refresca
 function abrirModalCombos(){
   if (!modalCombos) return;
-  modalCombos.style.display = 'block';
+  abrirDialogoRestaurante(modalCombos);
   cargarCombos();
 }
 
@@ -5770,30 +5465,12 @@ function abrirEditorComboNuevo() {
   }
   renderReglasCategoria([]);
 
-  modalComboEditor.style.display = 'block';
+  abrirDialogoRestaurante(modalComboEditor);
   
-  // Añade estas líneas:
-  setTimeout(() => {
-      reinitSelect2InModal('#modal-combo-editor');
-      $('#combo-producto').trigger('focus');
-  }, 150);
+  initSelect2All('#modal-combo-editor');
+  $('#combo-producto').trigger('focus');
 }
 
-// Llamar esta función cuando se cierre cualquier modal
-$(document).on('click', '.close, [data-close]', function() {
-  // Cerrar el modal
-  const target = $(this).data('close');
-  if (target) {
-      $(target).css('display', 'none');
-  }
-  
-  // Destruir Select2 para liberar memoria
-  $('select.select2').each(function() {
-      if ($(this).data('select2')) {
-          $(this).select2('destroy');
-      }
-  });
-});
 
 function abrirEditorComboExistente(comboId){
   // Busca info básica del combo en la lista ya cargada
@@ -5857,7 +5534,7 @@ function abrirEditorComboExistente(comboId){
     }
 
     // Muestra modal
-    if (modalComboEditor) modalComboEditor.style.display = 'block';
+    if (modalComboEditor) abrirDialogoRestaurante(modalComboEditor);
   })
   .catch(()=> showAlert('error','Error','Error al cargar el detalle del combo'));
 }
@@ -5999,18 +5676,14 @@ function fillComboProductoOptions(selectedProductoId, currentComboId){
   sel.innerHTML = `<option value=""></option>${opts}`;
   if (selectedProductoId) sel.value = String(selectedProductoId);
 
-  // Select2 para que el dropdown quede dentro del modal
-  if (typeof $ !== 'undefined' && $.fn.select2){
-    const $modal = $('#modal-combo-editor');
-    $(sel).select2({ width:'100%', dropdownParent: $modal });
-  }
+  izzyRefreshSelect2($(sel));
 
   // Cuando cambie el padre, actualiza hidden + refiltra componentes
-  sel.onchange = ()=>{
+  $(sel).off('change.restCombo').on('change.restCombo', ()=>{
     const hid = document.getElementById('combo-producto-hidden');
     if (hid) hid.value = sel.value || '';
     refiltrarComponentesContraPadre();
-  };
+  });
 }
 
 // Re-filtra TODAS las filas de componentes para ocultar el producto padre actual
@@ -6630,12 +6303,12 @@ function cargarReglasCombo(comboId){
     },
     {
       id:'gestionar', category:'Administración', icon:'fa-screwdriver-wrench',
-      title:'Botón Gestionar y permisos',
+      title:'Administración desde el menú lateral',
       keywords:['gestionar','permiso','administrador','super administrador','seguridad','autenticacion'],
       short:'Acciones sensibles disponibles únicamente para usuarios autorizados.',
       body:()=>`
-        <p><b>Gestionar</b> concentra opciones administrativas como configuración, productos, categorías, promociones y combos.</p>
-        <p>Su visibilidad y las acciones internas dependen de los permisos/rol configurados.</p>
+        <p>Abre <b>Clientes</b>, <b>Productos</b> o <b>Inventario</b> en el menú lateral para administrar cada área.</p>
+        <p>En <b>Sistema</b> encontrarás las facturas emitidas, las notas de crédito y la configuración del módulo según tus permisos.</p>
         ${solicitarClaveGestionOperacion()
           ? '<p>Además, esta empresa tiene activa la <b>validación con clave administrativa</b> para acciones de gestión.</p>'
           : ''}`
@@ -6650,7 +6323,7 @@ function cargarReglasCombo(comboId){
         <p>Esta empresa tiene activa la opción <b>Solicitar clave para gestión</b>.</p>
         <p>Por seguridad, acciones como crear o editar clientes, mesas, categorías, productos, promociones y combos solicitarán credenciales administrativas antes de continuar.</p>
         <div class="rs-help-callout"><i class="fas fa-shield-halved"></i><span>La clave es una protección adicional. Los permisos del usuario siempre se siguen respetando.</span></div>
-        <p><b>Configuración del módulo siempre solicita credenciales administrativas</b>, aunque “Solicitar clave para gestión” esté desactivado.</p><p>Un usuario autorizado puede cambiar el comportamiento de las demás acciones desde <b>Gestionar → Configuración del módulo</b>.</p>`
+        <p><b>Configuración del módulo siempre solicita credenciales administrativas</b>, aunque “Solicitar clave para gestión” esté desactivado.</p><p>Un usuario autorizado puede cambiar el comportamiento de las demás acciones desde <b>Sistema → Configuración del módulo</b>.</p>`
     },
     {
       id:'ayuda-movil', category:'Móvil', icon:'fa-mobile-screen-button',
@@ -6782,12 +6455,7 @@ function cargarReglasCombo(comboId){
 
     rsHelpRenderCategories();
     rsHelpRender();
-    modal.style.display='block';
-
-    window.setTimeout(function(){
-      const search=document.getElementById('rs-help-search');
-      if(search) search.focus();
-    },80);
+    abrirDialogoRestaurante(modal);
   }
 
   function rsHelpInit(){
@@ -6938,8 +6606,8 @@ function guardarCombo(){
         throw new Error(d && d.message ? d.message : 'No se pudo guardar el combo');
       }
       showAlert('success','Éxito', comboId ? 'Combo actualizado' : 'Combo creado');
-      if (modalComboEditor) modalComboEditor.style.display = 'none';
-      if (modalCombos && modalCombos.style.display==='block') await cargarCombos();
+      if (modalComboEditor) jQuery(modalComboEditor).modal('hide');
+      if (modalCombos && modalCombos.classList.contains('show')) await cargarCombos();
     }catch(e){
       showAlert('error','Error', e.message || 'Error al guardar combo');
     }finally{
@@ -7026,20 +6694,6 @@ function validarComponentesCombo(items, maestroId){
 }
 
 // === CATEGORÍA: estación (Cocina/Barra) ===
-function setProdEstacion(value = 'cocina', dispararCambio = true) {
-  const wrap = document.getElementById('prod-estacion');
-  if (!wrap) return;
-  const inputs = wrap.querySelectorAll('input[name="prodEstacion"]');
-  inputs.forEach(inp => {
-    const active = (inp.value === value);
-    inp.checked = active;
-    const label = inp.nextElementSibling || inp.closest('label');
-    if (label && label.classList) label.classList.toggle('active', active);
-  });
-  const checked = wrap.querySelector('input[name="prodEstacion"]:checked');
-  if (checked && dispararCambio) checked.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
 function setCatEstacion(value='cocina'){
   const radio = document.querySelector(`#cat-estacion input[value="${value}"]`);
   if (radio) radio.checked = true;
@@ -7056,128 +6710,20 @@ function findProductoById(id){
   return productos.find(p => parseInt(p.productos_id,10) === id);
 }
 
-// Select2 global para el modal (evita "distorsión" y dropdown fuera)
-function initSelect2All(){
-  if (!(window.jQuery && jQuery.fn && jQuery.fn.select2)) {
-      return;
-  }
-  
-  // Configuración base para todos los Select2
-  const baseConfig = {
-      width: '100%',
-      theme: 'bootstrap'
-  };
-  
-  // Inicializar otros Select2 que no están en modales
-  $('select.select2').not('#ubicacion-mesa, #estado-mesa, #prod-categoria, #combo-producto').each(function() {
-      if (!$(this).data('select2')) {
-          $(this).select2(baseConfig);
-      }
-  });
-}
-
-  // Función optimizada para inicializar Select2 en modales
-  function initSelect2WithModal(selector, modalSelector, config) {
-    const $element = $(selector);
-    const $modal = $(modalSelector);
-    
-    if ($element.length && $modal.length) {
-        // Destruir si ya estaba inicializado
-        if ($element.data('select2')) {
-            try {
-                $element.select2('destroy');
-            } catch (e) {
-
-            }
-        }
-        
-        // Inicializar con la modal como parent
-        try {
-            $element.select2({
-                ...config,
-                dropdownParent: $modal
-            });
-            
-            // Forzar actualización visual
-            setTimeout(() => {
-                $element.trigger('change.select2');
-            }, 50);
-            
-            return $element;
-        } catch (e) {
-
-        }
-    }
-    
-    return null;
-  }
-  
-  // Función especial para reinicializar Select2 en modales cuando se abren
- // Función especial para reinicializar Select2 en modales cuando se abren
-function reinitSelect2InModal(modalSelector) {
-  const $modal = $(modalSelector);
-  if (!$modal.length) return;
-  
-  // Intentar múltiples veces en caso de que Select2 no esté listo
-  let attempts = 0;
-  const maxAttempts = 5;
-  
-  const tryInitSelect2 = () => {
-      if (typeof $.fn.select2 === 'undefined') {
-          attempts++;
-          if (attempts < maxAttempts) {
-              setTimeout(tryInitSelect2, 200);
-          } else {
-
-          }
-          return;
-      }
-      
-      $modal.find('select.select2').each(function() {
-          const $select = $(this);
-          const selectId = $select.attr('id');
-          
-          let config = {
-              width: '100%',
-              theme: 'bootstrap',
-              dropdownParent: $modal
-          };
-          
-          if (selectId === 'combo-producto') {
-              config.allowClear = true;
-              config.placeholder = $select.data('placeholder') || 'Selecciona el producto combo';
-          } else if (selectId === 'prod-categoria') {
-              config.allowClear = true;
-              config.placeholder = $select.data('placeholder') || '';
-          } else {
-              config.minimumResultsForSearch = 0;
-          }
-          
-          try {
-              if ($select.data('select2')) {
-                  $select.select2('destroy');
-              }
-              $select.select2(config);
-          } catch (error) {
-
-          }
-      });
-  };
-  
-  setTimeout(tryInitSelect2, 100);
+function initSelect2All(scope = document){
+  izzyInitSelect2($(scope).find('select'));
 }
 
 function initSelect2ForComboRow(row){
-  if (typeof $ === 'undefined' || !$.fn.select2) return;
-  const $modal = $('#modal-combo-editor');
-  $(row).find('select.select2').select2({
-    width: '100%',
-    dropdownParent: $modal
-  });
+  initSelect2All(row);
 }
 
   // ===== Abrir selectores =====
-  window.abrirEdicionProducto = abrirEdicionProducto;
+  window.abrirEdicionProducto = producto => window.productosEditar(producto, true);
+  document.addEventListener('izzy:producto-guardado', () => {
+    cargarCategorias();
+    cargarProductos();
+  });
   window.abrirEdicionCategoria = abrirEdicionCategoria;
   window.abrirEdicionCliente = abrirEdicionCliente;
   window.abrirEdicionMesa = abrirEdicionMesa;
@@ -7653,292 +7199,11 @@ function initSelect2ForComboRow(row){
       });
   };
 
-  window.printBill = window.printBill || function(facturas_id, print_comprobante){
-    const fid=Number(facturas_id||0);
-    if(!fid){showAlert('error','Factura inválida','No se recibió la factura a mostrar.');return false;}
-
-    const abrirFallback=function(){
-      abrirFacturaEnModal(BASE+'php/facturacion/generaFactura.php?facturas_id='+encodeURIComponent(fid),'Factura #'+fid);
-    };
-
-    $.ajax({type:'POST',url:BASE+'core/getImpresoraComprobante.php',data:{formato:'Factura'},dataType:'text',timeout:12000})
-      .done(function(data){
-        let parsed=data;
-        try { if(typeof data==='string') parsed=JSON.parse(data); } catch (_) {}
-        const impresora=Array.isArray(parsed) ? parsed[0] : parsed;
-        if(!impresora || typeof impresora!=='object') { abrirFallback(); return; }
-
-        const estado=String(impresora.estado == null ? '' : impresora.estado);
-        const formato=String(impresora.formato || '').trim();
-        const reportServer=String(window.REST_REPORT_SERVER||'').trim();
-        if(estado !== '1' || !reportServer){ abrirFallback(); return; }
-
-        let reportType='';
-        if(formato==='Carta') reportType='Factura_carta_izzy';
-        else if(formato==='Media Carta') reportType='Factura_media_izzy';
-        else if(formato==='Ticket') reportType='Factura_ticket_izzy';
-        else { abrirFallback(); return; }
-
-        const params={
-          id:fid,
-          type:reportType,
-          db:String(window.REST_DB||''),
-          demo_sistema:String(window.REST_SISTEMA_PRUEBA||0)
-        };
-        const sep=reportServer.indexOf('?')===-1?'?':'&';
-        abrirFacturaEnModal(reportServer+sep+new URLSearchParams(params).toString(),'Factura #'+fid);
-      })
-      .fail(abrirFallback);
-    return false;
-  };
-
-  window.mailBill = window.mailBill || function(){ return false; };
-  window.listar_cuentas_por_cobrar_clientes = window.listar_cuentas_por_cobrar_clientes || function(){};
-  window.getTotalFacturasDisponibles = window.getTotalFacturasDisponibles || function(){ return Promise.resolve(); };
-
-  function abrirFacturaEnModal(url,titulo){
-    const modal=document.getElementById('modal-factura-restaurante');
-    const iframe=document.getElementById('iframe-factura-restaurante');
-    const loading=document.getElementById('rs-report-loading');
-    const subtitle=document.getElementById('rs-report-subtitle');
-    if(!modal||!iframe){window.open(url,'_blank');return;}
-    if(subtitle) subtitle.textContent=titulo||'';
-    if(loading) loading.style.display='flex';
-    iframe.src='about:blank';
-    modal.classList.add('show');
-    modal.setAttribute('aria-hidden','false');
-    const onload=function(){ if(iframe.src && iframe.src!=='about:blank' && loading) loading.style.display='none'; };
-    iframe.onload=onload;
-    setTimeout(()=>{iframe.src=url;},80);
-  }
-
-  $(document).off('click.restReportClose','#btn-cerrar-factura-preview').on('click.restReportClose','#btn-cerrar-factura-preview',function(){
-    $('#modal-factura-restaurante').removeClass('show').attr('aria-hidden','true');
-    const iframe=document.getElementById('iframe-factura-restaurante'); if(iframe) iframe.src='about:blank';
-  });
-
-  // El pago unificado está integrado en este mismo archivo para respetar la arquitectura original del módulo.
-  instalarHookPagoRestaurante();
-
-  // ======= FIN JS =======
-
-  // Restaurar layout al salir
-  window.addEventListener("beforeunload", function () {
-    if (navbarTop) navbarTop.style.display = "";
-    if (navbarLateral) navbarLateral.style.display = "";
-    document.body.classList.remove('vista-facturacion-restaurante');
-  });
-
-  // ==============================
-  // BOTONES: VOLVER y CERRAR SESIÓN
-  // ==============================
-
-  const btnVolver = document.getElementById('btn-volver-dashboard');
-  if (btnVolver) {
-    btnVolver.addEventListener('click', function() {
-      window.location.href = SERVERURL + 'dashboard/';
-    });
-  }
-
-  const btnSalir = document.getElementById('btn-cerrar-sesion');
-  if (btnSalir) {
-    btnSalir.addEventListener('click', function(e) {
-      e.preventDefault();
-      const token = this.getAttribute('data-token') || '';
-      swal({
-        content: {
-          element: "div",
-          attributes: {
-            innerHTML: `
-              <h2 style="color:#f39c12;font-size:22px;margin-bottom:15px;">⚠️ ¿Está seguro?</h2>
-              <p style="font-size:16px;color:#555;">Está a punto de cerrar su sesión. ¿Desea continuar?</p>
-            `
-          }
-        },
-        icon: "warning",
-        buttons: true,
-        dangerMode: true
-      }).then((willExit) => {
-        if (willExit) {
-          salir(token);
-        }
-      });
-    });
-
-    function salir(token) {
-      $.ajax({
-        url: SERVERURL + 'login/cerrarSesion?token=' + encodeURIComponent(token),
-        success: function(data) {
-          if (String(data).trim() == '1') {
-            window.location.href = SERVERURL + 'login/';
-          } else {
-            swal({
-              content: {
-                element: "div",
-                attributes: {
-                  innerHTML: `
-                    <h2 style="color:#e74c3c;font-size:22px;margin-bottom:15px;">❌ Ocurrió un error inesperado</h2>
-                    <p style="font-size:16px;color:#555;">Algo salió mal al cerrar la sesión. Por favor, intente de nuevo.</p>
-                  `
-                }
-              },
-              icon: "error",
-              dangerMode: true,
-              closeOnEsc: false,
-              closeOnClickOutside: false
-            });
-          }
-        },
-        error: function() {
-          swal({
-            content: {
-              element: "div",
-              attributes: {
-                innerHTML: `
-                  <h2 style="color:#e74c3c;font-size:22px;margin-bottom:15px;">❌ Ocurrió un error inesperado</h2>
-                  <p style="font-size:16px;color:#555;">Por favor, intente de nuevo.</p>
-                `
-              }
-            },
-            icon: "error",
-            dangerMode: true,
-              closeOnEsc: false,
-              closeOnClickOutside: false
-          });
-        }
-      });
-    }
-  }
-
   // ===========================================================
   // INVENTARIO RESTAURANTE — conecta el modal existente con el backend
   // ===========================================================
-  let REST_INV_DATA = {productos:[], almacenes:[], saldos:[], almacen_principal_id:0};
-
-  function rsInvEscape(v){ return escapeHtml(v===null||v===undefined?'':String(v)); }
-  function rsInvQty(v){ const n=Number(v||0); return Number.isFinite(n)?n.toLocaleString('es-HN',{maximumFractionDigits:4}):'0'; }
-
-  function rsInvSetOptions(select, rows, valueKey, labelFn, allLabel){
-    if(!select) return;
-    const actual=String(select.value||'');
-    let html=allLabel!==undefined?`<option value="0">${rsInvEscape(allLabel)}</option>`:'<option value=""></option>';
-    html+=(rows||[]).map(r=>`<option value="${rsInvEscape(r[valueKey])}">${rsInvEscape(labelFn(r))}</option>`).join('');
-    select.innerHTML=html;
-    if(actual && Array.from(select.options).some(o=>o.value===actual)) select.value=actual;
-  }
-
-  function poblarSelectsInventarioRestaurante(){
-    const productos=(REST_INV_DATA.productos||[]).filter(p=>Number(p.combo_id||0)<=0);
-    const almacenes=REST_INV_DATA.almacenes||[];
-    const pLabel=p=>`${p.nombre}${p.medida?' · '+p.medida:''}`;
-    const aLabel=a=>a.nombre||`Almacén #${a.almacen_id}`;
-    ['inv-entrada-producto','inv-transfer-producto','inv-lotes-producto'].forEach(id=>rsInvSetOptions(document.getElementById(id),productos,'productos_id',pLabel));
-    ['inv-entrada-almacen','inv-transfer-origen','inv-transfer-destino'].forEach(id=>rsInvSetOptions(document.getElementById(id),almacenes,'almacen_id',aLabel));
-    rsInvSetOptions(document.getElementById('inv-filtro-almacen'),almacenes,'almacen_id',aLabel,'Todos los almacenes');
-    rsInvSetOptions(document.getElementById('inv-lotes-almacen'),almacenes,'almacen_id',aLabel,'Todos los almacenes');
-
-    const principal=String(Number(REST_INV_DATA.almacen_principal_id||0)||'');
-    const firstProduct=productos[0] ? String(productos[0].productos_id) : '';
-    ['inv-entrada-producto','inv-transfer-producto','inv-lotes-producto'].forEach(id=>{ const el=document.getElementById(id); if(el&&!el.value&&firstProduct) el.value=firstProduct; });
-    ['inv-entrada-almacen','inv-transfer-origen'].forEach(id=>{ const el=document.getElementById(id); if(el&&!el.value&&principal) el.value=principal; });
-    const destino=document.getElementById('inv-transfer-destino');
-    const origen=document.getElementById('inv-transfer-origen');
-    if(destino&&!destino.value&&almacenes.length>1){ const other=almacenes.find(a=>String(a.almacen_id)!==String(origen&&origen.value||principal)); if(other) destino.value=String(other.almacen_id); }
-  }
-
-  function renderInventarioRestaurante(){
-    const box=document.getElementById('inv-resumen'); if(!box) return;
-    const term=String((document.getElementById('inv-buscar')||{}).value||'').trim().toLowerCase();
-    const almacen=Number((document.getElementById('inv-filtro-almacen')||{}).value||0);
-    const saldos=REST_INV_DATA.saldos||[];
-    const rows=(REST_INV_DATA.productos||[]).filter(p=>{
-      if(term && String(p.nombre||'').toLowerCase().indexOf(term)===-1) return false;
-      return almacen<=0 || saldos.some(s=>Number(s.productos_id)===Number(p.productos_id)&&Number(s.almacen_id)===almacen);
-    });
-    if(!rows.length){ box.innerHTML='<div class="inventory-empty"><i class="fas fa-box-open"></i><strong>Sin existencias</strong><span>No hay productos que coincidan con los filtros.</span></div>'; return; }
-    box.innerHTML=rows.map(p=>{
-      const stock=saldos.filter(x=>Number(x.productos_id)===Number(p.productos_id)&&(almacen<=0||Number(x.almacen_id)===almacen));
-      const stockHtml=stock.length?stock.map(x=>`<div class="inventory-stock-row"><span><i class="fas fa-warehouse"></i> ${rsInvEscape(x.almacen_nombre||'Almacén')}</span><strong>${rsInvQty(x.saldo)} ${rsInvEscape(p.medida||'Und')}</strong></div>`).join(''):'<div class="inventory-stock-row"><span>Sin movimientos</span><strong>0</strong></div>';
-      return `<article class="inventory-summary-card"><div class="inventory-summary-head"><strong>${rsInvEscape(p.nombre)}</strong>${Number(p.combo_id||0)>0?'<span class="inventory-combo-badge"><i class="fas fa-layer-group"></i> Combo</span>':''}</div>${stockHtml}</article>`;
-    }).join('');
-  }
-
-  async function cargarInventarioRestauranteUI(){
-    const box=document.getElementById('inv-resumen'); if(box) box.innerHTML='<div class="inventory-empty"><i class="fas fa-spinner fa-spin"></i><span>Cargando inventario…</span></div>';
-    try{
-      const d=await restPost('loadInventarioRestaurante');
-      if(!d||d.status!==true) throw new Error((d&&d.message)||'No se pudo cargar el inventario.');
-      REST_INV_DATA=d;
-      poblarSelectsInventarioRestaurante();
-      renderInventarioRestaurante();
-      cargarLotesInventarioRestaurante();
-    }catch(error){
-      if(box) box.innerHTML='<div class="inventory-empty"><i class="fas fa-triangle-exclamation"></i><span>No se pudo cargar el inventario.</span></div>';
-      showAlert('error','Inventario',error.message||'No se pudo cargar el inventario.');
-    }
-  }
-
-  function seleccionarTabInventarioRestaurante(tab){
-    document.querySelectorAll('#modal-inventario-restaurante .inventory-tab').forEach(b=>b.classList.toggle('active',b.dataset.invTab===tab));
-    document.querySelectorAll('#modal-inventario-restaurante .inventory-pane').forEach(p=>p.classList.toggle('active',p.dataset.invPane===tab));
-    if(tab==='lotes') cargarLotesInventarioRestaurante();
-  }
-
-  async function cargarLotesInventarioRestaurante(){
-    const box=document.getElementById('inv-lotes-list'); if(!box) return;
-    const producto=Number((document.getElementById('inv-lotes-producto')||{}).value||0);
-    const almacen=Number((document.getElementById('inv-lotes-almacen')||{}).value||0);
-    if(producto<=0){ box.innerHTML='<div class="inventory-empty"><span>Seleccione un producto para consultar lotes.</span></div>'; return; }
-    box.innerHTML='<div class="inventory-empty"><i class="fas fa-spinner fa-spin"></i><span>Cargando lotes…</span></div>';
-    try{
-      const d=await restPost('loadLotesInventario',{productos_id:producto,almacen_id:almacen});
-      if(!d||d.status!==true) throw new Error((d&&d.message)||'No se pudieron cargar los lotes.');
-      const lotes=d.lotes||[];
-      if(!lotes.length){ box.innerHTML='<div class="inventory-empty"><span>Este producto no tiene lotes para el filtro actual.</span></div>'; return; }
-      box.innerHTML=lotes.map(l=>`<article class="inventory-lot-row ${Number(l.vencido||0)===1?'is-expired':''}"><div><strong>${rsInvEscape(l.numero_lote||('Lote #'+l.lote_id))}</strong><small>${rsInvEscape(l.almacen_nombre||'Almacén')}</small></div><div><strong>${rsInvQty(l.cantidad)}</strong><small>Existencia</small></div><div><strong>${rsInvEscape(l.fecha_vencimiento||'Sin vencimiento')}</strong><small>Vencimiento</small></div><div><strong>${Number(l.vencido||0)===1?'Vencido':rsInvEscape(l.estado||'Activo')}</strong></div></article>`).join('');
-    }catch(error){ box.innerHTML='<div class="inventory-empty"><span>No se pudieron cargar los lotes.</span></div>'; showAlert('error','Lotes',error.message||'No se pudieron cargar los lotes.'); }
-  }
-
-  $(document).off('click.restInv','#btn-gestionar-inventario').on('click.restInv','#btn-gestionar-inventario',function(){
-    $('#modal-inventario-restaurante').show();
-    seleccionarTabInventarioRestaurante('existencias');
-    cargarInventarioRestauranteUI();
-  });
-  $(document).off('click.restInvTab','#modal-inventario-restaurante .inventory-tab').on('click.restInvTab','#modal-inventario-restaurante .inventory-tab',function(){ seleccionarTabInventarioRestaurante(String($(this).data('inv-tab')||'existencias')); });
-  $(document).off('input.restInv','#inv-buscar').on('input.restInv','#inv-buscar',renderInventarioRestaurante);
-  $(document).off('change.restInv','#inv-filtro-almacen').on('change.restInv','#inv-filtro-almacen',renderInventarioRestaurante);
-  $(document).off('change.restInv','#inv-lotes-producto,#inv-lotes-almacen').on('change.restInv','#inv-lotes-producto,#inv-lotes-almacen',cargarLotesInventarioRestaurante);
-  $(document).off('click.restInv','#btn-inv-refrescar').on('click.restInv','#btn-inv-refrescar',cargarInventarioRestauranteUI);
-
-  $(document).off('click.restInv','#btn-inv-registrar-entrada').on('click.restInv','#btn-inv-registrar-entrada',async function(){
-    const payload={
-      productos_id:Number($('#inv-entrada-producto').val()||0), almacen_id:Number($('#inv-entrada-almacen').val()||0),
-      cantidad:Number($('#inv-entrada-cantidad').val()||0), fecha_vencimiento:String($('#inv-entrada-vencimiento').val()||''),
-      comentario:String($('#inv-entrada-comentario').val()||'').trim()
-    };
-    if(payload.productos_id<=0||payload.almacen_id<=0||payload.cantidad<=0){ showAlert('warning','Inventario','Seleccione producto, almacén y una cantidad mayor que cero.'); return; }
-    const btn=this; setButtonBusy(btn,true,'Guardando');
-    try{ const d=await restPost('registrarEntradaInventario',payload); if(!d||d.status!==true) throw new Error((d&&d.message)||'No se pudo registrar la entrada.'); $('#inv-entrada-cantidad').val(''); showAlert('success','Entrada registrada',d.message||'Entrada registrada correctamente.'); await cargarInventarioRestauranteUI(); }
-    catch(error){ showAlert('error','Inventario',error.message||'No se pudo registrar la entrada.'); }
-    finally{ setButtonBusy(btn,false); }
-  });
-
-  $(document).off('click.restInv','#btn-inv-transferir').on('click.restInv','#btn-inv-transferir',function(){
-    const payload={
-      productos_id:Number($('#inv-transfer-producto').val()||0), almacen_origen_id:Number($('#inv-transfer-origen').val()||0),
-      almacen_destino_id:Number($('#inv-transfer-destino').val()||0), cantidad:Number($('#inv-transfer-cantidad').val()||0),
-      usar_destino_predeterminado:$('#inv-transfer-default').prop('checked')?1:0, comentario:String($('#inv-transfer-comentario').val()||'').trim()
-    };
-    if(payload.productos_id<=0||payload.almacen_origen_id<=0||payload.almacen_destino_id<=0||payload.cantidad<=0){ showAlert('warning','Inventario','Complete producto, origen, destino y cantidad.'); return; }
-    if(payload.almacen_origen_id===payload.almacen_destino_id){ showAlert('warning','Inventario','El almacén de origen y destino deben ser diferentes.'); return; }
-    const btn=this;
-    showConfirm('Transferir inventario',`¿Desea transferir ${rsInvQty(payload.cantidad)} unidad(es) entre almacenes?`,async function(){
-      setButtonBusy(btn,true,'Transfiriendo');
-      try{ const d=await restPost('transferirInventario',payload); if(!d||d.status!==true) throw new Error((d&&d.message)||'No se pudo realizar la transferencia.'); $('#inv-transfer-cantidad').val(''); showAlert('success','Transferencia registrada',d.message||'Transferencia realizada correctamente.'); await cargarInventarioRestauranteUI(); }
-      catch(error){ showAlert('error','Inventario',error.message||'No se pudo realizar la transferencia.'); }
-      finally{ setButtonBusy(btn,false); }
-    });
-  });
+  window.IzzyRestauranteAdmin?.iniciarInventario({restPost, escapeHtml, showAlert, showConfirm, setButtonBusy});
+  window.IzzyRestauranteAdmin?.iniciarEditorRecetas({restPost, rsFacturaMoney, cargarProductos});
 
   /* ================================================================
      CIERRE FUNCIONAL RESTAURANTE - CONFIG / CUENTAS / TICKET / AUTH
@@ -7953,11 +7218,13 @@ function initSelect2ForComboRow(row){
     try { return JSON.parse(String(v||'')); } catch(_) { return fallback; }
   }
 
+  function csrfSalon(){return document.getElementById('izzy-salon-csrf').value;}
   function restPost(action, data={}){
+    if (['deleteMesa','closeFactura','liberarMesa'].includes(action)) data={...data,csrf:csrfSalon()};
     return fetchWithTimeout(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
       method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams(Object.assign({action},data)).toString()
-    }).then(async r=>{
+    }, undefined, true).then(async r=>{
       let d=null; try{ d=await r.json(); }catch(_){ throw new Error('Respuesta inválida del servidor'); }
       if(r.status===401 && d.redirect){ window.location.href=d.redirect; throw new Error(d.message||'Sesión expirada'); }
       return d;
@@ -7967,33 +7234,93 @@ function initSelect2ForComboRow(row){
   // ===========================================================
   // FACTURAS EMITIDAS / NOTA DE CRÉDITO COMPARTIDA
   // ===========================================================
+  const ventasDia = document.getElementById('rs-ventas-dia');
+  if (ventasDia) {
+    let consulta;
+    const estado = ventasDia.querySelector('[data-ventas-estado]');
+    const datos = ventasDia.querySelector('[data-ventas-datos]');
+    const actualizar = ventasDia.querySelector('[data-ventas-actualizar]');
+    const pintarVentas = (facturas, pagina) => {
+      const visibles = izzyPaginaListado(ventasDia,facturas,pagina,8,destino => pintarVentas(facturas,destino),'comprobantes recientes');
+      ventasDia.querySelector('tbody').replaceChildren(...visibles.map(factura => {
+        const fila = document.createElement('tr');
+        for (const valor of [factura.numero,Number(factura.estado) === 3 ? 'Crédito' : 'Pagada',rsFacturaMoney(factura.importe)]) {
+          fila.insertCell().textContent = valor;
+        }
+        fila.lastElementChild.className = 'text-right';
+        return fila;
+      }));
+    };
+    async function consultarVentas() {
+      consulta?.abort();
+      const lectura = new AbortController();
+      consulta = lectura;
+      actualizar.disabled = true;
+      datos.hidden = true;
+      pintarVentas([],1);
+      izzyEstadoListado(estado,'cargando','Consultando ventas…','Estamos cargando los comprobantes del día.');
+      const mensajeError = 'No se pudieron consultar las ventas. Usa Actualizar para volver a intentarlo.';
+      try {
+        const respuesta = await fetch(BASE + 'core/facturasRestaurante/facturasRestauranteAjax.php', {
+          method:'POST',body:new URLSearchParams({action:'ventasDelDiaPos'}),
+          signal:AbortSignal.any([lectura.signal,AbortSignal.timeout(15000)])
+        });
+        const ventas = await respuesta.json().catch(() => null);
+        if (lectura.signal.aborted) return;
+        if (!respuesta.ok || !ventas?.status) {
+          izzyEstadoListado(estado,'error','Ventas no disponibles',ventas?.message || mensajeError);
+          return;
+        }
+        estado.hidden = true;
+        if (!ventas.cantidad) izzyEstadoListado(estado,'vacio','No hay ventas registradas','Las ventas realizadas desde Punto de venta aparecerán aquí.','fa-receipt');
+        ventasDia.querySelector('[data-ventas-fecha]').textContent = ventas.fecha;
+        ventasDia.querySelector('[data-ventas-total]').textContent = rsFacturaMoney(ventas.total);
+        ventasDia.querySelector('[data-ventas-cantidad]').textContent = ventas.cantidad;
+        pintarVentas(ventas.facturas,1);
+        datos.hidden = !ventas.cantidad;
+      } catch {
+        if (!lectura.signal.aborted) izzyEstadoListado(estado,'error','Ventas no disponibles',mensajeError);
+      } finally {
+        if (consulta === lectura) actualizar.disabled = false;
+      }
+    }
+    $(ventasDia).on('show.bs.modal', consultarVentas).on('hide.bs.modal', () => consulta?.abort());
+    actualizar.addEventListener('click', consultarVentas);
+  }
   function rsFacturaMoney(v){ const n=Number(v||0); return 'L '+(Number.isFinite(n)?n:0).toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-  function renderFacturasEmitidasRestaurante(rows){
+  function renderFacturasEmitidasRestaurante(rows,pagina=1){
     const box=document.getElementById('listado-facturas-emitidas-restaurante'); if(!box) return;
     rows=Array.isArray(rows)?rows:[];
-    if(!rows.length){ box.innerHTML='<div class="rs-issued-empty"><i class="fas fa-file-circle-xmark"></i><strong>Sin facturas</strong><span>No hay facturas emitidas que coincidan con la búsqueda.</span></div>'; return; }
-    box.innerHTML=rows.map(r=>`<article class="rs-issued-row"><div><strong>${escapeHtml(r.numero||('#'+r.facturas_id))}</strong><small>${escapeHtml(r.fecha||'')}</small></div><div><strong>${escapeHtml(r.cliente||'Consumidor Final')}</strong><small>${r.rtn?'RTN: '+escapeHtml(r.rtn):'Sin RTN'}</small></div><div><span class="rs-issued-state ${Number(r.estado)===3?'is-credit':'is-paid'}">${escapeHtml(r.estado_texto||'')}</span></div><div class="rs-issued-total">${rsFacturaMoney(r.importe)}</div><div class="rs-issued-actions"><button type="button" class="btn btn-info btn-sm btn-rest-nota-credito" data-factura-id="${Number(r.facturas_id||0)}"><i class="fas fa-file-invoice-dollar"></i> Nota de Crédito</button></div></article>`).join('');
+    const modal = box.closest('.modal');
+    const estado = modal.querySelector('[data-facturas-estado]');
+    estado.hidden = Boolean(rows.length);
+    if (!rows.length) izzyEstadoListado(estado,'vacio','No hay facturas emitidas','Cambia la búsqueda para ver otros comprobantes.','fa-receipt');
+    const visibles = izzyPaginaListado(modal,rows,pagina,8,destino=>renderFacturasEmitidasRestaurante(rows,destino),'facturas');
+    box.innerHTML=visibles.map(r=>`<article class="rs-issued-row"><div><strong>${escapeHtml(r.numero||('#'+r.facturas_id))}</strong><small>${escapeHtml(r.fecha||'')}</small></div><div><strong>${escapeHtml(r.cliente||'Consumidor Final')}</strong><small>${r.rtn?'RTN: '+escapeHtml(r.rtn):'Sin RTN'}</small></div><div><span class="rs-issued-state ${Number(r.estado)===3?'is-credit':'is-paid'}">${escapeHtml(r.estado_texto||'')}</span></div><div class="rs-issued-total">${rsFacturaMoney(r.importe)}</div><div class="rs-issued-actions"><button type="button" class="btn btn-info btn-sm btn-rest-nota-credito" data-factura-id="${Number(r.facturas_id||0)}"><i class="fas fa-file-invoice-dollar"></i> Nota de Crédito</button></div></article>`).join('');
   }
 
   async function cargarFacturasEmitidasRestaurante(){
     const box=document.getElementById('listado-facturas-emitidas-restaurante');
-    if(box) box.innerHTML='<div class="rs-issued-empty"><i class="fas fa-spinner fa-spin"></i><span>Cargando facturas…</span></div>';
+    if (!box) return;
+    box.replaceChildren();
+    const modal = box.closest('.modal');
+    const estado = modal.querySelector('[data-facturas-estado]');
+    izzyEstadoListado(estado,'cargando','Consultando facturas…','Estamos cargando los comprobantes.');
+    izzyPaginaListado(modal,[],1,8,()=>{},'facturas');
     try{
       const buscar=String($('#buscar-facturas-emitidas-restaurante').val()||'').trim();
       const d=await restPost('loadFacturasEmitidasRestaurante',{buscar,limite:100});
       if(!d||d.status!==true) throw new Error((d&&d.message)||'No se pudieron consultar las facturas.');
       renderFacturasEmitidasRestaurante(d.facturas||[]);
-    }catch(error){ if(box) box.innerHTML='<div class="rs-issued-empty"><span>No se pudieron cargar las facturas.</span></div>'; showAlert('error','Facturas emitidas',error.message||'No se pudieron consultar las facturas.'); }
+    }catch(error){ izzyEstadoListado(estado,'error','Facturas no disponibles',error.message||'Usa Actualizar para reintentar.'); }
   }
 
   $(document).off('click.restIssued','#btn-facturas-emitidas-restaurante').on('click.restIssued','#btn-facturas-emitidas-restaurante',function(e){
     e.preventDefault(); e.stopPropagation();
-    $('#gestionar-menu').removeClass('show');
     $('#buscar-facturas-emitidas-restaurante').val('');
-    $('#modal-facturas-emitidas-restaurante').show();
     cargarFacturasEmitidasRestaurante();
-    setTimeout(()=>$('#buscar-facturas-emitidas-restaurante').trigger('focus'),80);
+    abrirDialogoRestaurante('#modal-facturas-emitidas-restaurante');
   });
   $(document).off('click.restIssued','#actualizar-facturas-emitidas-restaurante').on('click.restIssued','#actualizar-facturas-emitidas-restaurante',cargarFacturasEmitidasRestaurante);
   $(document).off('click.restIssued','#limpiar-facturas-emitidas-restaurante').on('click.restIssued','#limpiar-facturas-emitidas-restaurante',function(){ $('#buscar-facturas-emitidas-restaurante').val(''); cargarFacturasEmitidasRestaurante(); });
@@ -8002,12 +7329,20 @@ function initSelect2ForComboRow(row){
   $(document).off('click.restIssued','.btn-rest-nota-credito').on('click.restIssued','.btn-rest-nota-credito',function(){
     const id=Number($(this).data('factura-id')||0); if(!id) return;
     if(!window.IZZYNotaCredito||typeof window.IZZYNotaCredito.abrir!=='function'){ showAlert('error','Nota de Crédito','No se pudo inicializar el módulo compartido de Nota de Crédito.'); return; }
-    $('#modal-facturas-emitidas-restaurante').hide();
+    jQuery('#modal-facturas-emitidas-restaurante').modal('hide');
     window.IZZYNotaCredito.abrir(id);
   });
 
   async function cargarPermisosRestaurante(){
     try{
+      const snapshot = document.getElementById('izzy-permisos-vista');
+      if (snapshot) {
+        const permisos = JSON.parse(snapshot.textContent);
+        REST_TIPO_USUARIO = Number(permisos.type);
+        REST_PERMISOS = Object.fromEntries((permisos.actions || []).map(p=>[p.tipo_permiso.toLowerCase(),Number(p.estado)===1]));
+        aplicarPermisosRestauranteUI();
+        return;
+      }
       const tipoRaw = await $.ajax({type:'POST',url:BASE+'core/getPrivilegioUsuarioTipo.php',timeout:15000});
       const tipoData = restJsonSeguro(tipoRaw, []);
       REST_TIPO_USUARIO = Number(Array.isArray(tipoData) ? tipoData[0] : (tipoData.tipo_user_id || tipoData.id || 0));
@@ -8028,29 +7363,6 @@ function initSelect2ForComboRow(row){
   }
 
   function aplicarPermisosRestauranteUI(){
-    const gestionar=document.getElementById('gestion-fija');
-    const mapa=[
-      ['#btn-nuevo-cliente-rapido','restaurante_clientes'],
-      ['#btn-nuevo-cliente','restaurante_clientes'],
-      ['#btn-editar-cliente-seleccionado','restaurante_clientes'],
-      ['#btn-nueva-mesa','restaurante_mesas'],
-      ['#btn-nueva-categoria','restaurante_categorias'],
-      ['#btn-nuevo-producto','restaurante_productos'],
-      ['#btn-gestionar-combos','restaurante_combos'],
-      ['#btn-gestionar-promos','restaurante_promociones'],
-      ['#btn-nueva-promocion','restaurante_promociones'],
-      ['#btn-asignar-promo-productos','restaurante_promociones'],
-      ['#btn-asignar-promo-categorias','restaurante_promociones']
-    ];
-    const puedeGestionar = REST_TIPO_USUARIO===1 || REST_TIPO_USUARIO===2 || Object.keys(REST_PERMISOS).some(k=>k.indexOf('restaurante_')===0 && REST_PERMISOS[k]);
-    if(gestionar) gestionar.style.display=puedeGestionar?'inline-block':'none';
-    mapa.forEach(([sel,perm])=>{
-      const trigger=document.querySelector(sel);
-      const item=trigger ? document.querySelector(`#gestionar-menu [data-target="${sel}"]`) : null;
-      if(item) item.style.display=tienePermisoRestaurante(perm)?'':'none';
-    });
-    const cfg=document.getElementById('btn-configuracion-restaurante');
-    if(cfg) cfg.style.display=tienePermisoRestaurante('restaurante_configuracion')?'':'none';
     document.querySelectorAll('.btn-edit-mesa').forEach(x=>x.style.display=tienePermisoRestaurante('restaurante_mesas')?'':'none');
     document.querySelectorAll('.edit-cat-btn').forEach(x=>x.style.display=tienePermisoRestaurante('restaurante_categorias')?'':'none');
     document.querySelectorAll('.btn-edit-producto-admin').forEach(x=>x.style.display=tienePermisoRestaurante('restaurante_productos')?'':'none');
@@ -8064,6 +7376,15 @@ function initSelect2ForComboRow(row){
     return Number(window.REST_CONFIG && window.REST_CONFIG.solicitar_clave_gestion) === 1;
   }
 
+  function alCerrarValidacionAdministrativa(callback){
+    const modal = $('#modalAutenticacionAdminSistema');
+    if (modal.data('bs.modal')?._isTransitioning) {
+      modal.one('hidden.bs.modal', () => queueMicrotask(callback));
+    } else {
+      callback();
+    }
+  }
+
   function autorizarGestionRestaurante(accion, callback, referencia){
     if(typeof callback!=='function') return;
     if(!solicitarClaveGestionOperacion()){
@@ -8074,7 +7395,7 @@ function initSelect2ForComboRow(row){
       showAlert('error','Validación administrativa','No está disponible la validación administrativa del sistema.');
       return;
     }
-    window.validarAdminSistema(function(ok){ if(ok) callback(); },{
+    window.validarAdminSistema(function(ok){ if(ok) alCerrarValidacionAdministrativa(callback); },{
       modulo:'Restaurante', accion:accion||'Gestión de restaurante', referencia_id:String(referencia||''),
       referencia_texto:String(accion||''), mensaje:'Esta acción modifica configuración o datos maestros. Ingrese credenciales de administrador para continuar.'
     });
@@ -8096,7 +7417,7 @@ function initSelect2ForComboRow(row){
     }
 
     window.validarAdminSistema(function(ok){
-      if(ok) callback();
+      if(ok) alCerrarValidacionAdministrativa(callback);
     },{
       modulo:'Restaurante',
       accion:'Configuración del módulo',
@@ -8109,24 +7430,15 @@ function initSelect2ForComboRow(row){
 
   // Protege accesos de creación/gestión antes de que disparen sus listeners originales.
   document.addEventListener('click', function(ev){
-    const target=ev.target && ev.target.closest ? ev.target.closest('#btn-nuevo-cliente-rapido,#btn-nuevo-cliente,#btn-editar-cliente-seleccionado,#btn-nueva-mesa,#btn-nueva-categoria,#btn-nuevo-producto,#btn-gestionar-combos,#btn-gestionar-promos,#btn-nueva-promocion,#btn-asignar-promo-productos,#btn-asignar-promo-categorias') : null;
+    const target=ev.target && ev.target.closest ? ev.target.closest('#btn-nuevo-cliente-rapido,#btn-nuevo-cliente,#btn-editar-cliente-seleccionado,#btn-nueva-mesa,#btn-nueva-categoria,#btn-nuevo-producto,#btn-gestionar-combos,#btn-gestionar-promos,#btn-gestionar-inventario,#btn-nueva-promocion,#btn-asignar-promo-productos,#btn-asignar-promo-categorias') : null;
     if(!target || REST_AUTH_BYPASS) return;
     ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
     const label=(target.textContent||target.title||'Administrar').trim();
-    autorizarGestionRestaurante(label, function(){ REST_AUTH_BYPASS=true; try{ target.click(); } finally{ setTimeout(()=>{REST_AUTH_BYPASS=false;},0); } });
+    autorizarGestionRestaurante(label, function(){
+      REST_AUTH_BYPASS = true;
+      try { target.click(); } finally { REST_AUTH_BYPASS = false; }
+    });
   }, true);
-
-  function abrirFotoProducto(producto){
-    const modal=document.getElementById('modal-foto-producto');
-    const img=document.getElementById('foto-producto-grande');
-    const title=document.getElementById('foto-producto-titulo');
-    if(!modal||!img) return;
-    const nombre=String((producto&&producto.nombre)||'Producto');
-    if(title) title.textContent=nombre;
-    img.src=(producto&&producto.file_name) ? `${SERVERURL}vistas/plantilla/img/products/${producto.file_name}` : '';
-    img.alt=nombre;
-    modal.style.display='block';
-  }
 
   function formatoMonedaTicket(valor){
     return new Intl.NumberFormat('es-HN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -8192,8 +7504,7 @@ function initSelect2ForComboRow(row){
     const modal=document.getElementById('modal-ticket-comanda');
     if(!modal){ showAlert('error','Ticket','No se encontró la vista previa del ticket.'); return; }
     modal.dataset.ticketSnapshot=encodeURIComponent(JSON.stringify(snap));
-    modal.style.setProperty('display','block','important');
-    modal.setAttribute('aria-hidden','false');
+    abrirDialogoRestaurante(modal);
     const paper=modal.querySelector('.rs-ticket-paper');
     if(paper) paper.scrollTop=0;
   }
@@ -8262,8 +7573,8 @@ function initSelect2ForComboRow(row){
   }
 
   async function guardarCuentaAbiertaGeneral(){
-    if(!Array.isArray(comandaItems)||!comandaItems.length){ showAlert('warning','Sin productos','Agregue productos a la cuenta.'); return; }
     const btn=document.getElementById('btn-guardar-cuenta');
+    if (!btn || btn.disabled || btn.hidden) return;
     setButtonBusy(btn,true,'Guardando…');
     try{
       if(getServicioTipo()==='mesa' && window.REST_CONFIG.usar_mesas){
@@ -8273,7 +7584,7 @@ function initSelect2ForComboRow(row){
           action:'guardarFacturaRestaurante',servicio:'llevar',mesa_id:0,factura_id:facturaIdActual(),clientes_id:clienteIdActual(),
           tipo_factura:tipoFacturaRestauranteActual(),
           observaciones:String((observacionesTextarea&&observacionesTextarea.value)||'').trim(),detalle:prepararDetalleRestaurante(),
-          enviar_comanda:0
+          enviar_comanda:0,guardar_cuenta_abierta:1
         }});
         if(!d||!d.ok) throw new Error((d&&(d.msg||d.message))||'No se pudo guardar la cuenta');
         facturaActual={id:Number(d.factura_id),factura_id:Number(d.factura_id),facturas_id:Number(d.factura_id)};
@@ -8292,7 +7603,7 @@ function initSelect2ForComboRow(row){
   function mapCuentaItems(items){
     return (Array.isArray(items)?items:[]).map(item=>{
       const master=productoMaestroPorId(item.productos_id)||{};
-      return {producto:{id:item.productos_id,nombre:item.nombre_producto||master.nombre||'Producto',precio:Number(item.precio||0),descripcion:item.descripcion_producto||'',isv1:Number(item.isv1||0)===1,isv2:Number(item.isv2||0)===1,estacion:normalizeEstacion(master),medida:item.medida||master.medida||'Und',file_name:master.file_name||''},cantidad:Number(item.cantidad||1),precio:Number(item.precio||0),total:Number(item.precio||0)*Number(item.cantidad||1),descuento:Number(item.descuento||0)};
+      return {producto:{id:item.productos_id,nombre:item.nombre_producto||master.nombre||'Producto',precio:Number(item.precio||0),descripcion:item.descripcion_producto||'',isv_venta:Number(item.isv_venta),isv1:Number(item.isv1||0)===1,isv2:Number(item.isv2||0)===1,estacion:normalizeEstacion(master),medida:item.medida||master.medida||'Und',file_name:master.file_name||''},cantidad:Number(item.cantidad||1),precio:Number(item.precio||0),total:Number(item.precio||0)*Number(item.cantidad||1),descuento:Number(item.descuento||0),promo_id:Number(item.promo_id||0),descuentoUnitario:Number(item.descuento||0)/Number(item.cantidad||1),linea:item.linea,receta_id:item.receta_id,seleccion:item.seleccion,combo:item.combo,instrucciones:item.instrucciones};
     });
   }
 
@@ -8323,40 +7634,13 @@ function initSelect2ForComboRow(row){
     return true;
   }
 
-  function calcularTotalCuentaAbierta(cuenta){
-    const items = Array.isArray(cuenta && cuenta.items) ? cuenta.items : [];
-    if (!items.length) {
-      // Compatibilidad: si el backend ya trae total final, úsalo.
-      const totalBackend = Number(
-        cuenta && (
-          cuenta.total_con_isv ??
-          cuenta.total_final ??
-          cuenta.total ??
-          cuenta.importe_total
-        )
-      );
-      return Number.isFinite(totalBackend) && totalBackend > 0
-        ? totalBackend
-        : Number(cuenta && cuenta.importe || 0);
-    }
-
-    const r1 = Number(isvRates[1] || 0) / 100;
-    const r2 = Number(isvRates[2] || 0) / 100;
-    let subtotal = 0;
-    let imp1 = 0;
-    let imp2 = 0;
-
-    items.forEach(function(item){
-      const cantidad = Number(item.cantidad || 0);
-      const precio = Number(item.precio || 0);
-      const base = cantidad * precio;
-
-      subtotal += base;
-      if (Number(item.isv1 || 0) === 1) imp1 += base * r1;
-      if (Number(item.isv2 || 0) === 1) imp2 += base * r2;
-    });
-
-    return subtotal + imp1 + imp2;
+  function calcularTotalCuentaAbierta(cuenta) {
+    const monto = cuenta?.total_con_isv ?? cuenta?.total_final ?? cuenta?.total ?? cuenta?.importe_total ?? cuenta?.importe;
+    const totalServidor = Number(monto);
+    if (monto != null && Number.isFinite(totalServidor)) return totalServidor;
+    const items = Array.isArray(cuenta?.items) ? cuenta.items : [];
+    return items.reduce((suma, item) => suma + Number(item.cantidad || 0) * Number(item.precio || 0)
+      - Number(item.descuento || 0) + Number(item.isv_valor || 0) + Number(item.isv_valor1 || 0), 0);
   }
 
   async function hidratarTotalesCuentasAbiertas(cuentas){
@@ -8377,7 +7661,7 @@ function initSelect2ForComboRow(row){
         if (!cuentaOperativamenteAbierta(cuentaServidor)) return null;
 
         cuenta.items = Array.isArray(cuentaServidor.items) ? cuentaServidor.items : [];
-        cuenta.total_mostrar = calcularTotalCuentaAbierta(cuenta);
+        cuenta.total_mostrar = calcularTotalCuentaAbierta(cuentaServidor);
         return cuenta;
       }catch(_){
         // Ante duda no mostramos una cuenta que no pudimos confirmar abierta.
@@ -8394,26 +7678,34 @@ function initSelect2ForComboRow(row){
     const modal=document.getElementById('modal-cuentas-abiertas');
     const list=document.getElementById('cuentas-abiertas-listado');
     if(!modal||!list) return;
-    modal.style.display='block';
-    list.innerHTML='<div class="rs-empty-state"><i class="fas fa-spinner fa-spin"></i><span>Cargando cuentas…</span></div>';
+    list.replaceChildren();
+    const estado = modal.querySelector('[data-cuentas-estado]');
+    izzyEstadoListado(estado,'cargando','Consultando cuentas…','Estamos cargando las cuentas pendientes.');
+    izzyPaginaListado(modal,[],1,8,()=>{},'cuentas');
+    abrirDialogoRestaurante(modal);
     try{
       const d=await restPost('loadCuentasAbiertas');
       if(!d||!d.status) throw new Error(d&&d.message?d.message:'No se pudieron cargar las cuentas');
       const cuentasBase=Array.isArray(d.cuentas)?d.cuentas:[];
       const cuentas=await hidratarTotalesCuentasAbiertas(cuentasBase);
       window.__REST_CUENTAS_ABIERTAS=cuentas;
-      renderCuentasAbiertas(cuentas);
-    }catch(e){ list.innerHTML=`<div class="rs-empty-state"><i class="fas fa-exclamation-circle"></i><span>${escapeHtml(e.message||'Error')}</span></div>`; }
+      renderCuentasAbiertas(cuentas, modal.querySelector('#buscar-cuenta-abierta').value);
+    }catch(e){ izzyEstadoListado(estado,'error','Cuentas no disponibles',e.message || 'Vuelve a abrir el listado para reintentar.'); }
   }
 
-  function renderCuentasAbiertas(cuentas,term=''){
+  function renderCuentasAbiertas(cuentas,term='',pagina=1){
     const list=document.getElementById('cuentas-abiertas-listado'); if(!list) return;
     const t=String(term||'').toLowerCase().trim();
     const arr=(cuentas||[])
       .filter(c=>cuentaOperativamenteAbierta(c))
       .filter(c=>!t || [c.facturas_id,c.cliente_nombre,c.cliente_rtn,c.mesa_numero,c.servicio_tipo].join(' ').toLowerCase().includes(t));
-    if(!arr.length){ list.innerHTML='<div class="rs-empty-state"><i class="fas fa-folder-open"></i><span>No hay cuentas abiertas.</span></div>'; return; }
-    list.innerHTML=arr.map(c=>{
+    const modal = list.closest('.modal');
+    const estado = modal.querySelector('[data-cuentas-estado]');
+    estado.hidden = Boolean(arr.length);
+    if(!arr.length) izzyEstadoListado(estado,'vacio',t?'Sin coincidencias':'No hay cuentas abiertas',
+      t?'Cambia la búsqueda para ver otras cuentas.':'Las cuentas que guardes para continuar después aparecerán aquí.','fa-folder-open');
+    const visibles = izzyPaginaListado(modal,arr,pagina,8,destino=>renderCuentasAbiertas(cuentas,term,destino),'cuentas');
+    list.innerHTML=visibles.map(c=>{
       const esAnterior=Number(c.es_anterior||0)===1;
       const ubicacion=c.servicio_tipo==='mesa'
         ? (esAnterior?`Cuenta anterior · Mesa ${escapeHtml(c.mesa_numero||'')} (mesa liberada)`:'Mesa '+escapeHtml(c.mesa_numero||''))
@@ -8427,7 +7719,7 @@ function initSelect2ForComboRow(row){
       const fid=Number(c.facturas_id);
       return `<div class="rs-open-account-card${esAnterior?' rs-open-account-card--previous':''}" data-fid="${fid}">
         <button type="button" class="rs-open-account-load" data-fid="${fid}" title="Abrir cuenta #${fid}">
-          <span class="rs-open-account-icon"><i class="fas ${c.servicio_tipo==='mesa'?'fa-chair':'fa-shopping-bag'}"></i></span>
+          <span class="rs-open-account-icon"><i class="fas ${c.servicio_tipo==='mesa'?'fa-chair text-primary':'fa-shopping-bag text-success'}"></i></span>
           <span class="rs-open-account-main">
             <strong>${escapeHtml(c.cliente_nombre||'Consumidor Final')}</strong>
             ${rtn?`<small class="rs-open-account-rtn"><i class="fas fa-id-card"></i> RTN ${escapeHtml(rtn)}</small>`:''}
@@ -8510,7 +7802,7 @@ function initSelect2ForComboRow(row){
       }else{ mesaSeleccionada=null; setServicioTipo('llevar'); setMesaSeleccionadaUI(null); }
       if(facturaTitle) facturaTitle.innerHTML='<i class="fas fa-bookmark"></i> Cuenta abierta #'+c.facturas_id;
       actualizarComandaUI(); updateProductBadges(); updateAccionPrincipalUI();
-      const modal=document.getElementById('modal-cuentas-abiertas'); if(modal) modal.style.display='none';
+      const modal=document.getElementById('modal-cuentas-abiertas'); if(modal) jQuery(modal).modal('hide');
       showAlert('success','Cuenta recuperada','Puede seguir agregando productos o cobrarla cuando corresponda.');
     }catch(e){ showAlert('error','Error',e.message||'No se pudo abrir la cuenta'); }
   }
@@ -8547,13 +7839,21 @@ function initSelect2ForComboRow(row){
   }
 
   function aplicarConfiguracionOperacion(){
+    const producto = window.REST_PRODUCTO;
+    if (producto?.producto === 'pos') {
+      if (!window.REST_MESAS_CONTRATADAS) window.REST_CONFIG.usar_mesas = 0;
+      if (!producto.capacidades.includes('comandas') ||
+          !producto.capacidades.some(capacidad => capacidad === 'cocina' || capacidad === 'barra')) {
+        window.REST_CONFIG.usar_comandas = 0;
+      }
+    }
     const usar=Number(window.REST_CONFIG.usar_mesas)!==0;
     const usarComandasCfg=Number(window.REST_CONFIG.usar_comandas)!==0;
     document.body.classList.toggle('rs-modo-venta-directa',!usar);
     document.body.classList.toggle('rs-sin-comandas',!usarComandasCfg);
     const sidebar=document.querySelector('.mesas-sidebar'); if(sidebar) sidebar.style.display=usar?'':'none';
     const sw=document.getElementById('servicio-switch'); if(sw) sw.style.display=usar?'':'none';
-    const mesaMeta=document.getElementById('mesa-seleccionada'); if(mesaMeta) mesaMeta.style.display=usar?'':'none';
+    const mesaMeta=document.getElementById('rs-selector-mesa'); if(mesaMeta) mesaMeta.hidden=!usar;
     if(!usar){
       mesaSeleccionada=null; setServicioTipo('llevar'); setMesaSeleccionadaUI(null);
       if(!facturaIdActual() && facturaTitle) facturaTitle.innerHTML='<i class="fas fa-cash-register"></i> Nueva venta';
@@ -8662,26 +7962,6 @@ function initSelect2ForComboRow(row){
     finally{setButtonBusy(btn,false);}
   }
 
-  function reinitSelect2Restaurante(){
-    if(!(window.jQuery&&$.fn&&$.fn.select2)) return;
-    const $selects=$('.rs-modal select.select2, .rs-modal select.form-control');
-    $selects.each(function(){
-      const $sel=$(this);
-      const $modal=$sel.closest('.rs-modal');
-      try{ if($sel.hasClass('select2-hidden-accessible') || $sel.data('select2')) $sel.select2('destroy'); }catch(_){}
-      $sel.select2({
-        width:'100%',
-        dropdownParent:$modal.length?$modal:$(document.body),
-        minimumResultsForSearch:0,
-        allowClear:false,
-        placeholder:$sel.data('placeholder')||$sel.find('option[value=""]').first().text()||'Seleccione…'
-      });
-    });
-  }
-
-  // Mejora visual/funcional de modales al abrirlos.
-  $(document).off('click.restSelect2Open','[data-close]').on('click.restSelect2Open','[data-close]',function(){ const target=$(this).data('close'); if(target) $(target).hide(); });
-  $(document).on('click.restOpenSelect2','#btn-cambiar-cliente,#btn-nueva-mesa,#btn-nuevo-cliente,#btn-nueva-categoria,#btn-nuevo-producto,#btn-gestionar-combos,#btn-gestionar-promos,#btn-nueva-promocion,#btn-asignar-promo-productos,#btn-asignar-promo-categorias,.btn-reservar-mesa',function(){ setTimeout(reinitSelect2Restaurante,80); });
 
   $('#btn-guardar-cuenta').off('click.restSaveAccount').on('click.restSaveAccount',guardarCuentaAbiertaGeneral);
   $('#btn-cuentas-abiertas').off('click.restOpenAccounts').on('click.restOpenAccounts',cargarCuentasAbiertasUI);
@@ -8697,9 +7977,9 @@ function initSelect2ForComboRow(row){
     autorizarConfiguracionRestaurante(()=>{
       aplicarConfiguracionOperacion();
       const modalConfig = document.getElementById('modal-configuracion-restaurante');
-      if(modalConfig) modalConfig.style.display='block';
+      if(modalConfig) abrirDialogoRestaurante(modalConfig);
       rsConfigPrepararCentro();
-      setTimeout(reinitSelect2Restaurante,80);
+      initSelect2All();
     });
   });
   $('#btn-guardar-configuracion-restaurante').off('click.restCfgSave').on('click.restCfgSave',guardarConfiguracionOperacionUI);
@@ -8958,30 +8238,6 @@ function initSelect2ForComboRow(row){
   const restPermObserver = new MutationObserver(function(){ aplicarPermisosRestauranteUI(); });
   ['mesas-container','productos-container','categorias-tabs'].forEach(function(id){ const el=document.getElementById(id); if(el) restPermObserver.observe(el,{childList:true,subtree:true}); });
 
-  function enfocarEntradaPrincipalRestaurante(){
-    if(window.matchMedia && !window.matchMedia('(min-width:768px)').matches) return;
-    if(document.querySelector('.modal[style*="display: block"], .modal.show')) return;
-    const target=(scanCodigoInput && !scanCodigoInput.disabled) ? scanCodigoInput : buscarProductoInput;
-    if(!target || target.disabled) return;
-    try{ target.focus({preventScroll:true}); }catch(_){ target.focus(); }
-  }
-
-  setTimeout(async function(){
-    await Promise.allSettled([
-      cargarConfiguracionOperacion(),
-      cargarPermisosRestaurante()
-    ]);
-    reinitSelect2Restaurante();
-    updateAccionPrincipalUI();
-
-    if (rsEsTelefono()) {
-      initMobileAssistant();
-    }
-
-    rsMobileInitReady = true;
-    intentarFinalizarCargaInicial();
-    setTimeout(enfocarEntradaPrincipalRestaurante,180);
-  },120);
 
 });
 
@@ -9546,7 +8802,7 @@ function initSelect2ForComboRow(row){
     const modalCfg = document.getElementById('modal-configuracion-restaurante');
     if(modalCfg && typeof MutationObserver !== 'undefined'){
       new MutationObserver(function(){
-        if(modalCfg.style.display !== 'none'){
+        if(modalCfg.classList.contains('show')){
           loadKitchenState();
           loadDevices(false);
         }

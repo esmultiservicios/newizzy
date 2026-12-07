@@ -1,10 +1,14 @@
 <?php
 //facturasModelo.php
 require_once __DIR__ . '/../core/mainModel.php';
+require_once __DIR__ . '/../core/services/IzzyInventario.php';
+require_once __DIR__ . '/../core/services/IzzyRecetas.php';
 
 class facturasModelo extends mainModel{		
-    protected function guardar_facturas_modelo($datos) {
-        $conexion = mainModel::connection();
+    protected ?mysqli $conexionVentaReceta = null;
+
+    protected function guardar_facturas_modelo($datos, ?mysqli $conexion = null) {
+        $conexion = $conexion ?? $this->connection();
 
         $facturas_id = (int)$datos['facturas_id'];
         $empresa_id = (int)$datos['empresa'];
@@ -39,7 +43,7 @@ class facturasModelo extends mainModel{
         // Verificar si ya existe un registro con el mismo facturas_id
         $check = "SELECT COUNT(*) as count FROM facturas 
                   WHERE facturas_id = '".$facturas_id."'";
-        $result_check = $conexion->query($check) or die($conexion->error);
+        $result_check = $conexion->query($check);
         $row = $result_check->fetch_assoc();
 
         if ($row['count'] > 0) {
@@ -106,7 +110,7 @@ class facturasModelo extends mainModel{
                     )";
         }
 
-        $result = $conexion->query($query) or die($conexion->error);
+        $result = $conexion->query($query);
 
         return $result ? true : false;
     }
@@ -207,35 +211,17 @@ class facturasModelo extends mainModel{
         return $result;                
     }        
     
-    protected function agregar_cuenta_por_cobrar_clientes($datos){
-        $cobrar_clientes_id = mainModel::correlativo("cobrar_clientes_id", "cobrar_clientes");
-        $insert = "INSERT INTO cobrar_clientes (
-                        `cobrar_clientes_id`, 
-                        `clientes_id`, 
-                        `facturas_id`, 
-                        `fecha`, 
-                        `saldo`, 
-                        `estado`, 
-                        `tipo_factura`,
-                        `usuario`, 
-                        `empresa_id`, 
-                        `fecha_registro`
-                    )
-                    VALUES (
-                        '$cobrar_clientes_id',
-                        '".$datos['clientes_id']."',
-                        '".$datos['facturas_id']."',
-                        '".$datos['fecha']."',
-                        '".$datos['saldo']."',
-                        '".$datos['estado']."',
-                        '".$datos['tipo_factura']."',
-                        '".$datos['usuario']."',
-                        '".$datos['empresa']."',
-                        '".$datos['fecha_registro']."'
-                    )";
-    
-        $result = mainModel::connection()->query($insert) or die(mainModel::connection()->error);
-        return $result;                
+    protected function agregar_cuenta_por_cobrar_clientes($datos, ?mysqli $conexion = null) {
+        $db = $conexion ?? $this->connection();
+        $id = $conexion
+            ? (int)($db->query('SELECT cobrar_clientes_id FROM cobrar_clientes ORDER BY cobrar_clientes_id DESC LIMIT 1 FOR UPDATE')->fetch_row()[0] ?? 0) + 1
+            : (int)$this->correlativo('cobrar_clientes_id','cobrar_clientes');
+        return $db->execute_query(
+            'INSERT INTO cobrar_clientes (cobrar_clientes_id,clientes_id,facturas_id,fecha,saldo,estado,tipo_factura,
+                usuario,empresa_id,fecha_registro) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$id,$datos['clientes_id'],$datos['facturas_id'],$datos['fecha'],$datos['saldo'],$datos['estado'],
+                $datos['tipo_factura'],$datos['usuario'],$datos['empresa'],$datos['fecha_registro']]
+        );
     }
 
     protected function agregar_precio_factura_clientes($datos){
@@ -584,14 +570,15 @@ class facturasModelo extends mainModel{
         return $result;            
     }    
 
-    protected function getAperturaIDModelo($datos){
-        $query = "SELECT apertura_id
-                    FROM apertura
-                    WHERE colaboradores_id = '".$datos['colaboradores_id']."' AND fecha = '".$datos['fecha']."' AND estado = '".$datos['estado']."'";            
-                
-        $result = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-        
-        return $result;            
+    protected function getAperturaIDModelo($datos) {
+        return $this->ejecutar_consulta_simple_preparada(
+            'SELECT apertura_id FROM (
+                SELECT apertura_id, estado FROM apertura WHERE colaboradores_id=? AND fecha=? AND empresa_id=?
+                ORDER BY apertura_id DESC LIMIT 1
+             ) ultima WHERE estado=?',
+            'isii',
+            [(int)$datos['colaboradores_id'], $datos['fecha'], (int)$_SESSION['empresa_id_sd'], (int)$datos['estado']]
+        );
     }
 
     protected function total_hijos_segun_padre_modelo($productos_id){
@@ -857,18 +844,9 @@ class facturasModelo extends mainModel{
     }
 
     protected function obtener_saldo_vendible_producto_modelo($productos_id, $empresa_id, $almacen_id) {
-        $productos_id=(int)$productos_id; $empresa_id=(int)$empresa_id; $almacen_id=(int)$almacen_id;
-        if($productos_id<=0 || $empresa_id<=0 || $almacen_id<=0) return 0.0;
-        $cn=mainModel::connection();
-        $stmt=$cn->prepare("SELECT COALESCE(SUM(cantidad_entrada),0)-COALESCE(SUM(cantidad_salida),0) saldo FROM movimientos WHERE productos_id=? AND empresa_id=? AND almacen_id=? AND lote_id=0");
-        if(!$stmt) return 0.0;
-        $stmt->bind_param('iii',$productos_id,$empresa_id,$almacen_id); $stmt->execute(); $rs=$stmt->get_result();
-        $sinLote=($rs&&$rs->num_rows)?(float)($rs->fetch_assoc()['saldo']??0):0.0; $stmt->close();
-        $stmt=$cn->prepare("SELECT COALESCE(SUM(cantidad),0) saldo FROM lotes WHERE productos_id=? AND empresa_id=? AND almacen_id=? AND estado='Activo' AND cantidad>0 AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())");
-        if(!$stmt) return $sinLote;
-        $stmt->bind_param('iii',$productos_id,$empresa_id,$almacen_id); $stmt->execute(); $rs=$stmt->get_result();
-        $lotes=($rs&&$rs->num_rows)?(float)($rs->fetch_assoc()['saldo']??0):0.0; $stmt->close();
-        return $sinLote+$lotes;
+        if ((int)$productos_id <= 0 || (int)$empresa_id <= 0 || (int)$almacen_id <= 0) return 0.0;
+        $inventario = new IzzyInventario($this->connection(), (int)$empresa_id);
+        return (float)IzzyInventario::decimal($inventario->saldoVendible((int)$productos_id, (int)$almacen_id));
     }
 
     protected function obtener_saldo_inventario_producto_modelo($productos_id, $empresa_id, $almacen_id = 0) {
@@ -921,155 +899,32 @@ class facturasModelo extends mainModel{
         return $saldo;
     }
 
-    /* ===========================
-    * INVENTARIO: ARREGLA bind_param (con/sin lote)
-    * =========================== */
     protected function registrar_salida_lote_modelo($datos) {
-        $mysqli = mainModel::connection();
-
-        $producto_id = (int)($datos['productos_id'] ?? 0);
-        $empresa_id = (int)($datos['empresa_id'] ?? $datos['empresa'] ?? 0);
-        $clientes_id = (int)($datos['clientes_id'] ?? 0);
-        $documento = (string)($datos['documento'] ?? '');
-        $comentario = (string)($datos['comentario'] ?? 'Salida de inventario por venta');
-        $cantidad_solicitada = (float)($datos['cantidad'] ?? 0);
-        $almacen_solicitado = (int)($datos['almacen_id'] ?? 0);
-
-        if($producto_id <= 0 || $empresa_id <= 0 || $cantidad_solicitada <= 0){
-            return ['status'=>'error','message'=>'Datos inválidos para rebajar inventario'];
+        $empresa = (int)($datos['empresa_id'] ?? $datos['empresa'] ?? 0);
+        $producto = (int)($datos['productos_id'] ?? 0);
+        $externa = $this->conexionVentaReceta;
+        $db = $externa ?? $this->connection();
+        try {
+            if (!$externa) $db->begin_transaction();
+            $inventario = new IzzyInventario($db, $empresa);
+            $ficha = $inventario->bloquearProductos([$producto])[$producto];
+            $almacen = (int)($datos['almacen_id'] ?? 0) ?: (int)$ficha['almacen_id'];
+            $politica = $inventario->almacen($almacen);
+            $negativo = (int)$politica['facturar_cero'] === 1;
+            $salida = $inventario->retirar($producto, $almacen, IzzyInventario::unidades((float)($datos['cantidad'] ?? 0)),
+                (string)($datos['documento'] ?? ''), (string)($datos['comentario'] ?? 'Salida de inventario por venta'),
+                (int)($datos['clientes_id'] ?? 0), $negativo);
+            if (!$externa) $db->commit();
+            return ['status'=>'success', 'message'=>'Salida registrada correctamente',
+                'permite_negativo'=>$negativo ? 1 : 0, ...$salida];
+        } catch (Throwable $error) {
+            if (!$externa) $db->rollback();
+            if ($error instanceof DomainException) return ['status'=>'error', 'message'=>$error->getMessage()];
+            error_log('IZZY: fallo al rebajar inventario. Código ' . $error->getCode());
+            return ['status'=>'error', 'message'=>'No se pudo registrar la salida de inventario.'];
+        } finally {
+            if (!$externa) $db->close();
         }
-
-        if($almacen_solicitado <= 0){
-            $almacen_solicitado = (int)$this->getAlmacenProducto($producto_id);
-        }
-
-        $politica = $this->obtener_politica_almacen_modelo($almacen_solicitado, $empresa_id);
-        if(empty($politica['existe'])){
-            return ['status'=>'error','message'=>'El almacén seleccionado no existe, está inactivo o no pertenece a la empresa.'];
-        }
-        $permiteNegativo = !empty($politica['facturar_cero']);
-
-        $nombre_producto = 'Producto ID '.$producto_id;
-        $stmtNombre = $mysqli->prepare('SELECT nombre FROM productos WHERE productos_id=? AND empresa_id=? LIMIT 1');
-        if($stmtNombre){
-            $stmtNombre->bind_param('ii',$producto_id,$empresa_id);
-            $stmtNombre->execute();
-            $resNombre=$stmtNombre->get_result();
-            if($resNombre && $resNombre->num_rows){
-                $nombre_producto=(string)$resNombre->fetch_assoc()['nombre'];
-            }
-            $stmtNombre->close();
-        }
-
-        $sqlSaldo = "SELECT COALESCE(SUM(cantidad_entrada),0)-COALESCE(SUM(cantidad_salida),0) AS saldo
-                     FROM movimientos
-                     WHERE productos_id=? AND empresa_id=? AND almacen_id=?";
-        $stmtSaldo=$mysqli->prepare($sqlSaldo);
-        if(!$stmtSaldo){
-            return ['status'=>'error','message'=>'No se pudo consultar el inventario del producto.'];
-        }
-        $stmtSaldo->bind_param('iii',$producto_id,$empresa_id,$almacen_solicitado);
-        $stmtSaldo->execute();
-        $rsSaldo=$stmtSaldo->get_result();
-        $saldoInicial=0.0;
-        if($rsSaldo && $rsSaldo->num_rows){
-            $saldoInicial=(float)($rsSaldo->fetch_assoc()['saldo'] ?? 0);
-        }
-        $stmtSaldo->close();
-
-        $saldoVendible=$this->obtener_saldo_vendible_producto_modelo($producto_id,$empresa_id,$almacen_solicitado);
-        if(!$permiteNegativo && ($saldoVendible + 0.000001) < $cantidad_solicitada){
-            return [
-                'status'=>'error',
-                'message'=>'Saldo vendible insuficiente para '.$nombre_producto.' en '.$politica['nombre'].'. Disponible: '.number_format($saldoVendible,4,'.','').', solicitado: '.number_format($cantidad_solicitada,4,'.','')
-            ];
-        }
-
-        $restante=$cantidad_solicitada;
-        $consumos=[];
-        $saldoOperacion=$saldoInicial;
-
-        $sqlLotes="SELECT lote_id, numero_lote, cantidad, almacen_id, fecha_vencimiento, fecha_ingreso
-                   FROM lotes
-                   WHERE productos_id=? AND empresa_id=? AND almacen_id=?
-                     AND estado='Activo' AND cantidad>0
-                     AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())
-                   ORDER BY
-                     CASE WHEN fecha_vencimiento IS NULL THEN 1 ELSE 0 END ASC,
-                     fecha_vencimiento ASC,
-                     fecha_ingreso ASC,
-                     lote_id ASC";
-        $stmt=$mysqli->prepare($sqlLotes);
-        if($stmt){
-            $stmt->bind_param('iii',$producto_id,$empresa_id,$almacen_solicitado);
-            if($stmt->execute()){
-                $rs=$stmt->get_result();
-                while($restante>0 && $rs && ($lote=$rs->fetch_assoc())){
-                    $enLote=(float)$lote['cantidad'];
-                    if($enLote<=0) continue;
-                    $usar=min($enLote,$restante);
-                    $nuevoLote=$enLote-$usar;
-                    $saldoOperacion-=$usar;
-
-                    $stmtMov=$mysqli->prepare("INSERT INTO movimientos
-                        (productos_id,cantidad_entrada,cantidad_salida,saldo,empresa_id,fecha_registro,almacen_id,lote_id,clientes_id,documento,comentario)
-                        VALUES (?,0,?,?,?,NOW(),?,?,?,?,?)");
-                    if(!$stmtMov){ $stmt->close(); return ['status'=>'error','message'=>'No se pudo preparar el movimiento de inventario.']; }
-                    $loteId=(int)$lote['lote_id'];
-                    $stmtMov->bind_param('iddiiiiss',$producto_id,$usar,$saldoOperacion,$empresa_id,$almacen_solicitado,$loteId,$clientes_id,$documento,$comentario);
-                    if(!$stmtMov->execute()){
-                        $msg=$stmtMov->error; $stmtMov->close(); $stmt->close();
-                        return ['status'=>'error','message'=>'No se pudo registrar la salida de inventario: '.$msg];
-                    }
-                    $stmtMov->close();
-
-                    $estadoLote=$nuevoLote<=0?'Inactivo':'Activo';
-                    $up=$mysqli->prepare('UPDATE lotes SET cantidad=?, estado=? WHERE lote_id=?');
-                    $up->bind_param('dsi',$nuevoLote,$estadoLote,$loteId);
-                    $up->execute(); $up->close();
-
-                    $consumos[]=['lote_id'=>$loteId,'numero_lote'=>$lote['numero_lote'],'usado'=>$usar,'almacen_id'=>$almacen_solicitado,'saldo_final'=>$saldoOperacion];
-                    $restante-=$usar;
-                }
-            }
-            $stmt->close();
-        }
-
-        if($restante>0){
-            if(!$permiteNegativo){
-                $stmtNoLote=$mysqli->prepare("SELECT COALESCE(SUM(cantidad_entrada),0)-COALESCE(SUM(cantidad_salida),0) saldo FROM movimientos WHERE productos_id=? AND empresa_id=? AND almacen_id=? AND lote_id=0");
-                $saldoSinLote=0.0;
-                if($stmtNoLote){
-                    $stmtNoLote->bind_param('iii',$producto_id,$empresa_id,$almacen_solicitado); $stmtNoLote->execute(); $rsNoLote=$stmtNoLote->get_result();
-                    if($rsNoLote&&$rsNoLote->num_rows)$saldoSinLote=(float)($rsNoLote->fetch_assoc()['saldo']??0); $stmtNoLote->close();
-                }
-                if(($saldoSinLote+0.000001)<$restante){
-                    return ['status'=>'error','message'=>'Inventario insuficiente después de consumir los lotes vigentes de '.$nombre_producto.'.'];
-                }
-            }
-
-            $saldoOperacion-=$restante;
-            $stmtMov=$mysqli->prepare("INSERT INTO movimientos
-                (productos_id,cantidad_entrada,cantidad_salida,saldo,empresa_id,fecha_registro,almacen_id,lote_id,clientes_id,documento,comentario)
-                VALUES (?,0,?,?,?,NOW(),?,0,?,?,?)");
-            if(!$stmtMov){ return ['status'=>'error','message'=>'No se pudo preparar el movimiento sin lote.']; }
-            $stmtMov->bind_param('iddiiiss',$producto_id,$restante,$saldoOperacion,$empresa_id,$almacen_solicitado,$clientes_id,$documento,$comentario);
-            if(!$stmtMov->execute()){
-                $msg=$stmtMov->error; $stmtMov->close();
-                return ['status'=>'error','message'=>'No se pudo registrar la salida sin lote: '.$msg];
-            }
-            $stmtMov->close();
-            $consumos[]=['lote_id'=>0,'numero_lote'=>'','usado'=>$restante,'almacen_id'=>$almacen_solicitado,'saldo_final'=>$saldoOperacion];
-            $restante=0;
-        }
-
-        return [
-            'status'=>'success',
-            'message'=>'Salida registrada correctamente',
-            'detalle'=>$consumos,
-            'saldo_final'=>$saldoOperacion,
-            'permite_negativo'=>$permiteNegativo?1:0
-        ];
     }
 
     // --- HELPER: almacén por defecto del producto (por si no hay lotes) ---

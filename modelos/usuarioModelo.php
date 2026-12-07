@@ -60,6 +60,11 @@ class usuarioModelo extends mainModel{
     }
 
     /*----------- Modelo para agregar usuario -----------*/
+    protected static function usernameParaAlta(int $id): string
+    {
+        return 'usuario'.$id;
+    }
+
     protected function agregar_usuario_modelo($datos){
         $conexion = mainModel::connection();
         self::$ultimoErrorUsuario = "";
@@ -68,6 +73,7 @@ class usuarioModelo extends mainModel{
             $conexion->autocommit(false);
 
             $users_id = mainModel::correlativo("users_id", "users");
+            $username = self::usernameParaAlta((int)$users_id);
 
             /*
              * La columna username es NOT NULL en la tabla users.
@@ -96,7 +102,7 @@ class usuarioModelo extends mainModel{
                 $users_id,
                 $datos['colaborador_id'],
                 $datos['privilegio_id'],
-                $datos['username'],
+                $username,
                 $datos['pass'],
                 $datos['email'],
                 $datos['tipo_user'],

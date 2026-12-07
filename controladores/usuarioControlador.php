@@ -13,6 +13,35 @@ if($peticionAjax){
 
 class usuarioControlador extends usuarioModelo{
 
+    private function autorizarCambioUsuario(string $accion): bool
+    {
+        require_once __DIR__.'/../core/IzzyNavigationPermissions.php';
+        $csrf = $_POST['csrf'] ?? null;
+        $token = (string)($_SESSION['token_sd'] ?? '');
+        $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || IZZY_PUBLIC_DEMO
+            || !is_string($csrf) || $token === '' || !hash_equals($token, $csrf)
+            || !IzzyNavigationPermissions::autorizado()
+            || !$this->getSubMenuAccesoLoginConsulta($rol, 'users')->num_rows) return false;
+
+        $empresaSesion = (int)($_SESSION['empresa_id_sd'] ?? 0);
+        $empresaNueva = (int)($_POST['empresa_usuario'] ?? $empresaSesion);
+        $rolNuevo = (int)($_POST['privilegio_id'] ?? 0);
+        $id = (int)($_POST['users_id'] ?? $_POST['usuarios_id'] ?? 0);
+        $destino = $id > 0 ? $this->obtenerDetalleUsuarioNotificacion($id) : null;
+        if ($accion !== 'crear' && !$destino) return false;
+        if (!$this->izzyPuedeConsultarTodasLasEmpresasPublico()
+            && ($empresaNueva !== $empresaSesion || ($destino && (int)$destino['empresa_id'] !== $empresaSesion))) return false;
+        if ($rol !== 1 && (in_array($rolNuevo, [1,2], true)
+            || ($destino && in_array((int)$destino['privilegio_id'], [1,2], true)))) return false;
+
+        foreach ($this->getTipoUsuariosAcceso((int)($_SESSION['tipo_user_id_sd'] ?? 0)) as $permiso) {
+            if ($permiso['tipo_permiso'] === $accion && (int)$permiso['estado'] === 1) return true;
+        }
+        return false;
+    }
+
+
     private function obtenerDetalleUsuarioNotificacion($users_id){
         $conexion = mainModel::connection();
         $detalle = null;
@@ -136,6 +165,11 @@ class usuarioControlador extends usuarioModelo{
                 "funcion" => "window.location.href = '".$validacion['redireccion']."'"
             ]);
         }
+        if (!$this->autorizarCambioUsuario('crear')) {
+            http_response_code(403);
+            return mainModel::showNotification(['type'=>'error','title'=>'Acceso no autorizado','text'=>'El rol actual no permite esta operación.']);
+        }
+
 
 
         $users_id = isset($_SESSION['users_id_sd']) ? (int)$_SESSION['users_id_sd'] : 0;
@@ -344,7 +378,7 @@ class usuarioControlador extends usuarioModelo{
 
             // Guardar en DB principal si es necesario
             if($GLOBALS['db'] !== $GLOBALS['DB_MAIN']) {
-                $this->guardarUsuarioEnDBPrincipal($colaborador_id, $correo_usuario, $contraseña_generada, $server_customers_id);
+                $this->guardarUsuarioEnDBPrincipal($colaborador_id, $correo_usuario, $contraseña_generada, $server_customers_id, $estado);
             }
             
             $sent = (int)$estado === 1 && $this->enviarCorreoBienvenida($correo_usuario, (int)$server_customers_id,
@@ -399,6 +433,11 @@ class usuarioControlador extends usuarioModelo{
                 "funcion" => "window.location.href = '".$validacion['redireccion']."'"
             ]);
         }
+        if (!$this->autorizarCambioUsuario('editar')) {
+            http_response_code(403);
+            return mainModel::showNotification(['type'=>'error','title'=>'Acceso no autorizado','text'=>'El rol actual no permite esta operación.']);
+        }
+
 
         $usuarios_id = isset($_POST['usuarios_id']) ? mainModel::cleanString($_POST['usuarios_id']) : "";
     
@@ -540,6 +579,11 @@ class usuarioControlador extends usuarioModelo{
                 "message" => $validacion['mensaje']
             ]);
         }
+        if (!$this->autorizarCambioUsuario('eliminar')) {
+            http_response_code(403);
+            return json_encode(['status'=>'error','title'=>'Acceso no autorizado','message'=>'El rol actual no permite esta operación.']);
+        }
+
 
         $usuarios_id = isset($_POST['users_id']) ? mainModel::cleanString($_POST['users_id']) : "";
         
@@ -625,7 +669,7 @@ class usuarioControlador extends usuarioModelo{
     }
 
     /*----------- Funciones privadas auxiliares -----------*/
-    private function guardarUsuarioEnDBPrincipal($colaborador_id, $correo, $password, $server_customers_id){
+    private function guardarUsuarioEnDBPrincipal($colaborador_id, $correo, $password, $server_customers_id, $estado){
 
         // Obtener datos del colaborador local
         $colaborador = usuarioModelo::get_colaborador_info($colaborador_id);
@@ -654,9 +698,9 @@ class usuarioControlador extends usuarioModelo{
                     telefono,
                     empresa_id,
                     fecha_registro,
-                    fecha_ingreso
+                    fecha_ingreso, fecha_egreso
                 ) 
-                VALUES (?, ?, ?, ?, 1, ?, 1, NOW(), NOW())
+                VALUES (?, ?, ?, ?, 1, ?, 1, NOW(), NOW(), '')
             ");
             
             $stmt_colab->bind_param("iisss", 
@@ -675,6 +719,7 @@ class usuarioControlador extends usuarioModelo{
             $privilegio_id_default = 4;
             $tipo_user_default = 4;
             $users_id_main = mainModel::correlativoLogin("users_id", "users");
+            $username = self::usernameParaAlta((int)$users_id_main);
             
             $stmt_user = $conexion_main->prepare("
                 INSERT INTO users 
@@ -682,6 +727,7 @@ class usuarioControlador extends usuarioModelo{
                     users_id,
                     colaboradores_id,
                     privilegio_id,
+                    username,
                     password,
                     email,
                     tipo_user_id,
@@ -690,16 +736,18 @@ class usuarioControlador extends usuarioModelo{
                     empresa_id,
                     server_customers_id
                 ) 
-                VALUES (?, ?, ?, ?, ?, ?, 1, NOW(), 1, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), 1, ?)
             ");
             
-            $stmt_user->bind_param("iiissii", 
+            $stmt_user->bind_param("iiisssiii",
                 $users_id_main,
                 $colaboradores_id_main,
                 $privilegio_id_default,
+                $username,
                 $password,
                 $correo,
                 $tipo_user_default,
+                $estado,
                 $server_customers_id
             );
             

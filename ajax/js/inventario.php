@@ -1,4 +1,37 @@
-<script>
+<?php if (empty($izzyScriptExterno)): ?><script><?php endif; ?>
+(() => {
+const ciclo = window.IzzyCiclosVista ??= new Map();
+if (ciclo.has('inventario')) return;
+let inventarioVista;
+let inventarioListado;
+const consultasInventario = new Set();
+const escriturasInventario = new Set();
+const tiemposInventario = new Set();
+
+function programarInventario(callback, espera) {
+  const vista = inventarioVista;
+  const tiempo = setTimeout(() => {
+    tiemposInventario.delete(tiempo);
+    if (vista && vista === inventarioVista) callback();
+  }, espera);
+  tiemposInventario.add(tiempo);
+  return tiempo;
+}
+
+function enviarInventario(opciones, escritura = false) {
+  const {error} = opciones;
+  const solicitud = $.ajax({
+    ...opciones,
+    error(xhr, estado, respuesta) {
+      if (estado !== 'abort') error?.call(this, xhr, estado, respuesta);
+    }
+  });
+  const pendientes = escritura ? escriturasInventario : consultasInventario;
+  pendientes.add(solicitud);
+  solicitud.always(() => pendientes.delete(solicitud));
+  return solicitud;
+}
+
 var registro = false;
 
 /* =========================================================
@@ -215,7 +248,7 @@ function consultarSaldoProductoMovimiento() {
 
   mostrarCargandoSaldoProductoMovimiento();
 
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/productos/getSaldoProductoMovimiento.php',
     dataType: 'json',
@@ -315,12 +348,6 @@ function restaurarFocusModalMovimientos() {
 }
 
 function registrarControlFocusModalMovimientos() {
-  if (window.__controlFocusModalMovimientosRegistrado) {
-    return;
-  }
-
-  window.__controlFocusModalMovimientosRegistrado = true;
-
   $(document)
     .off('focusin.controlFocusMovimientos', '#modal_movimientos input, #modal_movimientos textarea, #modal_movimientos button, #modal_movimientos select, #modal_movimientos .select2-selection')
     .on('focusin.controlFocusMovimientos', '#modal_movimientos input, #modal_movimientos textarea, #modal_movimientos button, #modal_movimientos select, #modal_movimientos .select2-selection', function () {
@@ -329,7 +356,10 @@ function registrarControlFocusModalMovimientos() {
       }
     });
 
-  document.addEventListener('focusin', function (e) {
+  document.addEventListener('focusin', redirigirFocusMovimientos, true);
+}
+
+function redirigirFocusMovimientos(e) {
     if (!modalMovimientosAbierto()) {
       return;
     }
@@ -342,15 +372,14 @@ function registrarControlFocusModalMovimientos() {
       return;
     }
 
-    setTimeout(function () {
+    programarInventario(function () {
       restaurarFocusModalMovimientos();
     }, 20);
-  }, true);
 }
 
 function enfocarBusquedaTablaMovimientosSiAplica() {
   if (modalMovimientosAbierto()) {
-    setTimeout(function () {
+    programarInventario(function () {
       restaurarFocusModalMovimientos();
     }, 80);
     return;
@@ -362,8 +391,16 @@ function enfocarBusquedaTablaMovimientosSiAplica() {
 /* =========================================================
    INICIO SIN DOCUMENT.READY
 ========================================================= */
-(function () {
-  function inicializarMovimientosProductos() {
+function inicializarMovimientosProductos() {
+    const vista = document.getElementById('form_main_movimientos');
+    if (!vista || inventarioVista === vista) return;
+    inventarioVista = vista;
+    movimientosUIState = estadoMovimientosInicial();
+    enlazarTransferenciaInventario();
+    enlazarSaldosInventario();
+    enlazarNavegacionMovimientos();
+    enlazarAjustesInventario();
+    enlazarAuditoriaInventario();
     funciones();
     movimientosInicializarEventosListado();
     listar_movimientos();
@@ -380,7 +417,7 @@ function enfocarBusquedaTablaMovimientosSiAplica() {
     $('#form_main_movimientos').on('reset.movimientos', function(){
       var form = this;
 
-      setTimeout(function(){
+      programarInventario(function(){
         $(form).find('.izzy-select2').each(function(){
           $(this).izzySelect2Bridge('refresh');
         });
@@ -419,15 +456,14 @@ function enfocarBusquedaTablaMovimientosSiAplica() {
       seleccionarBodegaPrincipal('#formMovimientos #almacen_modal');
       cargarOperacionRecordada();
       limpiarSaldoProductoMovimiento();
-      registrarControlFocusModalMovimientos();
 
       MOVIMIENTOS_ULTIMO_FOCUS = $(MOVIMIENTOS_FOCUS_DEFAULT).get(0) || null;
 
-      setTimeout(function(){
+      programarInventario(function(){
         enfocarMovimientoProducto(true);
       }, 120);
 
-      setTimeout(function(){
+      programarInventario(function(){
         enfocarMovimientoProducto(true);
       }, 400);
     });
@@ -441,13 +477,6 @@ function enfocarBusquedaTablaMovimientosSiAplica() {
     inicializarEventosMovimientoRapido();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inicializarMovimientosProductos);
-  } else {
-    inicializarMovimientosProductos();
-  }
-})();
-
 function funciones() {
   getTipoProductos();
   getTipoProductosModal();
@@ -456,7 +485,6 @@ function funciones() {
   getClientesModal();
   getProductosMovimientos(1);
   getAlmacen();
-  getAlmacenModal();
 }
 
 /* =========================================================
@@ -467,7 +495,7 @@ var MOVIMIENTOS_STORAGE_VISTA = 'izzy.movimientos.tipo_vista';
 var MOVIMIENTOS_STORAGE_FILTROS = 'izzy.movimientos.filtros.visible';
 var MOVIMIENTOS_STORAGE_KPIS = 'izzy.movimientos.kpis.visible';
 
-var movimientosUIState = {
+const estadoMovimientosInicial = () => ({
   rows: [],
   filtered: [],
   page: 1,
@@ -478,7 +506,8 @@ var movimientosUIState = {
   preferredView: 'detalle',
   search: '',
   loading: false
-};
+});
+let movimientosUIState = estadoMovimientosInicial();
 
 function movimientosEsMovil() {
   return window.matchMedia
@@ -945,6 +974,8 @@ function movimientosRenderPaginacion(totalPages) {
 }
 
 var listar_movimientos = function () {
+  if (!inventarioVista) return;
+  inventarioListado?.abort();
   var tipo_producto_id = $('#form_main_movimientos #inventario_tipo_productos_id').val();
   var fechai = $('#form_main_movimientos #fechai').val();
   var fechaf = $('#form_main_movimientos #fechaf').val();
@@ -955,7 +986,7 @@ var listar_movimientos = function () {
   movimientosUIState.loading = true;
   movimientosRenderEstado('loading');
 
-  $.ajax({
+  inventarioListado = enviarInventario({
     method: 'POST',
     url: '<?php echo SERVERURL;?>core/llenarDataTableMovimientos.php',
     dataType: 'json',
@@ -984,6 +1015,7 @@ var listar_movimientos = function () {
       getPermisosTipoUsuarioAccesosTable(getPrivilegioTipoUsuario());
     }
   }).fail(function(xhr, textStatus, error) {
+    if (textStatus === 'abort') return;
     movimientosUIState.rows = [];
     movimientosUIState.filtered = [];
     movimientosUIState.loading = false;
@@ -1345,7 +1377,7 @@ function movimientosObtenerLogoPdf(callback) {
     return;
   }
 
-  $.ajax({
+  enviarInventario({
     type: 'GET',
     url: '<?php echo SERVERURL;?>core/get_image.php',
     dataType: 'text',
@@ -1811,7 +1843,7 @@ function movimientosInicializarEventosListado() {
     .on('resize.movimientosResponsive orientationchange.movimientosResponsive', function() {
       clearTimeout(responsiveTimer);
 
-      responsiveTimer = setTimeout(function() {
+      responsiveTimer = programarInventario(function() {
         var objetivo = movimientosEsMovil()
           ? 'miniatura'
           : movimientosUIState.preferredView;
@@ -1844,25 +1876,27 @@ var transferencia_producto_dataTable = function(tbody, table) {
   });
 };
 
-$("#putEditarBodega").off('click.movimientosTransferencia');
-$("#putEditarBodega").on('click.movimientosTransferencia', function() {
-  var form = $("#formTransferencia");
-  var respuesta = form.children('.RespuestaAjax');
-  var url = '<?php echo SERVERURL;?>ajax/modificarBodegaProductosAjax.php';
+function enlazarTransferenciaInventario() {
+  $("#putEditarBodega").off('click.movimientosTransferencia');
+  $("#putEditarBodega").on('click.movimientosTransferencia', function() {
+    var form = $("#formTransferencia");
+    var respuesta = form.children('.RespuestaAjax');
+    var url = '<?php echo SERVERURL;?>ajax/modificarBodegaProductosAjax.php';
 
-  $.ajax({
-    type: 'POST',
-    url: url,
-    data: $('#formTransferencia').serialize(),
-    beforeSend: function(){
-      $('#modal_transferencia_producto').modal({show:false, keyboard:false, backdrop:'static'});
-    },
-    success: function(data){
-      $('#modal_transferencia_producto').modal('toggle');
-      respuesta.html(data);
-    }
+    enviarInventario({
+      type: 'POST',
+      url: url,
+      data: $('#formTransferencia').serialize(),
+      beforeSend: function(){
+        $('#modal_transferencia_producto').modal({show:false, keyboard:false, backdrop:'static'});
+      },
+      success: function(data){
+        $('#modal_transferencia_producto').modal('toggle');
+        respuesta.html(data);
+      }
+    }, true);
   });
-});
+}
 
 /* =========================================================
    COMBOS
@@ -1893,7 +1927,7 @@ function seleccionarBodegaPrincipal(selector) {
 function getAlmacen() {
   var url = '<?php echo SERVERURL;?>core/getAlmacenCompras.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     async:true,
@@ -1906,49 +1940,39 @@ function getAlmacen() {
 
       seleccionarBodegaPrincipal($almacenFiltro);
       seleccionarBodegaPrincipal('#formMovimientoInventario #almacen_modal');
-    }
-  });
-}
-
-function getAlmacenModal() {
-  var url = '<?php echo SERVERURL;?>core/getAlmacenCompras.php';
-
-  $.ajax({
-    type:"POST",
-    url: url,
-    async:true,
-    success:function(data){
       $('#formMovimientos #almacen_modal').html(data).izzySelect2Bridge('refresh');
       seleccionarBodegaPrincipal('#formMovimientos #almacen_modal');
     }
   });
 }
 
-$('#formMovimientos #movimiento_producto').off('change.saldoMovimiento');
-$('#formMovimientos #movimiento_producto').on('change.saldoMovimiento', function(){
-  var producto_id = $(this).val();
+function enlazarSaldosInventario() {
+  $('#formMovimientos #movimiento_producto').off('change.saldoMovimiento');
+  $('#formMovimientos #movimiento_producto').on('change.saldoMovimiento', function(){
+    var producto_id = $(this).val();
 
-  getLotesProductos(producto_id);
+    getLotesProductos(producto_id);
 
-  setTimeout(function(){
+    programarInventario(function(){
+      consultarSaldoProductoMovimiento();
+    }, 350);
+  });
+
+  $('#formMovimientos #almacen_modal').off('change.saldoMovimiento');
+  $('#formMovimientos #almacen_modal').on('change.saldoMovimiento', function(){
     consultarSaldoProductoMovimiento();
-  }, 350);
-});
+  });
 
-$('#formMovimientos #almacen_modal').off('change.saldoMovimiento');
-$('#formMovimientos #almacen_modal').on('change.saldoMovimiento', function(){
-  consultarSaldoProductoMovimiento();
-});
-
-$('#formMovimientos #movimiento_lote').off('change.saldoMovimiento');
-$('#formMovimientos #movimiento_lote').on('change.saldoMovimiento', function(){
-  consultarSaldoProductoMovimiento();
-});
+  $('#formMovimientos #movimiento_lote').off('change.saldoMovimiento');
+  $('#formMovimientos #movimiento_lote').on('change.saldoMovimiento', function(){
+    consultarSaldoProductoMovimiento();
+  });
+}
 
 function getLotesProductos(producto_id){
   var url = '<?php echo SERVERURL;?>core/getLotesProductos.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     data:{producto_id: producto_id},
@@ -1962,7 +1986,7 @@ function getLotesProductos(producto_id){
 function getTipoProductos(){
   var url = '<?php echo SERVERURL;?>core/getTipoProductoMovimientos.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     async:true,
@@ -1977,7 +2001,7 @@ function getTipoProductos(){
 function getTipoProductosModal(){
   var url = '<?php echo SERVERURL;?>core/getTipoProductoMovimientosModal.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     async:true,
@@ -1990,7 +2014,7 @@ function getTipoProductosModal(){
 function getProductoOperacion(){
   var url = '<?php echo SERVERURL;?>core/getOperacion.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     success:function(data){
@@ -2002,7 +2026,7 @@ function getProductoOperacion(){
 function getProductosMovimientos(tipo_producto_id, callback){
   var url = '<?php echo SERVERURL; ?>core/getProductosMovimientosTipoProducto.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     data:'tipo_producto_id='+tipo_producto_id,
@@ -2023,7 +2047,7 @@ function getProductosMovimientos(tipo_producto_id, callback){
 function getClientes(){
   var url = '<?php echo SERVERURL;?>core/getClientesHostProductos.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     async:true,
@@ -2040,7 +2064,7 @@ function getClientes(){
 function getClientesModal(){
   var url = '<?php echo SERVERURL;?>core/getClientesHostProductosModal.php';
 
-  $.ajax({
+  enviarInventario({
     type:"POST",
     url: url,
     async:true,
@@ -2368,7 +2392,7 @@ function cargarDataTableProductosMovimiento() {
       });
     },
     initComplete: function () {
-      setTimeout(function () {
+      programarInventario(function () {
         $('#DatatableProductosBusquedaMovimiento_filter input').trigger('focus').select();
       }, 250);
     }
@@ -2429,7 +2453,7 @@ function aplicarProductoMovimientoSeleccionado(row) {
       $('#formMovimientos #movimiento_producto').val(productoId).izzySelect2Bridge('refresh');
       getLotesProductos(productoId);
 
-      setTimeout(function () {
+      programarInventario(function () {
         consultarSaldoProductoMovimiento();
         $('#formMovimientos #movimiento_cantidad').trigger('focus').select();
       }, 450);
@@ -2438,7 +2462,7 @@ function aplicarProductoMovimientoSeleccionado(row) {
     $('#formMovimientos #movimiento_producto').val(productoId).izzySelect2Bridge('refresh');
     getLotesProductos(productoId);
 
-    setTimeout(function () {
+    programarInventario(function () {
       consultarSaldoProductoMovimiento();
       $('#formMovimientos #movimiento_cantidad').trigger('focus').select();
     }, 450);
@@ -2497,7 +2521,7 @@ function confirmarGuardarMovimientoInventarioRapido() {
     MOVIMIENTO_CONFIRMACION_ABIERTA = false;
 
     if (!willConfirm) {
-      setTimeout(function () {
+      programarInventario(function () {
         $('#formMovimientos #movimiento_cantidad').trigger('focus').select();
       }, 150);
 
@@ -2530,7 +2554,7 @@ function guardarMovimientoInventarioRapidoAjax() {
     .prop('disabled', true)
     .html('<i class="fas fa-spinner fa-spin fa-lg mr-1"></i> Registrando...');
 
-  $.ajax({
+  enviarInventario({
     type: $form.attr('method') || 'POST',
     url: url,
     data: new FormData($form[0]),
@@ -2581,7 +2605,7 @@ function limpiarFormularioMovimientoRapido() {
   seleccionarBodegaPrincipal('#formMovimientos #almacen_modal');
   cargarOperacionRecordada();
 
-  setTimeout(function(){
+  programarInventario(function(){
     enfocarMovimientoProducto(true);
   }, 300);
 }
@@ -2598,7 +2622,10 @@ function modal_movimientos(){
 
   $('#formMovimientos #proceso_movimientos').val("Registro");
 
-  funciones();
+  getTipoProductosModal();
+  getClientesModal();
+  getProductosMovimientos(1);
+  getAlmacen();
 
   $('#modal_movimientos').modal({
     show:true,
@@ -2610,26 +2637,28 @@ function modal_movimientos(){
 /* =========================================================
    NAVEGACIÓN VISTA
 ========================================================= */
-$('#movimientos').off('click.movimientosNav');
-$('#movimientos').on('click.movimientosNav', function(){
-  if (registro === true){
-    registro = false;
-    $('#movimientos').removeClass('active');
-    $('#main_inventario').show();
-    $('#movimiento_inventario').hide();
-    $('#registroMovimientos').addClass('active');
-  }
-});
+function enlazarNavegacionMovimientos() {
+  $('#izzy-area-trabajo #movimientos').off('click.movimientosNav');
+  $('#izzy-area-trabajo #movimientos').on('click.movimientosNav', function(){
+    if (registro === true){
+      registro = false;
+      $('#izzy-area-trabajo #movimientos').removeClass('active');
+      $('#main_inventario').show();
+      $('#movimiento_inventario').hide();
+      $('#izzy-area-trabajo #registroMovimientos').addClass('active');
+    }
+  });
 
-$('#registroMovimientos').off('click.movimientosNav');
-$('#registroMovimientos').on('click.movimientosNav', function(){
-  if (registro === true){
-    $('#registroMovimientos').removeClass('active');
-    $('#main_inventario').hide();
-    $('#movimiento_inventario').show();
-    $('#movimientos').addClass('active');
-  }
-});
+  $('#izzy-area-trabajo #registroMovimientos').off('click.movimientosNav');
+  $('#izzy-area-trabajo #registroMovimientos').on('click.movimientosNav', function(){
+    if (registro === true){
+      $('#izzy-area-trabajo #registroMovimientos').removeClass('active');
+      $('#main_inventario').hide();
+      $('#movimiento_inventario').show();
+      $('#izzy-area-trabajo #movimientos').addClass('active');
+    }
+  });
+}
 
 function registro_inventario(){
   registro = true;
@@ -2645,7 +2674,7 @@ function registro_inventario(){
 const BusquedaProducto = (barcode) => {
   var url = '<?php echo SERVERURL;?>core/buscar_producto.php';
 
-  $.ajax({
+  enviarInventario({
     type:'POST',
     url: url,
     data:{ barcode: barcode },
@@ -2659,7 +2688,7 @@ const BusquedaProducto = (barcode) => {
 
         getLotesProductos(registro.productos_id);
 
-        setTimeout(function(){
+        programarInventario(function(){
           consultarSaldoProductoMovimiento();
           $('#formMovimientos #movimiento_cantidad').focus().select();
         }, 450);
@@ -2801,7 +2830,7 @@ function inicializarEventosMovimientoRapido() {
   $('#modal_buscar_productos_movimientos_general').off('hidden.bs.modal.productosMovimientoFocus');
   $('#modal_buscar_productos_movimientos_general').on('hidden.bs.modal.productosMovimientoFocus', function(){
     if ($('#modal_movimientos').hasClass('show')) {
-      setTimeout(function () {
+      programarInventario(function () {
         $('#formMovimientos #movimiento_cantidad').trigger('focus').select();
       }, 200);
     }
@@ -2817,7 +2846,7 @@ function inicializarEventosMovimientoRapido() {
    MANTENER OPERACIÓN SELECCIONADA DESPUÉS DE REGISTRAR
 ========================================================= */
 function restaurarOperacionDespuesDeReset() {
-  setTimeout(function () {
+  programarInventario(function () {
 
     limpiarSaldoProductoMovimiento();
 
@@ -2835,7 +2864,7 @@ function restaurarOperacionDespuesDeReset() {
     seleccionarBodegaPrincipal('#formMovimientos #almacen_modal');
     cargarOperacionRecordada();
 
-    setTimeout(function () {
+    programarInventario(function () {
       enfocarMovimientoProducto(true);
     }, 150);
 
@@ -2918,13 +2947,13 @@ function modal_ajuste_inventario() {
     backdrop: 'static'
   });
 
-  setTimeout(function () {
+  programarInventario(function () {
     $('#formAjusteInventario #ajuste_barcode').trigger('focus').select();
   }, 350);
 }
 
 function getTipoProductosAjuste() {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getTipoProductoMovimientosModal.php',
     success: function (data) {
@@ -2934,7 +2963,7 @@ function getTipoProductosAjuste() {
 }
 
 function getAlmacenAjuste() {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getAlmacenCompras.php',
     success: function (data) {
@@ -2945,7 +2974,7 @@ function getAlmacenAjuste() {
 }
 
 function getProductosAjuste(tipo_producto_id, callback) {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getProductosMovimientosTipoProducto.php',
     data: {
@@ -2968,7 +2997,7 @@ function getLotesProductosAjuste(producto_id, callback) {
     return;
   }
 
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getLotesProductos.php',
     data: {
@@ -3001,7 +3030,7 @@ function consultarSaldoProductoAjuste() {
     .addClass('alert-info')
     .html('<i class="fas fa-spinner fa-spin mr-1"></i> Consultando saldo actual del producto...');
 
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/productos/getSaldoProductoMovimiento.php',
     dataType: 'json',
@@ -3115,7 +3144,7 @@ function buscarProductoAjustePorBarcode() {
     return;
   }
 
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/buscar_producto.php',
     data: {
@@ -3192,7 +3221,7 @@ function aplicarProductoAjusteSeleccionado(row) {
           $('#formAjusteInventario #ajuste_lote').val(loteId).izzySelect2Bridge('refresh');
         }
 
-        setTimeout(function () {
+        programarInventario(function () {
           consultarSaldoProductoAjuste();
           $('#formAjusteInventario #ajuste_conteo_fisico').trigger('focus').select();
         }, 350);
@@ -3206,7 +3235,7 @@ function aplicarProductoAjusteSeleccionado(row) {
         $('#formAjusteInventario #ajuste_lote').val(loteId).izzySelect2Bridge('refresh');
       }
 
-      setTimeout(function () {
+      programarInventario(function () {
         consultarSaldoProductoAjuste();
         $('#formAjusteInventario #ajuste_conteo_fisico').trigger('focus').select();
       }, 350);
@@ -3347,7 +3376,7 @@ function guardarAjusteInventarioAjax() {
     .prop('disabled', true)
     .html('<i class="fas fa-spinner fa-spin fa-lg mr-1"></i> Registrando...');
 
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/inventario/addAjusteInventario.php',
     dataType: 'json',
@@ -3416,7 +3445,7 @@ function guardarAjusteInventarioAjax() {
           listar_consulta_inventario();
         }
 
-        setTimeout(function () {
+        programarInventario(function () {
           if ($('#modal_ajuste_inventario').length) {
             limpiarFormularioAjusteInventario();
           }
@@ -3446,98 +3475,99 @@ function guardarAjusteInventarioAjax() {
 /* =========================================================
    EVENTOS AJUSTE INVENTARIO
 ========================================================= */
-$(document)
-  .off('click.ajusteInventario', '#btnRegistrarAjusteInventario')
-  .on('click.ajusteInventario', '#btnRegistrarAjusteInventario', function (e) {
-    e.preventDefault();
-    confirmarGuardarAjusteInventario();
-    return false;
-  });
-
-$(document)
-  .off('click.ajusteBuscarProducto', '#btnBuscarProductoAjuste')
-  .on('click.ajusteBuscarProducto', '#btnBuscarProductoAjuste', function (e) {
-    e.preventDefault();
-    abrirModalBuscarProductosAjuste();
-    return false;
-  });
-
-$(document)
-  .off('keydown.ajusteBarcode', '#formAjusteInventario #ajuste_barcode')
-  .on('keydown.ajusteBarcode', '#formAjusteInventario #ajuste_barcode', function (e) {
-    if (e.key === 'Enter' || e.which === 13) {
-      e.preventDefault();
-      buscarProductoAjustePorBarcode();
-      return false;
-    }
-  });
-
-$(document)
-  .off('change.ajusteTipo', '#formAjusteInventario #ajuste_tipo_producto_id')
-  .on('change.ajusteTipo', '#formAjusteInventario #ajuste_tipo_producto_id', function () {
-    var tipo = $(this).val() || 1;
-    getProductosAjuste(tipo);
-  });
-
-$(document)
-  .off('change.ajusteProducto', '#formAjusteInventario #ajuste_producto')
-  .on('change.ajusteProducto', '#formAjusteInventario #ajuste_producto', function () {
-    var productoId = $(this).val();
-
-    getLotesProductosAjuste(productoId, function () {
-      consultarSaldoProductoAjuste();
-    });
-  });
-
-$(document)
-  .off('change.ajusteAlmacen', '#formAjusteInventario #ajuste_almacen')
-  .on('change.ajusteAlmacen', '#formAjusteInventario #ajuste_almacen', function () {
-    consultarSaldoProductoAjuste();
-  });
-
-$(document)
-  .off('change.ajusteLote', '#formAjusteInventario #ajuste_lote')
-  .on('change.ajusteLote', '#formAjusteInventario #ajuste_lote', function () {
-    consultarSaldoProductoAjuste();
-  });
-
-$(document)
-  .off('input.ajusteConteo', '#formAjusteInventario #ajuste_conteo_fisico')
-  .on('input.ajusteConteo', '#formAjusteInventario #ajuste_conteo_fisico', function () {
-    calcularDiferenciaAjusteInventario();
-  });
-
-$(document)
-  .off('keypress.ajusteConteoEnter', '#formAjusteInventario #ajuste_conteo_fisico')
-  .on('keypress.ajusteConteoEnter', '#formAjusteInventario #ajuste_conteo_fisico', function (e) {
-    if (e.which === 13) {
+function enlazarAjustesInventario() {
+  $(document)
+    .off('click.ajusteInventario', '#btnRegistrarAjusteInventario')
+    .on('click.ajusteInventario', '#btnRegistrarAjusteInventario', function (e) {
       e.preventDefault();
       confirmarGuardarAjusteInventario();
       return false;
-    }
-  });
+    });
 
-$(document)
-  .off('shown.bs.modal.ajusteInventario', '#modal_ajuste_inventario')
-  .on('shown.bs.modal.ajusteInventario', '#modal_ajuste_inventario', function () {
-    setTimeout(function () {
-      $('#formAjusteInventario #ajuste_barcode').trigger('focus').select();
-    }, 250);
-  });
+  $(document)
+    .off('click.ajusteBuscarProducto', '#btnBuscarProductoAjuste')
+    .on('click.ajusteBuscarProducto', '#btnBuscarProductoAjuste', function (e) {
+      e.preventDefault();
+      abrirModalBuscarProductosAjuste();
+      return false;
+    });
 
-$(document)
-  .off('hidden.bs.modal.productosAjusteFocus', '#modal_buscar_productos_movimientos_general')
-  .on('hidden.bs.modal.productosAjusteFocus', '#modal_buscar_productos_movimientos_general', function () {
-    if ($('#modal_ajuste_inventario').hasClass('show')) {
-      window.AJUSTE_INVENTARIO_BUSQUEDA_ACTIVA = false;
-      AJUSTE_INVENTARIO_BUSQUEDA_ACTIVA = false;
+  $(document)
+    .off('keydown.ajusteBarcode', '#formAjusteInventario #ajuste_barcode')
+    .on('keydown.ajusteBarcode', '#formAjusteInventario #ajuste_barcode', function (e) {
+      if (e.key === 'Enter' || e.which === 13) {
+        e.preventDefault();
+        buscarProductoAjustePorBarcode();
+        return false;
+      }
+    });
 
-      setTimeout(function () {
-        $('#formAjusteInventario #ajuste_conteo_fisico').trigger('focus').select();
-      }, 200);
-    }
-  });
+  $(document)
+    .off('change.ajusteTipo', '#formAjusteInventario #ajuste_tipo_producto_id')
+    .on('change.ajusteTipo', '#formAjusteInventario #ajuste_tipo_producto_id', function () {
+      var tipo = $(this).val() || 1;
+      getProductosAjuste(tipo);
+    });
 
+  $(document)
+    .off('change.ajusteProducto', '#formAjusteInventario #ajuste_producto')
+    .on('change.ajusteProducto', '#formAjusteInventario #ajuste_producto', function () {
+      var productoId = $(this).val();
+
+      getLotesProductosAjuste(productoId, function () {
+        consultarSaldoProductoAjuste();
+      });
+    });
+
+  $(document)
+    .off('change.ajusteAlmacen', '#formAjusteInventario #ajuste_almacen')
+    .on('change.ajusteAlmacen', '#formAjusteInventario #ajuste_almacen', function () {
+      consultarSaldoProductoAjuste();
+    });
+
+  $(document)
+    .off('change.ajusteLote', '#formAjusteInventario #ajuste_lote')
+    .on('change.ajusteLote', '#formAjusteInventario #ajuste_lote', function () {
+      consultarSaldoProductoAjuste();
+    });
+
+  $(document)
+    .off('input.ajusteConteo', '#formAjusteInventario #ajuste_conteo_fisico')
+    .on('input.ajusteConteo', '#formAjusteInventario #ajuste_conteo_fisico', function () {
+      calcularDiferenciaAjusteInventario();
+    });
+
+  $(document)
+    .off('keypress.ajusteConteoEnter', '#formAjusteInventario #ajuste_conteo_fisico')
+    .on('keypress.ajusteConteoEnter', '#formAjusteInventario #ajuste_conteo_fisico', function (e) {
+      if (e.which === 13) {
+        e.preventDefault();
+        confirmarGuardarAjusteInventario();
+        return false;
+      }
+    });
+
+  $(document)
+    .off('shown.bs.modal.ajusteInventario', '#modal_ajuste_inventario')
+    .on('shown.bs.modal.ajusteInventario', '#modal_ajuste_inventario', function () {
+      programarInventario(function () {
+        $('#formAjusteInventario #ajuste_barcode').trigger('focus').select();
+      }, 250);
+    });
+
+  $(document)
+    .off('hidden.bs.modal.productosAjusteFocus', '#modal_buscar_productos_movimientos_general')
+    .on('hidden.bs.modal.productosAjusteFocus', '#modal_buscar_productos_movimientos_general', function () {
+      if ($('#modal_ajuste_inventario').hasClass('show')) {
+        window.AJUSTE_INVENTARIO_BUSQUEDA_ACTIVA = false;
+        AJUSTE_INVENTARIO_BUSQUEDA_ACTIVA = false;
+
+        programarInventario(function () {
+          $('#formAjusteInventario #ajuste_conteo_fisico').trigger('focus').select();
+        }, 200);
+      }
+    });
+}
 
 /* =========================================================
    AUDITORÍA DE AJUSTES DE INVENTARIO
@@ -3564,7 +3594,7 @@ function modal_consultar_inventario() {
     backdrop: 'static'
   });
 
-  setTimeout(function () {
+  programarInventario(function () {
     listar_consulta_inventario();
   }, 350);
 }
@@ -3576,7 +3606,7 @@ function cargarCombosConsultaInventario() {
 }
 
 function getAlmacenConsultaInventario() {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getAlmacenCompras.php',
     success: function (data) {
@@ -3589,7 +3619,7 @@ function getAlmacenConsultaInventario() {
 }
 
 function getTipoProductosConsultaInventario() {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getTipoProductoMovimientosModal.php',
     success: function (data) {
@@ -3601,7 +3631,7 @@ function getTipoProductosConsultaInventario() {
 }
 
 function getProductosConsultaInventario(tipo_producto_id, callback) {
-  $.ajax({
+  enviarInventario({
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/getProductosMovimientosTipoProducto.php',
     data: {
@@ -3911,57 +3941,83 @@ function actualizarResumenConsultaInventario(rows) {
   $('#consulta_total_balance_ajuste').text(ajusteFormatNumber(balance));
 }
 
-$(document)
-  .off('click.consultaInventarioBuscar', '#btnBuscarConsultaInventario')
-  .on('click.consultaInventarioBuscar', '#btnBuscarConsultaInventario', function (e) {
-    e.preventDefault();
-    listar_consulta_inventario();
-    return false;
-  });
-
-$(document)
-  .off('click.consultaInventarioLimpiar', '#btnLimpiarConsultaInventario')
-  .on('click.consultaInventarioLimpiar', '#btnLimpiarConsultaInventario', function (e) {
-    e.preventDefault();
-    limpiarFiltrosAuditoriaAjustes(true);
-    return false;
-  });
-
-$(document)
-  .off('change.consultaTipo', '#formConsultaInventario #consulta_tipo_producto_id')
-  .on('change.consultaTipo', '#formConsultaInventario #consulta_tipo_producto_id', function () {
-    var tipo = $(this).val() || 1;
-    getProductosConsultaInventario(tipo);
-  });
-
-$(document)
-  .off('change.consultaFiltro', '#formConsultaInventario #consulta_almacen, #formConsultaInventario #consulta_producto, #formConsultaInventario #consulta_tipo_ajuste')
-  .on('change.consultaFiltro', '#formConsultaInventario #consulta_almacen, #formConsultaInventario #consulta_producto, #formConsultaInventario #consulta_tipo_ajuste', function () {
-    listar_consulta_inventario();
-  });
-
-$(document)
-  .off('change.consultaFechas', '#formConsultaInventario #consulta_fechai, #formConsultaInventario #consulta_fechaf')
-  .on('change.consultaFechas', '#formConsultaInventario #consulta_fechai, #formConsultaInventario #consulta_fechaf', function () {
-    listar_consulta_inventario();
-  });
-
-$(document)
-  .off('keypress.consultaBarcode', '#formConsultaInventario #consulta_barcode')
-  .on('keypress.consultaBarcode', '#formConsultaInventario #consulta_barcode', function (e) {
-    if (e.which === 13) {
+function enlazarAuditoriaInventario() {
+  $(document)
+    .off('click.consultaInventarioBuscar', '#btnBuscarConsultaInventario')
+    .on('click.consultaInventarioBuscar', '#btnBuscarConsultaInventario', function (e) {
       e.preventDefault();
       listar_consulta_inventario();
       return false;
-    }
-  });
+    });
 
-$(document)
-  .off('shown.bs.modal.consultaInventario', '#modal_consultar_inventario')
-  .on('shown.bs.modal.consultaInventario', '#modal_consultar_inventario', function () {
-    setTimeout(function () {
-      $('#formConsultaInventario #consulta_barcode').trigger('focus').select();
-    }, 250);
-  });
+  $(document)
+    .off('click.consultaInventarioLimpiar', '#btnLimpiarConsultaInventario')
+    .on('click.consultaInventarioLimpiar', '#btnLimpiarConsultaInventario', function (e) {
+      e.preventDefault();
+      limpiarFiltrosAuditoriaAjustes(true);
+      return false;
+    });
 
-</script>
+  $(document)
+    .off('change.consultaTipo', '#formConsultaInventario #consulta_tipo_producto_id')
+    .on('change.consultaTipo', '#formConsultaInventario #consulta_tipo_producto_id', function () {
+      var tipo = $(this).val() || 1;
+      getProductosConsultaInventario(tipo);
+    });
+
+  $(document)
+    .off('change.consultaFiltro', '#formConsultaInventario #consulta_almacen, #formConsultaInventario #consulta_producto, #formConsultaInventario #consulta_tipo_ajuste')
+    .on('change.consultaFiltro', '#formConsultaInventario #consulta_almacen, #formConsultaInventario #consulta_producto, #formConsultaInventario #consulta_tipo_ajuste', function () {
+      listar_consulta_inventario();
+    });
+
+  $(document)
+    .off('change.consultaFechas', '#formConsultaInventario #consulta_fechai, #formConsultaInventario #consulta_fechaf')
+    .on('change.consultaFechas', '#formConsultaInventario #consulta_fechai, #formConsultaInventario #consulta_fechaf', function () {
+      listar_consulta_inventario();
+    });
+
+  $(document)
+    .off('keypress.consultaBarcode', '#formConsultaInventario #consulta_barcode')
+    .on('keypress.consultaBarcode', '#formConsultaInventario #consulta_barcode', function (e) {
+      if (e.which === 13) {
+        e.preventDefault();
+        listar_consulta_inventario();
+        return false;
+      }
+    });
+
+  $(document)
+    .off('shown.bs.modal.consultaInventario', '#modal_consultar_inventario')
+    .on('shown.bs.modal.consultaInventario', '#modal_consultar_inventario', function () {
+      programarInventario(function () {
+        $('#formConsultaInventario #consulta_barcode').trigger('focus').select();
+      }, 250);
+    });
+}
+
+function desmontarInventario() {
+  if (!inventarioVista) return;
+  inventarioVista = null;
+  for (const tiempo of tiemposInventario) clearTimeout(tiempo);
+  tiemposInventario.clear();
+  for (const consulta of consultasInventario) consulta.abort();
+  inventarioListado = null;
+  for (const tabla of [TABLE_PRODUCTOS_MOVIMIENTO, TABLE_CONSULTA_INVENTARIO]) {
+    if (!tabla) continue;
+    tabla.settings()[0]?.jqXHR?.abort();
+    tabla.destroy();
+  }
+  TABLE_PRODUCTOS_MOVIMIENTO = TABLE_CONSULTA_INVENTARIO = null;
+  MOVIMIENTOS_ULTIMO_FOCUS = null;
+  document.removeEventListener('focusin', redirigirFocusMovimientos, true);
+  $(window).off('.movimientosResponsive');
+  $(document).off('.controlFocusMovimientos .movimientoOperacion .seleccionarProductoMovimiento .ajusteInventario .ajusteBuscarProducto .ajusteBarcode .ajusteTipo .ajusteProducto .ajusteAlmacen .ajusteLote .ajusteConteo .ajusteConteoEnter .productosAjusteFocus .consultaInventarioBuscar .consultaInventarioLimpiar .consultaTipo .consultaFiltro .consultaFechas .consultaBarcode .consultaInventario');
+}
+ciclo.set('inventario', {pendiente: () => MOVIMIENTO_CONFIRMACION_ABIERTA || MOVIMIENTO_GUARDANDO_AJAX
+  || AJUSTE_INVENTARIO_GUARDANDO || escriturasInventario.size > 0});
+document.addEventListener('izzy:entrar-vista', inicializarMovimientosProductos);
+document.addEventListener('izzy:salir-vista', desmontarInventario);
+$(inicializarMovimientosProductos);
+})();
+<?php if (empty($izzyScriptExterno)): ?></script><?php endif; ?>

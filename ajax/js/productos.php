@@ -1,8 +1,10 @@
 <script>
 // ===================== INICIO APP SIN DOCUMENT.READY =====================
 (function () {
+  $(document).on('show.bs.modal.izzyProductoImagen','#modal_registrar_productos',initImageUpload);
   function inicializarProductosApp() {
-    initImageUpload();
+    const listado=document.getElementById('productosListado');
+    if (!listado) return;
     actualizarLabelsISVProductos();
 
     Promise.all([
@@ -11,7 +13,7 @@
       getEmpresaProductos()
     ])
     .then(function() {
-      listar_productos();
+      if (listado.isConnected) listar_productos();
     })
     .catch(function(err) {
       console.error('[INIT] Error inicializando:', err);
@@ -86,6 +88,11 @@
     initISVSwitches();
   }
 
+  document.addEventListener('izzy:entrar-vista',inicializarProductosApp);
+  document.addEventListener('izzy:salir-vista',()=>{
+    productosUIState.request?.abort();
+    $(window).off('.productosResponsive .altaProductoPos');
+  });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', inicializarProductosApp);
   } else {
@@ -499,11 +506,11 @@ function actualizarLabelsISVProductos() {
   var isv2 = formatearPorcentajeLabelISVProductos(fetchISVProductoSync(2));
 
   if (isv1 !== '') {
-    $('#formProductos label[for="producto_isv1"], #formProductos #label_producto_isv1').html('ISV ' + isv1 + '%');
+    $('#formProductos #label_producto_isv1').text('ISV ' + isv1 + '%');
   }
 
   if (isv2 !== '') {
-    $('#formProductos label[for="producto_isv2"], #formProductos #label_producto_isv2').html('ISV ' + isv2 + '%');
+    $('#formProductos #label_producto_isv2').text('ISV ' + isv2 + '%');
   }
 
   // Mantener sincronizado el texto real que el controlador usará en sus mensajes.
@@ -1078,13 +1085,16 @@ function productosAplicarFiltrosUI() {
 }
 
 function listar_productos() {
+  if (!document.getElementById('productosListado')) return;
+
   var estado = $('#form_main_productos #estado_producto').val();
   estado = (estado === null || estado === undefined || estado === '') ? 1 : estado;
 
   productosUIState.loading = true;
   productosRenderEstado('loading');
 
-  $.ajax({
+  productosUIState.request?.abort();
+  productosUIState.request=$.ajax({
     method: 'POST',
     url: '<?php echo SERVERURL;?>core/llenarDataTableProductos.php',
     dataType: 'json',
@@ -1101,6 +1111,7 @@ function listar_productos() {
       getPermisosTipoUsuarioAccesosTable(getPrivilegioTipoUsuario());
     }
   }).fail(function(xhr, textStatus, error) {
+    if (textStatus==='abort') return;
     productosUIState.rows = [];
     productosUIState.filtered = [];
     productosUIState.loading = false;
@@ -1498,15 +1509,20 @@ function productosVerDetalle(data) {
   }, 0);
 }
 
-function productosEditar(data) {
+async function productosEditar(data, desdePos = false) {
   if (!data) {
     showNotify('error', 'Error', 'No se encontró el producto seleccionado.');
     return;
   }
 
+  const disparador = document.activeElement;
+  await izzyOpcionesInicialesProducto;
+  if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
   var url = '<?php echo SERVERURL;?>core/editarProductos.php';
 
   $('#formProductos')[0].reset();
+  $('#formProductos [name=producto_contexto]').val(desdePos ? 'pos' : '');
+
 
   if (typeof window.resetProductoImagen === 'function') {
     window.resetProductoImagen();
@@ -1518,19 +1534,8 @@ function productosEditar(data) {
     type: 'POST',
     url: url,
     data: $('#formProductos').serialize(),
-    success: function(registro) {
-      var datos;
-
-      try {
-        datos = JSON.parse(registro);
-      } catch (e) {
-        try {
-          datos = eval(registro);
-        } catch (evalError) {
-          datos = null;
-        }
-      }
-
+    dataType: 'json',
+    success: function(datos) {
       if (!Array.isArray(datos)) {
         showNotify('error', 'Error', 'No se pudo interpretar la información del producto.');
         return;
@@ -1543,7 +1548,7 @@ function productosEditar(data) {
       $('#delete_producto').hide();
       $('#formProductos #proceso_productos').val("Editar Productos");
 
-      evaluarCategoriaDetalle(datos[13]);
+      evaluarCategoriaDetalle(datos[6]);
       $('#formProductos #medida').val(datos[1]).izzySelect2Bridge('refresh');
       $('#formProductos #almacen').val(datos[0]).izzySelect2Bridge('refresh');
       $('#formProductos #producto').val(datos[2]);
@@ -1555,7 +1560,7 @@ function productosEditar(data) {
       $('#formProductos #porcentaje_venta').val(datos[13]);
       $('#formProductos #cantidad_minima').val(datos[14]);
       $('#formProductos #cantidad_maxima').val(datos[15]);
-      $('#formProductos #producto_categoria').val(datos[16]);
+      $('#formProductos #producto_categoria').val(datos[16]).izzySelect2Bridge('refresh');
       $('#formProductos #precio_mayoreo').val(datos[17]);
       $('#formProductos #cantidad_mayoreo').val(datos[18]);
       $('#formProductos #bar_code_product').val(datos[19]);
@@ -1636,14 +1641,13 @@ function productosEditar(data) {
       $('#div_cantidad_editar_producto').hide();
 
       setISVFromData(datos, data);
-      actualizarLabelsISVProductos();
-      recargarLabelsISVProductos();
+      $('#formProductos #producto_estacion').val(datos[27] || 'ninguna').trigger('change.select2');
+      izzyActualizarCamposRestauranteProducto();
+      if (desdePos) $('#formProductos').find('#medida,#almacen,#producto_categoria').prop('disabled',false).trigger('change.select2');
 
-      $('#modal_registrar_productos').modal({
-        show: true,
-        keyboard: false,
-        backdrop: 'static'
-      });
+      actualizarLabelsISVProductos();
+
+      $('#modal_registrar_productos').modal('show', disparador);
     },
     error: function() {
       showNotify('error', 'Error', 'No se pudo cargar el producto para edición.');
@@ -1663,6 +1667,7 @@ function productosEliminar(data) {
     type: 'POST',
     url: '<?php echo SERVERURL;?>core/editarProductos.php',
     data: $('#formProductos').serialize(),
+    dataType: 'text',
     success: function(registro) {
       var datos;
 
@@ -2518,6 +2523,13 @@ function productosInicializarEventosUI() {
       showNotify('error', 'Error', 'No se encontró la función para registrar productos.');
     }
   });
+  const abrirAltaPos = () => {
+    if (location.hash !== '#nuevoProducto' || !document.querySelector('[data-pos-alta-producto]')) return;
+    history.replaceState(history.state,'',location.pathname + location.search);
+    document.getElementById('btnNuevoProducto')?.click();
+  };
+  $(window).off('hashchange.altaProductoPos').on('hashchange.altaProductoPos',abrirAltaPos);
+  abrirAltaPos();
 
   $('#btnExcelProductos').off('click.productosUI').on('click.productosUI', productosExportarExcel);
   $('#btnPdfProductos').off('click.productosUI').on('click.productosUI', productosExportarPdf);
@@ -2562,7 +2574,7 @@ function productosInicializarEventosUI() {
     });
 }
 
-$(function() {
+function montarListadoProductos() {
   if (!$('#productosListado').length) return;
 
   productosConfigurarPanel(
@@ -2581,7 +2593,9 @@ $(function() {
 
   productosInicializarVista();
   productosInicializarEventosUI();
-});
+}
+$(montarListadoProductos);
+document.addEventListener('izzy:entrar-vista',montarListadoProductos);
 
 
 
@@ -3075,8 +3089,12 @@ $(function () {
     porcentaje.value = 25;
     slider.value = 25;
     calcular();
-    dialog.showModal();
     izzyRefreshSelect2($opciones);
+    const tactil = matchMedia('(pointer: coarse)').matches;
+    compra.autofocus = !tactil && !compra.readOnly;
+    gastos.autofocus = !tactil && compra.readOnly;
+    dialog.querySelector('[data-izzy-dialog-close]').autofocus = tactil;
+    dialog.showModal();
   });
 
   dialog.addEventListener('close', () => {

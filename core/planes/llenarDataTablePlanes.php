@@ -33,16 +33,22 @@ try {
         throw new Exception('No se pudo conectar a la base de datos.');
     }
 
+    $baseCentral = (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) === DB_MAIN;
+    $tieneProductos = $baseCentral && PlanesSyncHelper::tablaExiste($conexion, 'izzy_plan_comercial');
+    $productoSql = $tieneProductos ? "COALESCE(pc.producto, 'empresarial')" : "'empresarial'";
+    $unionProducto = $tieneProductos ? 'LEFT JOIN izzy_plan_comercial pc ON p.planes_id=pc.planes_id' : '';
     $sql = "
         SELECT
             p.planes_id,
             p.nombre,
             p.estado,
             p.configuraciones,
+            {$productoSql} AS producto,
             COALESCE(mp.total, 0) AS menus_asignados,
             COALESCE(sp.total, 0) AS submenus_asignados,
             COALESCE(s1p.total, 0) AS submenus2_asignados
         FROM planes p
+        {$unionProducto}
         LEFT JOIN (
             SELECT planes_id, COUNT(*) AS total
             FROM menu_plan
@@ -99,6 +105,7 @@ try {
                 'planes_id' => (int)$row['planes_id'],
                 'nombre' => htmlspecialchars((string)$row['nombre'], ENT_QUOTES, 'UTF-8'),
                 'estado' => (int)$row['estado'],
+                'producto' => $row['producto'],
                 'configuraciones' => $configDisplay,
                 'configuraciones_json' => $configsArray,
                 'menus_asignados' => (int)$row['menus_asignados'],

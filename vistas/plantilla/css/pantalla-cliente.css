@@ -1,0 +1,21 @@
+:root { color-scheme: light; color: #112842; background: #edf4fa; font-family: system-ui, sans-serif; }
+body { margin: 0; }
+main { width: min(74rem, 94vw); margin: 2rem auto; }
+header, section { border: 1px solid #d1e0ed; border-radius: 1rem; background: #f8fbfe; padding: clamp(1rem, 3vw, 2rem); }
+header { margin-bottom: 1rem; }
+header img { width: 7rem; max-height: 3rem; }
+h1 { font-size: clamp(1.4rem, 4vw, 2.4rem); margin: .5rem 0; }
+header p { margin: 0; color: #3d5c76; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 1rem; }
+td, th { padding: .7rem .3rem; border-bottom: 1px solid #d1e0ed; overflow-wrap: anywhere; text-align: right; }
+th:first-child { text-align: left; width: 38%; }
+tbody th { font-weight: 600; }
+dl { width: min(100%, 30rem); margin: 1rem 0 0 auto; }
+dl div { display: flex; justify-content: space-between; padding: .45rem .75rem; gap: .5rem; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.pantalla-total { margin-top: .5rem; background: #e0f2e6; color: #10532b; border-radius: .6rem; font-size: clamp(1.1rem, 4vw, 1.8rem); font-weight: 750; }
+#pantalla-vinculacion {max-width:26rem;margin:1rem auto;padding:1rem;border:1px solid #cbddea;border-radius:.65rem;background:#fff;color:#18384f}
+#pantalla-codigo:not([hidden]) {display:block;margin:1rem 0;padding:.65rem;text-align:center;background:#eaf3fc;border-radius:.45rem;font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.35em}
+#pantalla-vinculacion p {font-size:.88rem}
+#pantalla-vinculacion button {padding:.55rem .8rem;background:#086da9;color:#fff;border:0;border-radius:.45rem;font:inherit}
+#pantalla-vinculacion button:hover {background:#075786}

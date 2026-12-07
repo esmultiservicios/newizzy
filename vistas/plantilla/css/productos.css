@@ -2235,3 +2235,7 @@
         max-height: calc(100vh - 1rem);
     }
 }
+.productos-page[data-pos-alta-producto] .pos-admin-heading {display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;padding:.75rem 0;margin-bottom:.65rem}
+.productos-page[data-pos-alta-producto] .pos-admin-heading > i {display:grid;place-items:center;background:#e8f1f8;color:#0878b5;width:2.6rem;height:2.6rem;border-radius:.6rem}
+.productos-page[data-pos-alta-producto] .pos-admin-heading h1 {font-size:clamp(1.25rem,2.8vw,1.75rem);margin:0}
+.productos-page[data-pos-alta-producto] .pos-admin-heading p {margin:0;color:#64748b}

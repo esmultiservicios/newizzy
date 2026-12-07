@@ -1,0 +1,19 @@
+/* Medidas compartidas por el Punto de venta y el menú del cliente. */
+:root {
+    --izzy-pos-primary: #0078e7;
+    --izzy-pos-navy: #102b40;
+    --izzy-pos-success: #078447;
+    --izzy-pos-purple: #7542c8;
+    --izzy-pos-warning: #e99a12;
+    --izzy-pos-danger: #dc3545;
+    --izzy-pos-canvas: #f2f6fc;
+    --izzy-pos-border: #dce5ef;
+    --izzy-pos-control: 42px;
+    --izzy-pos-compact: 34px;
+    --izzy-pos-touch: 44px;
+    --izzy-pos-button-radius: 8px;
+    --izzy-pos-card-radius: 12px;
+    --izzy-pos-card-gap: 12px;
+    --izzy-pos-button-gap: 8px;
+    --izzy-pos-icon: 16px;
+}

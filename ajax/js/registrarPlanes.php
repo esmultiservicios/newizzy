@@ -184,10 +184,10 @@
 
         function inicializarSelect2Planes() {
             prepararSelect2Planes($("#filtroEstadoPlanes"));
+            const productoInicial = new URLSearchParams(location.search).get("producto");
+            if (["empresarial","pos"].includes(productoInicial)) $("#filtroProductoPlanes").val(productoInicial);
+            prepararSelect2Planes($("#filtroProductoPlanes"));
             prepararSelect2Planes($("#filtroConfiguracionPlanes"));
-            prepararSelect2Planes(
-                $("#configuraciones-container select[name='configuracion_clave[]']")
-            );
         }
 
         function bloquearBotonSubmit(texto) {
@@ -228,102 +228,131 @@
         /* =========================================================
             CONFIGURACIONES DINÁMICAS
         ========================================================= */
-        function agregarConfiguracion(conFoco = false, configuracion = null) {
-            let opcionesHTML = '<option value=""></option>';
+        const editor = document.getElementById("editor-limites");
+        const clave = editor.querySelector("#clave-limite");
+        const cantidad = editor.querySelector("#valor-limite");
+        const acciones = editor.querySelector("#acciones-limite");
+        const aviso = editor.querySelector('[role="status"]');
+        const administrar = document.getElementById("administrar-limites");
+        const limites = document.querySelector('#formulario_plan [name="configuraciones_json"]');
+        const nombres = new Map(opcionesConfiguracion.map(o => [o.value,o.text]));
+        let borrador, editando, seleccion;
 
-            opcionesConfiguracion.forEach(function(opcion) {
-                const selected =
-                    configuracion && configuracion.clave === opcion.value
-                        ? "selected"
-                        : "";
+        function etiquetaLimite(k) {
+            const iconos = {usuarios:"users",perfiles:"desktop",facturas:"file-invoice",productos:"boxes",
+                clientes:"user-friends",proveedores:"truck",compras:"shopping-cart",almacenes:"warehouse",
+                categorias:"tags",ubicaciones:"map-marker-alt",contratos:"file-contract",colaboradores:"user-tie",
+                cuentas:"book",ingresos:"arrow-down",egresos:"arrow-up",cotizaciones:"file-alt",secuencia:"list-ol"};
+            const icono = Object.hasOwn(iconos,k) ? iconos[k] : "sliders-h";
+            return '<i aria-hidden="true" class="fas fa-fw fa-'+icono+'"></i> '+planesEscape(nombres.get(k)||k);
+        }
 
-                opcionesHTML +=
-                    '<option value="' + planesEscape(opcion.value) + '" ' + selected + '>' +
-                        planesEscape(opcion.text) +
-                    '</option>';
-            });
+        function resumirLimites(datos) {
+            const filas = Object.entries(datos);
+            limites.value = JSON.stringify(Object.fromEntries(filas));
+            $("#total-limites").text(filas.length);
+            $("#configuraciones-container").html(filas.map(([k,v]) =>
+                '<div class="configuracion-item"><span>'+etiquetaLimite(k)+'</span><strong>'+planesEscape(v)+'</strong></div>'
+            ).join("") || "Sin configuraciones");
+        }
 
-            const valor =
-                configuracion && typeof configuracion.valor !== "undefined"
-                    ? configuracion.valor
-                    : "";
+        function listarBorrador() {
+            editor.querySelector("tbody").innerHTML = Array.from(borrador, ([k,v]) =>
+                '<tr><td>'+etiquetaLimite(k)+'</td><td>'+planesEscape(v)+'</td><td>'+
+                '<button type="button" class="btn btn-primary btn-sm" aria-expanded="false" data-clave="'+planesEscape(k)+'">'+
+                '<i class="fas fa-cog"></i> Acciones <i class="fas fa-angle-down"></i></button></td></tr>'
+            ).join("");
+            aviso.textContent = borrador.size+" configuraciones en el borrador. Se guardarán al guardar el plan.";
+        }
 
-            const newItem = `
-                <div class="configuracion-item planes-config-row">
-                    <div class="planes-config-select-wrap">
-                        <select class="form-control izzy-select2"
-                                name="configuracion_clave[]"
-                                data-placeholder="Seleccione una opción"
-                                title="Seleccione una opción">
-                            ${opcionesHTML}
-                        </select>
-                    </div>
-
-                    <div class="planes-config-value-wrap">
-                        <input type="number"
-                               class="form-control"
-                               name="configuracion_valor[]"
-                               placeholder="Cantidad"
-                               min="0"
-                               value="${planesEscape(valor)}">
-                    </div>
-
-                    <div class="planes-config-action-wrap">
-                        <button class="btn btn-danger remover-configuracion"
-                                type="button">
-                            <i class="fas fa-times mr-1"></i> Quitar
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            $("#configuraciones-container").append(newItem);
-
-            const $ultimoSelect =
-                $("#configuraciones-container .configuracion-item:last-child select[name='configuracion_clave[]']");
-
-            prepararSelect2Planes($ultimoSelect);
-
-            if (conFoco && $ultimoSelect.length) {
-                setTimeout(function() {
-                    if (
-                        typeof $.fn.select2 === "function" &&
-                        $ultimoSelect.hasClass("select2-hidden-accessible")
-                    ) {
-                        $ultimoSelect.select2("open");
-                    } else {
-                        $ultimoSelect.trigger("focus");
-                    }
-                }, 50);
+        function prepararFila(k=null) {
+            editando = k;
+            clave.replaceChildren(new Option("Seleccione una opción",""));
+            const disponibles = new Map(nombres);
+            if (k !== null && !disponibles.has(k)) disponibles.set(k,k);
+            for (const [id,texto] of disponibles) {
+                if (id === k || !borrador.has(id)) clave.add(new Option(texto,id));
             }
+            clave.value = k ?? "";
+            cantidad.value = borrador.get(k) ?? "";
+            editor.querySelector('[type="submit"]').innerHTML = k === null
+                ? '<i class="fas fa-plus"></i> Agregar configuración'
+                : '<i class="fas fa-check"></i> Actualizar configuración';
+            estadoFila();
         }
 
-        function obtenerConfiguracionesFormulario() {
-            const configs = {};
-            let hasEmptyConfigs = false;
-
-            $(".configuracion-item").each(function() {
-                const $item = $(this);
-                const $select = $item.find("select[name='configuracion_clave[]']");
-                const $input = $item.find("input[name='configuracion_valor[]']");
-
-                const clave = $select.val();
-                const valor = $.trim($input.val());
-
-                if (!clave) {
-                    hasEmptyConfigs = true;
-                    $select.addClass("is-invalid");
-                } else {
-                    $select.removeClass("is-invalid");
-                    configs[clave] = valor;
-                }
-            });
-
-            return {
-                configs: configs,
-                hasEmptyConfigs: hasEmptyConfigs
-            };
+        function estadoFila() {
+            const pendiente = editando !== null || !!clave.value || !!cantidad.value || cantidad.validity.badInput;
+            editor.querySelector("#cancelar-fila").hidden = !pendiente;
+            return pendiente;
         }
+
+        administrar.onclick = () => {
+            if ($("#btn-submit").prop("disabled")) return;
+            borrador = new Map(Object.entries(JSON.parse(limites.value)));
+            $("#nombre-limites").text($("#nombre_plan").val().trim() || "Nuevo plan");
+            listarBorrador();
+            prepararFila();
+            editor.showModal();
+            editor.querySelector(".limites-lista").scrollTop = 0;
+            clave.focus();
+        };
+        editor.addEventListener("keydown", e => e.stopPropagation());
+        editor.addEventListener("close", () => {
+            acciones.hidePopover();
+            borrador = null;
+            administrar.focus({preventScroll:true});
+        });
+        editor.oninput = estadoFila;
+        editor.querySelector("#fila-limite").onsubmit = e => {
+            e.preventDefault();
+            if (editando !== clave.value) borrador.delete(editando);
+            borrador.set(clave.value, Number(cantidad.value));
+            listarBorrador();
+            prepararFila();
+            clave.focus();
+        };
+        acciones.addEventListener("toggle", () => seleccion?.setAttribute("aria-expanded",String(acciones.matches(":popover-open"))));
+        editor.querySelector(".limites-lista").onscroll = () => acciones.hidePopover();
+        editor.onclick = e => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            if (b.hasAttribute("data-descartar")) return editor.close();
+            if (b.id === "cancelar-fila") { prepararFila(); listarBorrador(); clave.focus(); return; }
+            if (b.dataset.clave !== undefined) {
+                const cerrar = seleccion === b && acciones.matches(":popover-open");
+                acciones.hidePopover();
+                seleccion?.setAttribute("aria-expanded","false");
+                if (cerrar) return;
+                seleccion = b;
+                acciones.showPopover();
+                const rect = b.getBoundingClientRect();
+                acciones.style.left = Math.max(4,rect.right-acciones.offsetWidth)+"px";
+                acciones.style.top = (rect.bottom+acciones.offsetHeight < innerHeight ? rect.bottom : rect.top-acciones.offsetHeight)+"px";
+                acciones.querySelector("button").focus();
+                return;
+            }
+            if (b.type === "submit") return;
+            acciones.hidePopover();
+            if (estadoFila()) {
+                aviso.textContent = "Complete o descarte la fila antes de continuar.";
+                clave.focus();
+                return;
+            }
+            if (b.id === "aplicar-limites") {
+                resumirLimites(Object.fromEntries(borrador));
+                limites.dispatchEvent(new Event("change",{bubbles:true}));
+                editor.close();
+            } else if (b.hasAttribute("data-editar")) {
+                prepararFila(seleccion.dataset.clave);
+                cantidad.focus();
+            } else if (b.hasAttribute("data-quitar")) {
+                borrador.delete(seleccion.dataset.clave);
+                listarBorrador();
+                prepararFila();
+                clave.focus();
+            }
+        };
 
         /* =========================================================
             LISTADO PRINCIPAL - DIVs
@@ -602,9 +631,11 @@
         function aplicarFiltrosPlanesPrincipal() {
             const busqueda = planesNormalizarTexto(planesState.busqueda);
             const estado = String(planesState.filtroEstado);
+            const producto = $("#filtroProductoPlanes").val();
             const configuracion = String(planesState.filtroConfiguracion || "");
 
             planesState.filtrados = planesState.registros.filter(function(row) {
+                if (producto && row.producto !== producto) return false;
                 if (
                     estado !== "todos" &&
                     String(parseInt(row.estado || 0, 10)) !== estado
@@ -758,6 +789,13 @@
             return html;
         }
 
+        function productoPlan(row) {
+            const pos = row.producto === 'pos';
+            return '<span class="planes-plan-product"><i aria-hidden="true" class="fas ' +
+                (pos ? 'fa-shopping-cart' : 'fa-building') + '"></i>' +
+                (pos ? 'IZZY POS' : 'IZZY Empresarial') + '</span>';
+        }
+
         function construirHeaderPlanesDetalle() {
             return '' +
                 '<div class="planes-detail-header">' +
@@ -782,6 +820,7 @@
                             '<div class="planes-plan-icon"><i class="fas fa-layer-group"></i></div>' +
                             '<div>' +
                                 '<strong class="planes-plan-name">' + planesEscape(row.nombre || "Sin nombre") + '</strong>' +
+                                productoPlan(row) +
                                 '<span class="planes-plan-code">ID: ' + planesEscape(row.planes_id) + '</span>' +
                             '</div>' +
                         '</div>' +
@@ -2619,6 +2658,13 @@
             const state =
                 planesAuxEstado("configuraciones");
 
+            const row = obtenerPlanStatePorId(plan_id);
+            const context = $("#planes-config-context").empty();
+            if (row) {
+                context.append(productoPlan(row));
+                $("<span>", {class: "badge " + (Number(row.estado) === 1 ? "badge-success" : "badge-secondary")})
+                    .text(Number(row.estado) === 1 ? "Activo" : "Inactivo").appendTo(context);
+            }
             state.planNombre =
                 planNombre ||
                 state.planNombre ||
@@ -3420,31 +3466,86 @@
         /* =========================================================
             RESET FORMULARIO
         ========================================================= */
+        const comercial = document.getElementById('plan-comercial');
+        const formulario = document.getElementById('formulario_plan');
+        let solicitudComercial = 0;
+
+        function actualizarCapacidades() {
+            const campos = comercial.querySelector('[data-capacidades]');
+            const seccion = comercial.querySelector('[data-seccion-capacidades]');
+            seccion.hidden = campos.disabled = formulario.elements.producto.value !== 'pos';
+            if (seccion.hidden) seccion.open = false;
+        }
+
+        async function configurarProducto(id) {
+            if (!comercial) return;
+            const solicitud = ++solicitudComercial;
+            const estado = comercial.querySelector('[role="status"]');
+            const datos = new FormData();
+            datos.set('csrf', formulario.elements.csrf.value);
+            datos.set('accion', 'consultar');
+            datos.set('plan_id', id);
+            comercial.disabled = true;
+            formulario.elements.producto.disabled = true;
+            estado.textContent = 'Cargando configuración…';
+            try {
+                const respuesta = await fetch(comercial.dataset.endpoint, {method: 'POST', body: datos});
+                const resultado = await respuesta.json();
+                if (solicitud !== solicitudComercial) return;
+                if (!respuesta.ok || !resultado.data) throw new Error(resultado.message || 'No se pudo cargar el producto.');
+                for (const nombre of ['producto','descripcion','periodicidad','precio']) {
+                    formulario.elements[nombre].value = resultado.data[nombre];
+                }
+                comercial.querySelectorAll('[type="checkbox"]').forEach(c => {
+                    c.checked = resultado.data.capacidades.includes(c.value);
+                });
+                actualizarCapacidades();
+                comercial.disabled = false;
+                formulario.elements.producto.disabled = false;
+                estado.textContent = '';
+                $("#formulario_plan").trigger("izzy:form-baseline");
+            } catch (error) {
+                if (solicitud === solicitudComercial) estado.textContent = error.message;
+            }
+        }
+
+        if (comercial) formulario.elements.producto.addEventListener('change', actualizarCapacidades);
+
         function resetFormulario() {
+            ++solicitudComercial;
+
             $("#form-title").text("Registrar Nuevo Plan");
 
             if ($("#formulario_plan").length > 0) {
                 $("#formulario_plan")[0].reset();
             }
+            if (comercial) {
+                comercial.disabled = false;
+                formulario.elements.producto.disabled = false;
+                comercial.querySelector('[role="status"]').textContent = '';
+                comercial.querySelector('[data-seccion-capacidades]').open = false;
+                actualizarCapacidades();
+            }
 
             $("#plan_id").val("");
-            $("#configuraciones-container").empty();
             $("#btn-submit").html('<i class="fas fa-save mr-1"></i> Registrar Plan').prop("disabled", false);
-            $("#btn-cancelar-edicion").hide();
 
             $("#estado_plan").prop("checked", true);
             updateEstadoLabel();
 
-            agregarConfiguracion(false);
+            resumirLimites({});
 
-            $("#nombre_plan").focus();
+
         }
 
         /* =========================================================
             CARGAR DATOS PARA EDITAR PLAN
         ========================================================= */
+        let solicitudEdicion = null;
         function cargarPlanParaEditar(planId) {
-            $.ajax({
+            solicitudEdicion?.abort();
+            resetFormulario();
+            solicitudEdicion = $.ajax({
                 url: PLANES_URLS.obtenerPlan,
                 type: "POST",
                 data: {
@@ -3460,49 +3561,35 @@
                         $("#nombre_plan").val(response.data.nombre);
                         $("#estado_plan").prop("checked", response.data.estado == 1);
                         $("#plan_id").val(response.data.planes_id);
+                        configurarProducto(response.data.planes_id);
 
                         updateEstadoLabel();
 
-                        const $container = $("#configuraciones-container");
-                        $container.empty();
-
-                        try {
-                            const configs = response.data.configuraciones_json || {};
-
-                            if (Object.keys(configs).length > 0) {
-                                for (const [clave, valor] of Object.entries(configs)) {
-                                    agregarConfiguracion(false, {
-                                        clave: clave,
-                                        valor: valor
-                                    });
-                                }
-                            } else {
-                                agregarConfiguracion(false);
-                            }
-                        } catch (e) {
-                            console.error("Error parsing configs:", e);
-                            notificarPlan("error", "Error", "Error al cargar las configuraciones");
-                        }
+                        resumirLimites(response.data.configuraciones_json || {});
 
                         $("#btn-submit")
                             .html('<i class="fas fa-sync fa-lg mr-1"></i> Actualizar Plan')
                             .prop("disabled", false);
 
-                        $("#btn-cancelar-edicion").show();
-                        $("#nombre_plan").focus();
+                        $("#formulario_plan").trigger("izzy:form-baseline");
+                        if ($("#cardFormularioPlan").hasClass("show") && matchMedia("(pointer:fine)").matches) {
+                            $("#nombre_plan").trigger("focus");
+                        }
 
             
                     } else {
                         notificarPlan("error", "Error", response.message || "Error al cargar el plan");
-                        $("#btn-submit").prop("disabled", false).html('<i class="fas fa-save mr-1"></i> Registrar Plan');
+                        $("#btn-submit").prop("disabled", true);
                     }
                 },
-                error: function(xhr) {
+                error: function(xhr, status) {
+                    if (status === "abort") return;
                     console.error("Error en la solicitud:", xhr.responseText);
                     notificarPlan("error", "Error", "Error de conexión al cargar el plan");
-                    $("#btn-submit").prop("disabled", false).html('<i class="fas fa-save mr-1"></i> Registrar Plan');
+                    $("#btn-submit").prop("disabled", true);
                 }
             });
+            return solicitudEdicion;
         }
 
         /* =========================================================
@@ -3511,20 +3598,19 @@
         function guardarPlan(e) {
             e.preventDefault();
 
+            if (comercial?.disabled) {
+                notificarPlan("warning", "Plan", "La información comercial debe estar disponible antes de guardar.");
+                return;
+            }
             const form = $("#formulario_plan")[0];
             const formData = new FormData(form);
 
-            const resultadoConfigs = obtenerConfiguracionesFormulario();
-
-            if (resultadoConfigs.hasEmptyConfigs) {
-                notificarPlan("warning", "Validación", "Seleccione una configuración válida o elimine la fila vacía.");
-                return;
-            }
-
-            formData.append("configuraciones_json", JSON.stringify(resultadoConfigs.configs));
-
             const esEdicion = !!formData.get("plan_id");
-            const url = esEdicion ? PLANES_URLS.actualizarPlan : PLANES_URLS.registrarPlan;
+            const url = comercial?.dataset.endpoint || (esEdicion ? PLANES_URLS.actualizarPlan : PLANES_URLS.registrarPlan);
+            if (comercial) {
+                formData.set("accion", "guardar");
+                if (!esEdicion) formData.set("plan_id", "0");
+            }
 
             bloquearBotonSubmit("Procesando...");
 
@@ -3537,19 +3623,26 @@
                 dataType: "json",
                 success: function(response) {
                     if (response.type === "success") {
+                        const planGuardado = formData.get("plan_id");
+                        const modalConfig = $("#modalConfiguraciones");
+                        if (modalConfig.hasClass("show") && String(modalConfig.data("plan-id")) === String(planGuardado)) {
+                            planesAuxActualizarConfiguraciones(planGuardado, resultadoConfigs.configs);
+                        }
                         resetFormulario();
-                            recargarPlanesPrincipal(true);
+                        $("#formulario_plan").trigger("izzy:form-baseline");
+                        $("#cardFormularioPlan").modal("hide");
+                        recargarPlanesPrincipal(true);
 
                         notificarPlan(response.type, response.title, response.message);
                     } else {
                         notificarPlan(response.type || "error", response.title || "Error", response.message || "Error desconocido");
                     }
 
-                    restaurarBotonSubmit(esEdicion);
+                    restaurarBotonSubmit(Boolean($("#plan_id").val()));
                 },
                 error: function(xhr) {
                     console.error("Error en la solicitud:", xhr.responseText);
-                    notificarPlan("error", "Error", "Error de conexión al procesar el plan");
+                    notificarPlan("error", "Error", xhr.responseJSON?.message || "Error de conexión al procesar el plan");
                     restaurarBotonSubmit(esEdicion);
                 }
             });
@@ -4214,6 +4307,7 @@
                         planesState.pagina = 1;
 
                         $("#filtroEstadoPlanes").val("todos");
+                        $("#filtroProductoPlanes").val("").trigger("change.select2");
                         $("#filtroConfiguracionPlanes").val("");
 
                         refrescarSelect2Planes(
@@ -4228,7 +4322,7 @@
                     }, 50);
                 });
 
-            $("#filtroEstadoPlanes, #filtroConfiguracionPlanes")
+            $("#filtroEstadoPlanes, #filtroConfiguracionPlanes, #filtroProductoPlanes")
                 .off("change.planesFiltroRapido")
                 .on("change.planesFiltroRapido", function() {
                     planesState.filtroEstado =
@@ -4301,18 +4395,8 @@
                 .on("click.planesIngresar", function() {
                     resetFormulario();
 
-                    const $card = $("#cardFormularioPlan");
-
-                    if ($card.length) {
-                        $("html, body").animate(
-                            {scrollTop: $card.offset().top - 80},
-                            250
-                        );
-                    }
-
-                    setTimeout(function() {
-                        $("#nombre_plan").trigger("focus");
-                    }, 280);
+                    $("#cardFormularioPlan").modal({backdrop: "static", keyboard: true, show: false})
+                        .modal("show", this);
                 });
 
             $("#btnExcelPlanes")
@@ -4517,14 +4601,6 @@
 
             $("#estado_plan").off("change.planes").on("change.planes", updateEstadoLabel);
 
-            $("#agregar-configuracion").off("click.planes").on("click.planes", function() {
-                agregarConfiguracion(true);
-            });
-
-            $("#configuraciones-container").off("click.planes", ".remover-configuracion").on("click.planes", ".remover-configuracion", function() {
-                $(this).closest(".configuracion-item").remove();
-            });
-
             $(document).off("click.planesEliminarConfig", ".btn-eliminar-config").on("click.planesEliminarConfig", ".btn-eliminar-config", function() {
                 eliminarConfiguracionPlan($(this));
             });
@@ -4541,23 +4617,32 @@
                 listar_configuraciones(planId, configs, planNombre);
             });
 
+            $("#planes-aux-agregar-config").off("click.planes").on("click.planes", function() {
+                const id = $("#modalConfiguraciones").data("plan-id");
+                if (!id) return;
+                cargarPlanParaEditar(id);
+                $("#cardFormularioPlan").modal({backdrop: "static", keyboard: true, show: false})
+                    .modal("show", this);
+            });
+
             $(document).off("click.planesEditar", ".btn-editar").on("click.planesEditar", ".btn-editar", function() {
                 const planId = $(this).data("id");
 
                 cargarPlanParaEditar(planId);
 
-                const $card = $("#cardFormularioPlan");
+                $("#cardFormularioPlan").modal({backdrop: "static", keyboard: true, show: false})
+                    .modal("show", this);
+            });
 
-                if ($card.length) {
-                    $("html, body").animate(
-                        {scrollTop: $card.offset().top - 80},
-                        250
-                    );
+            $("#cardFormularioPlan").off("shown.bs.modal.planes").on("shown.bs.modal.planes", function() {
+                if (matchMedia("(pointer:fine)").matches && !$("#btn-submit").prop("disabled")) {
+                    $("#nombre_plan").trigger("focus");
                 }
             });
 
-            $("#btn-cancelar-edicion").off("click.planes").on("click.planes", function() {
-                resetFormulario();
+            $("#cardFormularioPlan").off("hidden.bs.modal.planes").on("hidden.bs.modal.planes", function() {
+                solicitudEdicion?.abort();
+                ++solicitudComercial;
             });
 
             $("#formulario_plan").off("submit.planes").on("submit.planes", guardarPlan);
@@ -4580,6 +4665,7 @@
                     url: PLANES_URLS.asignarMenu,
                     type: "POST",
                     data: {
+                        csrf: $("#formulario_plan [name=csrf]").val(),
                         plan_id: planId,
                         menu_id: menuId,
                         estado: nuevoEstado
@@ -4619,6 +4705,7 @@
                     url: PLANES_URLS.asignarSubmenu,
                     type: "POST",
                     data: {
+                        csrf: $("#formulario_plan [name=csrf]").val(),
                         plan_id: planId,
                         submenu_id: submenuId,
                         estado: nuevoEstado
@@ -4658,6 +4745,7 @@
                     url: PLANES_URLS.asignarSubmenu2,
                     type: "POST",
                     data: {
+                        csrf: $("#formulario_plan [name=csrf]").val(),
                         plan_id: planId,
                         submenu1_id: submenu2Id,
                         estado: nuevoEstado
@@ -4801,8 +4889,7 @@
             registrarEventosPlanes();
             recargarPlanesPrincipal(false);
 
-            $("#configuraciones-container").empty();
-            agregarConfiguracion(false);
+            resumirLimites({});
 
             setTimeout(function() {
                 $("#nombre_plan").focus();

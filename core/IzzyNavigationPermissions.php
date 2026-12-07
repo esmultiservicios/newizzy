@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/configGenerales.php';
 require_once __DIR__.'/mainModel.php';
+require_once __DIR__.'/planes/IzzyProductoEmpresa.php';
 
 final class IzzyNavigationPermissions
 {
@@ -12,37 +13,90 @@ final class IzzyNavigationPermissions
         if (mainModel::validarSesion()['error']) self::error(401);
 
         try {
-            $model = new mainModel();
-            $database = (string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN);
-            $user = (int)$_SESSION['user_sd'];
-            $company = (int)$_SESSION['empresa_id_sd'];
-            $db = $model->connectionDBLocal($database);
-            try {
-                $stmt = $db->prepare('SELECT privilegio_id FROM users WHERE users_id=? AND empresa_id=? AND estado=1');
-                $stmt->bind_param('ii', $user, $company);
-                $stmt->execute();
-                $role = (int)($stmt->get_result()->fetch_row()[0] ?? 0);
-                $stmt->close();
-            } finally {
-                $db->close();
-            }
-            if (!$role || $role !== (int)($_SESSION['privilegio_sd'] ?? 0)) self::error(401);
-
-            $levels = $level === 'all' ? ['menu','submenu','submenu1'] : [$level];
-            $navigation = [];
-            foreach ($levels as $name) {
-                $rows = match ($name) {
-                    'menu' => $model->getPrivilegiosAccesoMenu($role),
-                    'submenu' => $model->getPrivilegiosAccesoSubMenu($role),
-                    'submenu1' => $model->getPrivilegiosAccesoSubMenu1($role),
-                };
-                $navigation[$name] = $rows->fetch_all(MYSQLI_ASSOC);
-            }
-            echo json_encode($level === 'all' ? $navigation : $navigation[$level], JSON_THROW_ON_ERROR);
+            $snapshot = self::snapshot($level);
+            if ($snapshot === null) self::error(401);
+            echo json_encode($level === 'all' ? $snapshot : $snapshot[$level], JSON_THROW_ON_ERROR);
             exit;
         } catch (Throwable) {
             error_log('IZZY: no se pudieron consultar los permisos de navegación.');
             self::error(503);
+        }
+    }
+
+    public static function context(array $producto, array $permisos): string
+    {
+        $scope = [];
+        foreach (['user_sd','empresa_id_sd','db_cliente','privilegio_sd','tipo_user_id_sd','planes_id_sistema'] as $key) {
+            $scope[] = $_SESSION[$key] ?? null;
+        }
+        $capacidades = $producto['capacidades'] ?? [];
+        sort($capacidades, SORT_STRING);
+        $scope[] = [$producto['producto'], $producto['modalidad'], $capacidades];
+        foreach ($permisos as $filas) {
+            $registros = array_map('serialize', $filas);
+            sort($registros, SORT_STRING);
+            $scope[] = $registros;
+        }
+        return hash_hmac('sha256', serialize($scope), (string)($_SESSION['token_sd'] ?? ''));
+    }
+
+    public static function autorizado(): bool
+    {
+        $db = (new mainModel())->connectionDBLocal((string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN));
+        try {
+            return self::actor($db) !== null;
+        } finally {
+            $db->close();
+        }
+    }
+
+    private static function actor(mysqli $db): ?array
+    {
+        $user = (int)($_SESSION['user_sd'] ?? 0);
+        $company = (int)($_SESSION['empresa_id_sd'] ?? 0);
+        $stmt = $db->prepare('SELECT privilegio_id, tipo_user_id FROM users WHERE users_id=? AND empresa_id=? AND estado=1');
+        $stmt->bind_param('ii', $user, $company);
+        $stmt->execute();
+        $actor = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$actor || (int)$actor['privilegio_id'] <= 0 || (int)$actor['privilegio_id'] !== (int)($_SESSION['privilegio_sd'] ?? 0)
+            || (isset($_SESSION['tipo_user_id_sd']) && (int)$actor['tipo_user_id'] !== (int)$_SESSION['tipo_user_id_sd'])) return null;
+        return $actor;
+    }
+
+    public static function snapshot(string $level = 'all', ?array $producto = null): ?array
+    {
+        $model = new mainModel();
+        $database = (string)(($_SESSION['db_cliente'] ?? '') ?: DB_MAIN);
+        $db = $model->connectionDBLocal($database);
+        try {
+            $actor = self::actor($db);
+            if (!$actor) return null;
+            $role = (int)$actor['privilegio_id'];
+            $levels = $level === 'all' ? ['menu','submenu','submenu1'] : [$level];
+            $navigation = [];
+            foreach ($levels as $name) {
+                $rows = match ($name) {
+                    'menu' => $model->getPrivilegiosAccesoMenu($role, $db),
+                    'submenu' => $model->getPrivilegiosAccesoSubMenu($role, $db),
+                    'submenu1' => $model->getPrivilegiosAccesoSubMenu1($role, $db),
+                };
+                $navigation[$name] = $rows->fetch_all(MYSQLI_ASSOC);
+            }
+            if ($level === 'all') {
+                $type = (int)$actor['tipo_user_id'];
+                $navigation['type'] = $type;
+                $navigation['actions'] = $type ? array_map(static function (array $row): array {
+                    return ['tipo_permiso'=>$row['tipo_permiso'],'estado'=>$row['estado']];
+                }, $model->getTipoUsuariosAcceso($type, $db)->fetch_all(MYSQLI_ASSOC)) : [];
+                $navigation['context'] = self::context(
+                    $producto ?? IzzyProductoEmpresa::sesion($model),
+                    array_intersect_key($navigation, array_flip(['menu','submenu','submenu1','actions']))
+                );
+            }
+            return $navigation;
+        } finally {
+            $db->close();
         }
     }
 

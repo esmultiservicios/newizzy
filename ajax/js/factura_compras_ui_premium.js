@@ -154,7 +154,7 @@
             });
 
         refrescar();
-        window.setInterval(refrescar, 500);
+        ambito.intervalo(refrescar, 500);
     }
 
 
@@ -219,7 +219,7 @@
         }
 
         actualizar();
-        window.setInterval(actualizar, 350);
+        ambito.intervalo(actualizar, 350);
     }
 
     function iniciar() {
@@ -228,8 +228,8 @@
         }
 
         mantenerDetalleVisible();
-        if (!window.__izzyMilesPurchaseStarted) {
-            window.__izzyMilesPurchaseStarted = true;
+        if (!ambito.milesCompras) {
+            ambito.milesCompras = true;
             iniciarSeparadoresMiles("purchaseItem", ["pricePurchase", "isvPurchaseWrite", "discountPurchase", "totalPurchase"]);
             iniciarMilesFooter([
                 'subTotalFooterPurchase', 'taxDescuentoFooterPurchase',
@@ -242,13 +242,7 @@
          * Capture = se ejecuta antes del handler delegado existente
          * en facturaCompras.php.
          */
-        document.removeEventListener(
-            'click',
-            protegerPrimeraFilaEnEliminacionMasiva,
-            true
-        );
-
-        document.addEventListener(
+        ambito.escuchar(document,
             'click',
             protegerPrimeraFilaEnEliminacionMasiva,
             true
@@ -258,15 +252,13 @@
          * Si otro script agrega clases al contenedor durante la carga,
          * aseguramos que el fondo de detalle continúe visible.
          */
-        window.setInterval(function () {
+        ambito.intervalo(function () {
             if (vistaComprasActiva()) {
                 mantenerDetalleVisible();
             }
         }, 300);
     }
 
-    iniciar();
-
     $(iniciar);
 
-})(window, document, window.jQuery);
+})(window, document, ambito.$);

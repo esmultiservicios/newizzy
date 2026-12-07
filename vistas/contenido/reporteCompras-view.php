@@ -37,7 +37,7 @@
         </div>
 
         <div class="rv-section-body" id="rcmpFiltrosBody">
-            <form id="form_main_compras">
+            <form id="form_main_compras" class="izzy-form-filtros">
                 <div class="row">
                     <div class="col-md-4 col-sm-6 mb-3">
                         <div class="form-group">

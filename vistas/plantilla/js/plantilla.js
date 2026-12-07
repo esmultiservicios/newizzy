@@ -1,156 +1,26 @@
-/* IZZY | Pantalla completa sin recargar al activar ni desactivar.
-   El iframe se crea solamente al navegar a otra pantalla en modo Fullscreen.
-   El documento principal conserva sus formularios mientras no se navegue. */
-(function () {
-    'use strict';
-    var boton = document.getElementById('izzy-persistent-fullscreen');
-    if (!boton) return;
-    var origen = window.location.origin;
-    var enFrame = window.self !== window.top;
-    var marco = null;
-    var cerrando = false;
-    var cargandoMarco = false;
-    var rutaRaizInicial = location.pathname + location.search + location.hash;
+window.IzzyFullscreen?.bind(document.getElementById('izzy-persistent-fullscreen'));
 
-    function elementoFullscreen() {
-        return document.fullscreenElement || document.webkitFullscreenElement || null;
+if (document.body.hasAttribute('data-pos-navegacion')) {
+    const area = document.getElementById('izzy-area-trabajo');
+    const base = new URL(area.dataset.izzyBase);
+    const rutas = JSON.parse(area.dataset.izzyMapaPos);
+    function conservarEntorno(enlace) {
+        if (!enlace || enlace.matches('[download], [data-volver-empresarial], [data-sidebar-env-switch]')) return;
+        const href = enlace.getAttribute('href');
+        if (!href || href.startsWith('#')) return;
+        const url = new URL(enlace.href, location.href);
+        if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return;
+        const vista = url.pathname.slice(base.pathname.length).replace(/\/$/, '');
+        if (!Object.hasOwn(rutas, vista)) return;
+        url.pathname = base.pathname + 'pos/' + rutas[vista] + '/';
+        url.searchParams.delete('entorno');
+        enlace.href = url.href;
     }
-
-    function dibujar(activo) {
-        var icono = boton.querySelector('i');
-        if (icono) icono.className = activo ? 'fas fa-compress' : 'fas fa-expand';
-        boton.setAttribute('aria-pressed', activo ? 'true' : 'false');
-        boton.setAttribute('aria-label', activo ? 'Salir de pantalla completa' : 'Activar pantalla completa');
-        boton.title = activo ? 'Salir de pantalla completa' : 'Activar pantalla completa';
-        boton.classList.toggle('active', activo);
-    }
-
-    if (enFrame) {
-        dibujar(true);
-        boton.addEventListener('click', function (event) {
-            event.preventDefault();
-            window.parent.postMessage({tipo: 'izzy:salir-fullscreen'}, origen);
-        });
-        return;
-    }
-
-    function rutaActual() {
-        return location.pathname + location.search + location.hash;
-    }
-
-    function rutaDelMarco() {
-        try {
-            var url = new URL(marco.contentWindow.location.href);
-            if (url.origin === origen) return url.pathname + url.search + url.hash;
-        } catch (error) {}
-        return '';
-    }
-
-    function montarMarco(url) {
-        if (marco) return;
-        marco = document.createElement('iframe');
-        marco.id = 'izzyFullscreenFrame';
-        marco.name = 'izzyFullscreenFrame';
-        marco.title = 'IZZY - Pantalla completa';
-        marco.setAttribute('allow', 'clipboard-read; clipboard-write');
-        cargandoMarco = true;
-        marco.addEventListener('load', function () {
-            cargandoMarco = false;
-            var ruta = rutaDelMarco();
-            if (ruta) history.replaceState(history.state, '', ruta);
-        });
-        marco.src = url;
-        document.body.appendChild(marco);
-        document.documentElement.classList.add('izzy-fs-shell-root');
-        document.body.classList.add('izzy-fs-shell');
-    }
-
-    function desmontarMarco() {
-        var destino = rutaDelMarco();
-        if (marco) marco.remove();
-        marco = null;
-        cargandoMarco = false;
-        document.body.classList.remove('izzy-fs-shell');
-        document.documentElement.classList.remove('izzy-fs-shell-root');
-        dibujar(false);
-        if (destino && destino !== rutaRaizInicial) {
-            location.replace(destino);
-        }
-    }
-
-    function activar() {
-        var raiz = document.documentElement;
-        var solicitar = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
-        if (!solicitar) {
-            if (typeof showNotify === 'function') showNotify('warning', 'Pantalla completa', 'No disponible en este navegador.');
-            return;
-        }
-        try {
-            Promise.resolve(solicitar.call(raiz, {navigationUI: 'hide'})).then(function () {
-                dibujar(true);
-            }).catch(function () {
-                dibujar(false);
-                if (typeof showNotify === 'function') showNotify('warning', 'Pantalla completa', 'El navegador no permitió activarla.');
-            });
-        } catch (error) { dibujar(false); }
-    }
-
-    function salir() {
-        if (cerrando) return;
-        cerrando = true;
-        var terminar = document.exitFullscreen || document.webkitExitFullscreen;
-        if (!terminar || !elementoFullscreen()) {
-            desmontarMarco();
-            cerrando = false;
-            return;
-        }
-        try {
-            Promise.resolve(terminar.call(document)).then(function () {
-                desmontarMarco();
-                cerrando = false;
-            }).catch(function () {
-                cerrando = false;
-                if (!elementoFullscreen()) desmontarMarco();
-            });
-        } catch (error) { cerrando = false; }
-    }
-
-    document.addEventListener('click', function (event) {
-        if (!elementoFullscreen() || marco || event.defaultPrevented ||
-            event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        var enlace = event.target.closest && event.target.closest('a[href]');
-        if (!enlace || enlace.hasAttribute('download') || enlace.target && enlace.target !== '_self') return;
-        var url;
-        try { url = new URL(enlace.href, location.href); } catch (error) { return; }
-        if (url.origin !== origen || !/^https?:$/.test(url.protocol)) return;
-        if (url.pathname === location.pathname && url.search === location.search) return;
-        event.preventDefault();
-        montarMarco(url.href);
-    }, true);
-
-    boton.addEventListener('click', function (event) {
-        event.preventDefault();
-        if (elementoFullscreen()) salir(); else activar();
-    });
-
-    function alCambiarFullscreen() {
-        if (elementoFullscreen()) {
-            dibujar(true);
-        } else if (!cerrando && marco) {
-            desmontarMarco();
-        } else {
-            dibujar(false);
-        }
-    }
-    document.addEventListener('fullscreenchange', alCambiarFullscreen);
-    document.addEventListener('webkitfullscreenchange', alCambiarFullscreen);
-    window.addEventListener('message', function (event) {
-        if (event.origin !== origen || !event.data || event.data.tipo !== 'izzy:salir-fullscreen') return;
-        if (!marco || event.source !== marco.contentWindow) return;
-        salir();
-    });
-    dibujar(false);
-})();
+    const actualizar = () => area.querySelectorAll('a[href]').forEach(conservarEntorno);
+    actualizar();
+    document.addEventListener('izzy:entrar-vista', actualizar);
+    area.addEventListener('click', evento => conservarEntorno(evento.target.closest('a[href]')), true);
+}
 
 /* Prioridad GLOBAL de la validación administrativa para todos los módulos. */
 (function () {

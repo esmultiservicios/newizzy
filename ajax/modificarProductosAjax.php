@@ -2,6 +2,13 @@
 //modificarProductosAjax.php
 $peticionAjax = true;
 require_once "../core/configGenerales.php";
+require_once __DIR__.'/../core/productosFormulario.php';
+$estadoFormulario = izzyAutorizarFormularioProducto(true, (int)($_POST['productos_id'] ?? 0));
+if ($estadoFormulario !== 200) {
+    http_response_code($estadoFormulario);
+    exit('Acceso no autorizado al producto.');
+}
+
 
 $required = [
   'productos_id'   => 'ID del Producto',

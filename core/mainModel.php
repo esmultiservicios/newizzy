@@ -18,6 +18,24 @@ require_once $basePath . 'phpmailer/class.smtp.php';
 
 class mainModel
 {
+    protected static function calcularImpuestosVenta(array $producto, float $base, float $tasaGeneral, float $tasaEspecial): array
+    {
+        $impuestos = ['isv_valor' => 0.0, 'isv_valor1' => 0.0];
+        if ((int)($producto['isv_venta'] ?? 0) !== 1) {
+            return $impuestos;
+        }
+
+        $base = max(0, $base);
+        if ((int)($producto['isv2'] ?? 0) === 1) {
+            $impuestos['isv_valor1'] = round($base * $tasaEspecial / 100, 2);
+        } elseif ((int)($producto['isv1'] ?? 0) === 1
+            || ((int)($producto['isv1'] ?? 0) === 0 && (int)($producto['isv2'] ?? 0) === 0)) {
+            $impuestos['isv_valor'] = round($base * $tasaGeneral / 100, 2);
+        }
+
+        return $impuestos;
+    }
+
 	/* FUNCTION QUE PERMITE REALIZAR LA CONEXIÓN A LA DB */
 	public function connection()
 	{
@@ -4167,8 +4185,12 @@ class mainModel
 		// La jerarquía es por empresa y privilegio de sesión, no solamente por nombre.
 		// Empresa principal (ID 1) con Admin o Super Admin: consulta todas.
 		// Empresas secundarias: solo sus usuarios, incluso si tienen esos privilegios.
-		$estadoSeguro = (int)$estado;
-		$where = "WHERE u.estado = $estadoSeguro";
+		$filtroEstado = match ((string)$estado) {
+            '1' => 'u.estado=1',
+            '0', '2' => 'u.estado IN (0,2)',
+            default => '1=1',
+        };
+		$where = "WHERE ".$filtroEstado;
 		if (!$this->izzyPuedeConsultarTodasLasEmpresas()) {
 			$empresaId = $this->izzyEmpresaPermitida();
 			$where .= " AND u.empresa_id = $empresaId";
@@ -4406,8 +4428,8 @@ class mainModel
 		return $result;
 	}
 
-	public function ejecutar_consulta_simple_preparada($query, $types = "", $params = array()) {
-		$conexion = self::connection();
+	public function ejecutar_consulta_simple_preparada($query, $types = "", $params = array(), ?mysqli $conexion = null) {
+		$conexion ??= self::connection();
 		
 		// Preparar la declaración
 		$stmt = $conexion->prepare($query);
@@ -6634,15 +6656,33 @@ class mainModel
 		return $result;
 	}
 
-	public function getTipoUsuariosAcceso($privilegio_id)
+	public function getTipoUsuariosAcceso($privilegio_id, ?mysqli $db = null)
 	{
 		$query = "SELECT *
 				FROM permisos
 				WHERE tipo_user_id = '$privilegio_id'";
 
-		$result = self::connection()->query($query);
+		$result = ($db ?? self::connection())->query($query);
 
 		return $result;
+	}
+
+	public function puedeGestionarClientesRestaurante(int $tipoUsuario): bool
+	{
+		return $this->puedeGestionarRestaurante('clientes', $tipoUsuario);
+	}
+
+	public function puedeGestionarRestaurante(string $seccion, ?int $tipoUsuario = null): bool
+	{
+		$tipoUsuario ??= (int)($_SESSION['tipo_user_id_sd'] ?? 0);
+		if (in_array($tipoUsuario, [1, 2], true)) return true;
+		if ($tipoUsuario <= 0) return false;
+		foreach ($this->getTipoUsuariosAcceso($tipoUsuario) as $permiso) {
+			if ((int)$permiso['estado'] === 1 && in_array(strtolower($permiso['tipo_permiso']), ['restaurante_'.$seccion, 'restaurante_gestionar'], true)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -6650,8 +6690,36 @@ class mainModel
 	 * Si la sesión aún no tiene planes_id_sistema, intenta recuperarlo
 	 * desde la relación del usuario/empresa cuando sea posible.
 	 */
+	public function puedeAbrirModuloPos(string $vista): bool
+	{
+		$rol = (int)($_SESSION['privilegio_sd'] ?? 0);
+		return match ($vista) {
+			'posCombos','posPromociones' => $this->getSubMenu1AccesoLoginConsulta($rol, $vista)->num_rows > 0,
+			'posInventario' => $this->getSubMenuAccesoLoginConsulta($rol, 'inventario')->num_rows > 0,
+			'posClientes' => $this->getSubMenuAccesoLoginConsulta($rol, 'clientes')->num_rows > 0,
+			'posMesas','posComandas','posProduccion','posConfiguracion' => $this->getSubMenuAccesoLoginConsulta($rol, $vista)->num_rows > 0,
+			default => false,
+		};
+	}
+
 	protected function obtenerPlanSesionSeguro()
 	{
+		$cuenta = (int)($_SESSION['server_customers_id'] ?? 0);
+		$base = (string)($_SESSION['db_cliente'] ?? '');
+		if ($cuenta > 0 && $base !== '' && $base !== DB_MAIN) {
+			static $planes = [];
+			$clave = $cuenta.':'.$base;
+			if (!array_key_exists($clave, $planes)) {
+				$db = $this->connectionLogin();
+				try {
+					$plan = $db->execute_query('SELECT planes_id FROM server_customers WHERE server_customers_id=? AND db=? AND estado=1', [$cuenta,$base])->fetch_row();
+					$planes[$clave] = (int)($plan[0] ?? 0);
+				} finally {
+					$db->close();
+				}
+			}
+			return $_SESSION['planes_id_sistema'] = $planes[$clave];
+		}
 		if (isset($_SESSION['planes_id_sistema']) && (int)$_SESSION['planes_id_sistema'] > 0) {
 			return (int)$_SESSION['planes_id_sistema'];
 		}
@@ -6676,7 +6744,7 @@ class mainModel
 		return $rs;
 	}
 
-	public function getPrivilegiosAccesoMenu($privilegio_id)
+	public function getPrivilegiosAccesoMenu($privilegio_id, ?mysqli $db = null)
 	{
 		$plan_id = $this->obtenerPlanSesionSeguro();
 		if ($plan_id <= 0) {
@@ -6696,19 +6764,19 @@ class mainModel
 					AND mp.planes_id = '$plan_id'
 				WHERE am.privilegio_id = '$privilegio_id'";
 
-		$result = self::connection()->query($query);
+		$result = ($db ?? self::connection())->query($query);
 
 		return $result;
 	}
 
-	public function getPrivilegiosAccesoSubMenu($privilegio_id)
+	public function getPrivilegiosAccesoSubMenu($privilegio_id, ?mysqli $db = null)
 	{
 		$plan_id = $this->obtenerPlanSesionSeguro();
 		if ($plan_id <= 0) {
 			return $this->resultadoVacioModelo();
 		}
 
-		$query = "SELECT 
+		$query = "SELECT DISTINCT
 					asm.acceso_submenu_id AS acceso_submenu_id,
 					sm.name AS submenu,
 					asm.estado AS estado,
@@ -6719,21 +6787,23 @@ class mainModel
 				  INNER JOIN submenu_plan AS sp
 					ON sm.submenu_id = sp.submenu_id
 				   AND sp.planes_id = '$plan_id'
-				  WHERE asm.privilegio_id = '$privilegio_id'";
+				  JOIN acceso_menu padre ON padre.menu_id=sm.menu_id AND padre.privilegio_id=asm.privilegio_id AND padre.estado=1
+                  JOIN menu_plan planPadre ON planPadre.menu_id=sm.menu_id AND planPadre.planes_id=sp.planes_id AND planPadre.estado=1
+                  WHERE asm.privilegio_id = '$privilegio_id'";
 
-		$result = self::connection()->query($query);
+		$result = ($db ?? self::connection())->query($query);
 
 		return $result;
 	}
 
-	public function getPrivilegiosAccesoSubMenu1($privilegio_id)
+	public function getPrivilegiosAccesoSubMenu1($privilegio_id, ?mysqli $db = null)
 	{
 		$plan_id = $this->obtenerPlanSesionSeguro();
 		if ($plan_id <= 0) {
 			return $this->resultadoVacioModelo();
 		}
 
-		$query = "SELECT 
+		$query = "SELECT DISTINCT
 					asm.acceso_submenu1_id AS acceso_submenu1_id,
 					sm.name AS submenu1,
 					asm.estado AS estado,
@@ -6745,9 +6815,14 @@ class mainModel
 				  INNER JOIN submenu1_plan sp
 					ON sm.submenu1_id = sp.submenu1_id
 				   AND sp.planes_id = '$plan_id'
-				  WHERE asm.privilegio_id = '$privilegio_id'";
+				  JOIN submenu padre ON padre.submenu_id=sm.submenu_id
+                  JOIN acceso_submenu rolPadre ON rolPadre.submenu_id=padre.submenu_id AND rolPadre.privilegio_id=asm.privilegio_id AND rolPadre.estado=1
+                  JOIN submenu_plan planPadre ON planPadre.submenu_id=padre.submenu_id AND planPadre.planes_id=sp.planes_id AND planPadre.estado=1
+                  JOIN acceso_menu rolRaiz ON rolRaiz.menu_id=padre.menu_id AND rolRaiz.privilegio_id=asm.privilegio_id AND rolRaiz.estado=1
+                  JOIN menu_plan planRaiz ON planRaiz.menu_id=padre.menu_id AND planRaiz.planes_id=sp.planes_id AND planRaiz.estado=1
+                  WHERE asm.privilegio_id = '$privilegio_id'";
 
-		$result = self::connection()->query($query);
+		$result = ($db ?? self::connection())->query($query);
 
 		return $result;
 	}
@@ -6862,17 +6937,75 @@ class mainModel
 		return $result;
 	}
 
-	public function getTotalFacturasDisponiblesDB($empresa_id)
-	{
-		$query = "SELECT siguiente AS 'numero'
-				FROM secuencia_facturacion
-				WHERE activo = 1 AND empresa_id = '$empresa_id' AND documento_id = 1
-				ORDER BY siguiente DESC LIMIT 1";
+    protected static function fechaFiscalActual(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('today', new DateTimeZone('America/Tegucigalpa'));
+    }
 
-		$result = self::connection()->query($query);
+    protected static function secuenciaFiscalActiva(mysqli $db, int $empresa, int $documento, bool $bloquear = false): ?array
+    {
+        $sql = 'SELECT secuencia_facturacion_id, prefijo, siguiente, rango_inicial, rango_final,
+                       incremento, relleno, fecha_activacion, fecha_limite
+                FROM secuencia_facturacion
+                WHERE empresa_id=? AND documento_id=? AND activo=1
+                ORDER BY secuencia_facturacion_id LIMIT 1';
+        $stmt = $db->prepare($sql . ($bloquear ? ' FOR UPDATE' : ''));
+        $stmt->bind_param('ii', $empresa, $documento);
+        $stmt->execute();
+        $secuencia = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $secuencia;
+    }
 
-		return $result;
-	}
+    public function disponibilidadFiscal(int $empresa): array
+    {
+        $db = $this->connection();
+        $documento = 1;
+        $secuencia = self::secuenciaFiscalActiva($db, $empresa, $documento);
+        $estado = ['facturasPendientes'=>0, 'contador'=>0, 'fechaLimite'=>'Sin definir', 'estado'=>'sin_configurar'];
+        if (!$secuencia) return $estado;
+
+        $inicio = (int)$secuencia['rango_inicial'];
+        $fin = (int)$secuencia['rango_final'];
+        if ($inicio < 1 || $fin < $inicio || $secuencia['fecha_limite'] === '0000-00-00') return $estado;
+
+        $hoy = self::fechaFiscalActual();
+        $fecha = $hoy->format('Y-m-d');
+        $limite = new DateTimeImmutable($secuencia['fecha_limite'], $hoy->getTimezone());
+        $estado['contador'] = (int)$hoy->diff($limite)->format('%r%a');
+        $estado['fechaLimite'] = $secuencia['fecha_limite'];
+        if ($fecha < $secuencia['fecha_activacion'] || $fecha > $secuencia['fecha_limite']) {
+            $estado['estado'] = $fecha > $secuencia['fecha_limite'] ? 'vencida' : 'no_iniciada';
+            return $estado;
+        }
+
+        $siguiente = max($inicio, (int)$secuencia['siguiente']);
+        $paso = max(1, (int)$secuencia['incremento']);
+        $id = (int)$secuencia['secuencia_facturacion_id'];
+        $restantes = $siguiente > $fin ? 0 : intdiv($fin - $siguiente, $paso) + 1;
+        $stmt = $db->prepare(
+            'SELECT
+                (SELECT COUNT(*) FROM facturas
+                 WHERE empresa_id=? AND secuencia_facturacion_id=?
+                   AND numero_fiscal_unico BETWEEN ? AND ?
+                   AND MOD(numero_fiscal_unico - ?, ?) = 0) AS ya_usados,
+                (SELECT COUNT(DISTINCT pendiente.numero) FROM secuencia_factura_fallida pendiente
+                 WHERE pendiente.empresa_id=? AND pendiente.documento_id=? AND pendiente.numero BETWEEN ? AND ?
+                   AND (pendiente.numero < ? OR MOD(pendiente.numero - ?, ?) <> 0)
+                   AND NOT EXISTS (
+                      SELECT 1 FROM facturas usada WHERE usada.empresa_id=pendiente.empresa_id
+                        AND usada.secuencia_facturacion_id=? AND usada.numero_fiscal_unico=pendiente.numero
+                   )) AS recuperables'
+        );
+        $stmt->bind_param('iiiiiiiiiiiiii', $empresa, $id, $siguiente, $fin, $siguiente, $paso,
+            $empresa, $documento, $inicio, $fin, $siguiente, $siguiente, $paso, $id);
+        $stmt->execute();
+        $conteos = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $estado['facturasPendientes'] = max(0, $restantes - (int)$conteos['ya_usados']) + (int)$conteos['recuperables'];
+        $estado['estado'] = $estado['facturasPendientes'] > 0 ? 'activa' : 'agotada';
+        return $estado;
+    }
 
 	// Obtiene el último número de factura usado realmente en la base de datos
     public function getUltimoNumeroFacturaUsado($empresa_id) {
@@ -6884,31 +7017,6 @@ class mainModel
         $stmt->execute();
         return $stmt->get_result();
     }
-
-	public function getNumeroMaximoPermitido($empresa_id) {
-		$query = "SELECT rango_final AS 'numero', rango_inicial, rango_final
-				  FROM secuencia_facturacion
-				  WHERE activo = 1 
-					AND empresa_id = '$empresa_id' 
-					AND documento_id = 1
-				  LIMIT 1";
-	
-		$result = self::connection()->query($query);
-		return $result;
-	}
-
-	public function getFechaLimiteFactura($empresa_id)
-	{
-		$query = "SELECT DATEDIFF(fecha_limite, NOW()) AS 'dias_transcurridos', fecha_limite AS 'fecha_limite'
-
-				FROM secuencia_facturacion
-
-				WHERE activo = 1 AND empresa_id = '$empresa_id' AND documento_id = 1";
-
-		$result = self::connection()->query($query);
-
-		return $result;
-	}
 
 	public function getCorreoEdit($correo_id)
 	{
@@ -7914,7 +8022,7 @@ class mainModel
 		return $result;
 	}
 
-	protected function getMenuAccesoLoginConsulta($privilegio_id, $menu)
+	public function getMenuAccesoLoginConsulta($privilegio_id, $menu)
 	{
 		return $this->consultarRutaAutorizada('menu', (int)$privilegio_id, $menu);
 	}

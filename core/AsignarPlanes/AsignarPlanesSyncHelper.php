@@ -3,6 +3,12 @@
 
 class AsignarPlanesSyncHelper {
 
+    public static function puedeAdministrarAsignaciones(mainModel $modelo): bool {
+        $base = ($_SESSION['db_cliente'] ?? '') ?: DB_MAIN;
+        return !IZZY_PUBLIC_DEMO && $base === DB_MAIN
+            && $modelo->getSubMenuAccesoLoginConsulta((int)($_SESSION['privilegio_sd'] ?? 0), 'asignacionPlanes')->num_rows > 0;
+    }
+
     public static function responder($data) {
         echo json_encode($data, JSON_UNESCAPED_UNICODE);
         exit;
@@ -172,7 +178,7 @@ class AsignarPlanesSyncHelper {
             FROM server_customers
             WHERE server_customers_id = ?
               AND clientes_id = ?
-            LIMIT 1
+            LIMIT 1 FOR UPDATE
         ";
 
         $stmt = $conexionPrincipal->prepare($sql);

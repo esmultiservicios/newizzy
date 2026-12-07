@@ -1,4 +1,17 @@
-<script>
+(() => {
+const lecturas = new Set(["getProdcutoBarCode.php", "getVigencia.php", "get_image.php"]);
+window.IzzyRegistrarVista('cotizacion', (ambito, ciclo) => {
+const $ = ambito.$;
+ciclo.editado = () => [...ambito.raiz.querySelectorAll('input[name="productosQuote_id[]"]')]
+    .some(campo => Number(campo.value) > 0);
+for (const [nombre, fn] of Object.entries({limpiarTablaQuote, calculateTotalQuote, resetRow, cleanFooterValueQuote})) {
+    const anterior = window[nombre];
+    window[nombre] = fn;
+    ambito.limpiar(() => {
+        if (anterior === undefined) delete window[nombre];
+        else window[nombre] = anterior;
+    });
+}
 
 /* =========================================================
    IZZY | SELECT2 ÚNICO
@@ -312,13 +325,16 @@ if (typeof window.izzySoloRefreshSelect2 !== 'function') {
                         cantidad = 1;
                     }
 
+                    const campo = $('#quoteForm #QuoteItem #bar-code-id_' + row_index)[0];
+                    const consulta = campo.value;
                     $.ajax({
                         type: 'POST',
                         url: url,
-                        data: 'barcode=' + barcode,
-                        async: false,
+                        data: {barcode},
+                        dataType: 'json',
                         success: function(registro) {
-                            var valores = eval(registro);
+                            if (!campo.isConnected || campo.value !== consulta) return;
+                            const valores = Array.isArray(registro) ? registro : [];
                             if (valores[0]) {
                                 $("#quoteForm #QuoteItem #productNameQuote_" + row_index).val(valores[0]);
                                 $("#quoteForm #QuoteItem #priceQuote_" + row_index).val(valores[1]);
@@ -571,50 +587,15 @@ if (typeof window.izzySoloRefreshSelect2 !== 'function') {
         return valor.toFixed(2).replace(/\.?0+$/, '');
     }
 
-    var cacheISVCotizacion = typeof cacheISVCotizacion !== 'undefined' ? cacheISVCotizacion : {};
-
     function fetchISVPercentSyncCotizacion(isv_id) {
-        isv_id = parseInt(isv_id, 10);
-
-        if (!isv_id || isv_id <= 0) {
-            return 0;
-        }
-
-        if (cacheISVCotizacion[isv_id] !== undefined) {
-            return cacheISVCotizacion[isv_id];
-        }
-
-        var porcentaje = 0;
-
-        $.ajax({
-            type: 'POST',
-            url: '<?php echo SERVERURL; ?>core/getISV.php',
-            data: {
-                isv_id: isv_id
-            },
-            dataType: 'json',
-            async: false,
-            success: function(response) {
-                if (response && response.success === true && response.valor !== undefined) {
-                    porcentaje = normalizarNumeroQuote(response.valor);
-                } else if (response && response.valor !== undefined) {
-                    porcentaje = normalizarNumeroQuote(response.valor);
-                } else if ($.isArray(response) && response.length > 0) {
-                    porcentaje = normalizarNumeroQuote(response[0]);
-                } else if (typeof response === 'number' || typeof response === 'string') {
-                    porcentaje = normalizarNumeroQuote(response);
-                }
-            },
-            error: function(xhr) {
-                console.log(xhr.responseText);
-                porcentaje = 0;
-            }
-        });
-
-        cacheISVCotizacion[isv_id] = porcentaje;
-
-        return porcentaje;
+        return ISV_CACHE[isv_id]?.valor || 0;
     }
+
+    $(() => {
+        Promise.all([fetchISVPercent(1),fetchISVPercent(2)]).then(() => {
+            if (ambito.raiz.isConnected) calculateTotalQuote();
+        });
+    });
 
     function obtenerPorcentajeISVCotizacionPorId(isv_id) {
         var porcentaje = 0;
@@ -663,7 +644,7 @@ if (typeof window.izzySoloRefreshSelect2 !== 'function') {
     }
 
     $(() => {
-        setTimeout(function() {
+        ambito.timeout(function() {
             actualizarLabelsISVCotizacion();
         }, 300);
     });
@@ -1586,10 +1567,11 @@ if (typeof window.izzySoloRefreshSelect2 !== 'function') {
     // FIN DETALLES COTIZACION
 
     function limpiarTablaQuote() {
+        document.getElementById('quoteForm')?.dispatchEvent(new Event('izzy:form-baseline',{bubbles:true}));
         $("#quoteForm #QuoteItem > tbody").empty();
         let count = 0;
         $('#QuoteItem').append(generarFilaCotizacion(count));
-        $("#quoteForm .tableFixHead").scrollTop($(document).height());
+        $("#quoteForm .tableFixHead").scrollTop(function () { return this.scrollHeight; });
         $("#quoteForm #QuoteItem #bar-code-id_" + count).focus();
     }
 
@@ -1598,7 +1580,7 @@ if (typeof window.izzySoloRefreshSelect2 !== 'function') {
         $('#QuoteItem').append(generarFilaCotizacion(count));
 
         // MOVER SCROLL DE COTIZACIÓN AL FINAL
-        $("#quoteForm .tableFixHead").scrollTop($(document).height());
+        $("#quoteForm .tableFixHead").scrollTop(function () { return this.scrollHeight; });
         $("#quoteForm #QuoteItem #bar-code-id_" + count).focus();
 
         if (count > 0) {
@@ -2749,4 +2731,7 @@ $('#editarPrecioModal').on('hidden.bs.modal.editarPrecioCotizacion', function ()
             });
     });
 
-</script>
+
+<?php require __DIR__.'/cotizacion_ui_premium.js'; ?>
+}, opciones => lecturas.has(new URL(opciones.url,location.href).pathname.split('/').pop()));
+})();

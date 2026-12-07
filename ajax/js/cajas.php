@@ -1,4 +1,8 @@
-<script>
+<?php if (empty($izzyScriptExterno)): ?><script><?php endif; ?>
+(() => {
+const ciclo = window.IzzyCiclosVista ??= new Map();
+if (ciclo.has('cajas')) return;
+
 
 /* =========================================================
    IZZY | XLSX - BORDES COMPLETOS EN RANGOS COMBINADOS
@@ -304,7 +308,7 @@ if (typeof window.izzyExcelCompletarBordesCombinados !== 'function') {
 }
 
 // caja.js - LISTADO MODERNIZADO SIN DATATABLE
-var cajasState = {
+const estadoInicialCajas = () => ({
     registros: [],
     filtrados: [],
     pagina: 1,
@@ -314,7 +318,13 @@ var cajasState = {
     vista: 'detalle',
     busqueda: '',
     loading: false
-};
+});
+let cajasState = estadoInicialCajas();
+let cajasVista;
+let cajasListadoSolicitud;
+let cajasResetTimer;
+let cajasResponsiveTimer;
+const cajasSolicitudes = new Set();
 
 var CAJAS_STORAGE_VISTA = 'izzy.cajas.tipo_vista';
 var CAJAS_STORAGE_FILTROS = 'izzy.cajas.filtros.visible';
@@ -328,7 +338,11 @@ function cajasEsPantallaPequena() {
         : $(window).width() <= 767;
 }
 
-$(() => {
+function montarCajas() {
+    const vista = document.getElementById('formMainCajas');
+    if (!vista || cajasVista === vista) return;
+    cajasVista = vista;
+    cajasState = estadoInicialCajas();
     inicializarCajasUI();
     inicializarDropdownAccionesCajas();
 
@@ -347,7 +361,8 @@ $(() => {
     $('#formMainCajas')
         .off('reset.cajas')
         .on('reset.cajas', function () {
-            setTimeout(function () {
+            clearTimeout(cajasResetTimer);
+            cajasResetTimer = setTimeout(function () {
                 $("#formMainCajas #estado_cajas").val('0').trigger('change.select2');
 
                 var hoy = new Date().toISOString().split('T')[0];
@@ -462,7 +477,29 @@ $(() => {
 
     // Los modales de retiros y ganancia trabajan únicamente con DIV/Grid/Flex.
     inicializarListadosDetalleCajaDiv();
-});
+    enlazarValidacionRetirosCaja();
+    enlazarReintegroCaja();
+    window.listar_registro_cajas = listar_registro_cajas;
+}
+
+function desmontarCajas() {
+    if (!cajasVista) return;
+    clearTimeout(cajasResetTimer);
+    clearTimeout(cajasResponsiveTimer);
+    $(window).off('.cajasResponsive .cajasDropdown');
+    $(document).off('.cajasDropdownOutside .cajasDropdown');
+    cajasCerrarTodosDropdowns();
+    cajasListadoSolicitud?.abort();
+    cajasVista = null;
+    delete window.listar_registro_cajas;
+}
+
+function enviarCajas(opciones) {
+    const solicitud = $.ajax(opciones);
+    cajasSolicitudes.add(solicitud);
+    solicitud.always(() => cajasSolicitudes.delete(solicitud));
+    return solicitud;
+}
 
 /* =========================================================
    UTILIDADES
@@ -551,7 +588,6 @@ function inicializarCajasUI() {
     actualizarBotonesVistaCajas();
     sincronizarPageSizeCajas();
 
-    var cajasResponsiveTimer = null;
 
     $(window)
         .off('resize.cajasResponsive orientationchange.cajasResponsive')
@@ -705,7 +741,7 @@ function sincronizarPageSizeCajas() {
    CARGA / FILTRO / KPIs
    ========================================================= */
 var listar_registro_cajas = function () {
-    if (cajasState.loading) {
+    if (!cajasVista) {
         return;
     }
 
@@ -713,9 +749,10 @@ var listar_registro_cajas = function () {
     var fechaf = $("#formMainCajas #fecha_cajas_f").val();
     var estado = $("#formMainCajas #estado_cajas").val();
 
+    cajasListadoSolicitud?.abort();
     cajasState.loading = true;
 
-    $.ajax({
+    cajasListadoSolicitud = $.ajax({
         method: 'POST',
         url: '<?php echo SERVERURL;?>core/llenarDataTableCajaDisponibles.php',
         dataType: 'json',
@@ -732,7 +769,8 @@ var listar_registro_cajas = function () {
             cajasState.pagina = 1;
             aplicarFiltroCajas();
         },
-        error: function (xhr) {
+        error: function (xhr, estado) {
+            if (estado === 'abort') return;
             console.error('Error al cargar cajas:', xhr.responseText);
 
             cajasState.registros = [];
@@ -750,6 +788,7 @@ var listar_registro_cajas = function () {
         },
         complete: function () {
             cajasState.loading = false;
+            cajasListadoSolicitud = null;
         }
     });
 };
@@ -1115,7 +1154,7 @@ var comprobante_cajas_dataTable = function () {
 
             $('#formAperturaCaja #apertura_id').val(data.apertura_id);
 
-            $.ajax({
+            enviarCajas({
                 type: 'POST',
                 url: url,
                 data: $('#formAperturaCaja').serialize(),
@@ -1290,7 +1329,7 @@ function abrirModalRetiroCaja(apertura_id) {
 }
 
 function cargarSaldoRetiroCaja(callback) {
-    $.ajax({
+    enviarCajas({
         type: 'POST',
         url: '<?php echo SERVERURL;?>core/caja/getSaldoRetiroCaja.php',
         dataType: 'json',
@@ -1413,39 +1452,41 @@ function validarRetiroCaja(mostrarMensaje) {
     return true;
 }
 
-$('#retiro_monto_efectivo, #retiro_monto_transferencia')
-    .off('input change keyup')
-    .on('input change keyup', function () {
-        validarRetiroCaja(false);
-    });
+function enlazarValidacionRetirosCaja() {
+    $('#retiro_monto_efectivo, #retiro_monto_transferencia')
+        .off('input change keyup')
+        .on('input change keyup', function () {
+            validarRetiroCaja(false);
+        });
 
-$('#retiro_categoria_gastos_id')
-    .off('change')
-    .on('change', function () {
-        validarRetiroCaja(false);
-    });
+    $('#retiro_categoria_gastos_id')
+        .off('change')
+        .on('change', function () {
+            validarRetiroCaja(false);
+        });
 
-$('#btn_guardar_retiro_caja')
-    .off('click.validacionRetiroCaja')
-    .on('click.validacionRetiroCaja', function (e) {
-        if (!validarRetiroCaja(true)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return false;
-        }
-    });
+    $('#btn_guardar_retiro_caja')
+        .off('click.validacionRetiroCaja')
+        .on('click.validacionRetiroCaja', function (e) {
+            if (!validarRetiroCaja(true)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
+        });
 
-$('#formRetiroCaja')
-    .off('submit.validacionRetiroCaja')
-    .on('submit.validacionRetiroCaja', function (e) {
-        if (!validarRetiroCaja(true)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return false;
-        }
+    $('#formRetiroCaja')
+        .off('submit.validacionRetiroCaja')
+        .on('submit.validacionRetiroCaja', function (e) {
+            if (!validarRetiroCaja(true)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return false;
+            }
 
-        return true;
-    });
+            return true;
+        });
+}
 
 /* =========================================================
    EXCEL PREMIUM
@@ -1876,7 +1917,7 @@ function cajasObtenerLogoPdf(callback) {
         return;
     }
 
-    $.ajax({
+    enviarCajas({
         type: 'GET',
         url: '<?php echo SERVERURL;?>core/get_image.php',
         dataType: 'text',
@@ -2565,7 +2606,7 @@ function cargarCuadreDiaCaja(apertura_id, modo) {
         backdrop: 'static'
     });
 
-    $.ajax({
+    enviarCajas({
         type: 'POST',
         url: '<?php echo SERVERURL;?>core/caja/getCuadreDiaCaja.php',
         dataType: 'json',
@@ -2848,7 +2889,7 @@ function cargarDetalleRetirosCaja(apertura_id, modo) {
     $('#dr_estado_caja').html('Cargando...');
     $('#dr_accion_permitida').html('Cargando...');
 
-    $.ajax({
+    enviarCajas({
         type: 'POST',
         url: '<?php echo SERVERURL;?>core/caja/getRetirosCaja.php',
         dataType: 'json',
@@ -4151,60 +4192,62 @@ function abrirModalReintegroRetiroCaja(caja_retiros_id, apertura_id, monto) {
     });
 }
 
-$('#formReintegroRetiroCaja').off('submit').on('submit', function (e) {
-    e.preventDefault();
+function enlazarReintegroCaja() {
+    $('#formReintegroRetiroCaja').off('submit').on('submit', function (e) {
+        e.preventDefault();
 
-    var apertura_id = parseInt($('#reintegro_apertura_id').val() || 0);
-    var montoActual = parseMonto($('#reintegro_monto_actual').val());
-    var montoReintegro = parseMonto($('#reintegro_monto').val());
+        var apertura_id = parseInt($('#reintegro_apertura_id').val() || 0);
+        var montoActual = parseMonto($('#reintegro_monto_actual').val());
+        var montoReintegro = parseMonto($('#reintegro_monto').val());
 
-    if (montoReintegro <= 0) {
-        showNotify('error', 'Error', 'Ingrese un monto válido para reintegrar.');
-        return;
-    }
-
-    if (montoReintegro > montoActual) {
-        showNotify('error', 'Error', 'El monto a reintegrar no puede ser mayor al retiro actual.');
-        return;
-    }
-
-    $('#btnGuardarReintegroRetiroCaja').prop('disabled', true);
-
-    $.ajax({
-        type: 'POST',
-        url: '<?php echo SERVERURL;?>core/caja/reintegrarRetiroCaja.php',
-        dataType: 'json',
-        data: $('#formReintegroRetiroCaja').serialize(),
-        success: function (response) {
-            $('#btnGuardarReintegroRetiroCaja').prop('disabled', false);
-
-            if (!response.success) {
-                showNotify('error', 'Error', response.message || 'No se pudo realizar el reintegro.');
-                return;
-            }
-
-            $('#modalReintegroRetiroCaja').modal('hide');
-
-            showNotify('success', 'Éxito', response.message || 'Reintegro registrado correctamente.');
-
-            refrescarDetalleRetirosCaja();
-            listar_registro_cajas();
-
-            if ($('#modalDesgloseGananciaCaja').hasClass('show')) {
-                refrescarDesgloseGananciaCaja();
-            }
-
-            if ($('#modalCuadreDiaCaja').hasClass('show')) {
-                refrescarCuadreDiaCaja();
-            }
-        },
-        error: function (xhr) {
-            $('#btnGuardarReintegroRetiroCaja').prop('disabled', false);
-            console.log(xhr.responseText);
-            showNotify('error', 'Error', 'Error de comunicación al registrar el reintegro.');
+        if (montoReintegro <= 0) {
+            showNotify('error', 'Error', 'Ingrese un monto válido para reintegrar.');
+            return;
         }
+
+        if (montoReintegro > montoActual) {
+            showNotify('error', 'Error', 'El monto a reintegrar no puede ser mayor al retiro actual.');
+            return;
+        }
+
+        $('#btnGuardarReintegroRetiroCaja').prop('disabled', true);
+
+        enviarCajas({
+            type: 'POST',
+            url: '<?php echo SERVERURL;?>core/caja/reintegrarRetiroCaja.php',
+            dataType: 'json',
+            data: $('#formReintegroRetiroCaja').serialize(),
+            success: function (response) {
+                $('#btnGuardarReintegroRetiroCaja').prop('disabled', false);
+
+                if (!response.success) {
+                    showNotify('error', 'Error', response.message || 'No se pudo realizar el reintegro.');
+                    return;
+                }
+
+                $('#modalReintegroRetiroCaja').modal('hide');
+
+                showNotify('success', 'Éxito', response.message || 'Reintegro registrado correctamente.');
+
+                refrescarDetalleRetirosCaja();
+                listar_registro_cajas();
+
+                if ($('#modalDesgloseGananciaCaja').hasClass('show')) {
+                    refrescarDesgloseGananciaCaja();
+                }
+
+                if ($('#modalCuadreDiaCaja').hasClass('show')) {
+                    refrescarCuadreDiaCaja();
+                }
+            },
+            error: function (xhr) {
+                $('#btnGuardarReintegroRetiroCaja').prop('disabled', false);
+                console.log(xhr.responseText);
+                showNotify('error', 'Error', 'Error de comunicación al registrar el reintegro.');
+            }
+        });
     });
-});
+}
 
 /* =========================================================
    DESGLOSE GANANCIA CAJA - CORREGIDO
@@ -4231,7 +4274,7 @@ function cargarDesgloseGananciaCaja(apertura_id, modo) {
         }
     }
 
-    $.ajax({
+    enviarCajas({
         type: 'POST',
         url: '<?php echo SERVERURL;?>core/caja/getDesgloseGananciaCaja.php',
         dataType: 'json',
@@ -4793,4 +4836,9 @@ function inicializarDropdownAccionesCajas() {
     $(window).off('resize.cajasDropdown scroll.cajasDropdown')
         .on('resize.cajasDropdown scroll.cajasDropdown', function() { cajasCerrarTodosDropdowns(); });
 }
-</script>
+ciclo.set('cajas', {pendiente: () => cajasSolicitudes.size > 0});
+document.addEventListener('izzy:entrar-vista', montarCajas);
+document.addEventListener('izzy:salir-vista', desmontarCajas);
+$(montarCajas);
+})();
+<?php if (empty($izzyScriptExterno)): ?></script><?php endif; ?>

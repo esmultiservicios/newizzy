@@ -46,6 +46,13 @@ class aperturaCajaControlador extends aperturaCajaModelo{
         return false;
     }
 
+    private function fechaCaja(): ?string {
+        $fecha = $_POST['fecha_apertura'] ?? date('Y-m-d');
+        if (!is_string($fecha) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha)) return null;
+        $calendario = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+        return $calendario && $calendario->format('Y-m-d') === $fecha ? $fecha : null;
+    }
+
     private function cajaAbierta($datos) {
         $result = $this->valid_apertura_caja_modelo($datos);
         return $result && $result->num_rows > 0;
@@ -67,7 +74,14 @@ class aperturaCajaControlador extends aperturaCajaModelo{
         }
 
         $colaboradores_id = (int)$_POST['colaboradores_id_apertura'];
-        $fecha_apertura = isset($_POST['fecha_apertura']) ? $_POST['fecha_apertura'] : date('Y-m-d');
+        $fecha_apertura = $this->fechaCaja();
+        if ($fecha_apertura === null) {
+            return mainModel::showNotification([
+                'title' => 'Fecha inválida',
+                'text' => 'Selecciona una fecha de caja válida.',
+                'type' => 'error'
+            ]);
+        }
         $monto_apertura = !empty($_POST['monto_apertura']) ? (float)$_POST['monto_apertura'] : 0;
 
         if($monto_apertura < 0){
@@ -91,7 +105,9 @@ class aperturaCajaControlador extends aperturaCajaModelo{
             $apertura_ok = $this->agregar_apertura_caja_modelo($datos);
 
             if($apertura_ok){
-                $this->registrarHistorial("Apertura", "Se aperturó la caja.");
+                $entrada = $_POST['observacion_apertura'] ?? '';
+                $nota = is_string($entrada) ? mb_substr(trim(strip_tags($entrada)), 0, 220, 'UTF-8') : '';
+                $this->registrarHistorial('Apertura', $nota === '' ? 'Se abrió la caja.' : 'Se abrió la caja. '.$nota);
 
                 return mainModel::showNotification([
                     "title" => "Caja aperturada",
@@ -126,7 +142,14 @@ class aperturaCajaControlador extends aperturaCajaModelo{
         }
 
         $colaboradores_id_apertura = isset($_POST['colaboradores_id_apertura']) ? (int)$_POST['colaboradores_id_apertura'] : 0;
-        $fecha_apertura = isset($_POST['fecha_apertura']) ? $_POST['fecha_apertura'] : date('Y-m-d');
+        $fecha_apertura = $this->fechaCaja();
+        if ($fecha_apertura === null) {
+            return mainModel::showNotification([
+                'title' => 'Fecha inválida',
+                'text' => 'Selecciona una fecha de caja válida.',
+                'type' => 'error'
+            ]);
+        }
 
         if($colaboradores_id_apertura <= 0){
             return mainModel::showNotification([
@@ -154,6 +177,19 @@ class aperturaCajaControlador extends aperturaCajaModelo{
 
         $consultaApertura = $result->fetch_assoc();
         $apertura_id = (int)$consultaApertura['apertura_id'];
+        $entradaConteo = $_POST['efectivo_contado'] ?? null;
+        $efectivoContado = null;
+        $observacionCierre = null;
+        if ($entradaConteo !== null) {
+            if (!is_string($entradaConteo) || !preg_match('/\A\d{1,12}(?:\.\d{1,2})?\z/', $entradaConteo)) {
+                return mainModel::showNotification([
+                    'title'=>'Arqueo de caja', 'text'=>'Indica el efectivo contado con un importe válido.', 'type'=>'error'
+                ]);
+            }
+            $efectivoContado = $entradaConteo;
+            $nota = $_POST['observacion_cierre'] ?? '';
+            $observacionCierre = is_string($nota) ? mb_substr(trim(strip_tags($nota)), 0, 220, 'UTF-8') : '';
+        }
 
         if($this->validar_cierre_contabilizado_modelo($apertura_id)){
             return mainModel::showNotification([
@@ -197,6 +233,9 @@ class aperturaCajaControlador extends aperturaCajaModelo{
             "factura_final" => $factura_final,
             "monto" => 0,
             "neto" => $neto_caja,
+            "efectivo_contado" => $efectivoContado,
+            "observacion_cierre" => $observacionCierre,
+            "empresa_id" => (int)$_SESSION['empresa_id_sd'],
             "estado" => 2,
             "fecha_registro" => date("Y-m-d H:i:s")
         ];

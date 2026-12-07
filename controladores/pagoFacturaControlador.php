@@ -13,7 +13,8 @@ class pagoFacturaControlador extends pagoFacturaModelo {
     /* ===========================
     * PREPARAR DATOS DEL PAGO
     * =========================== */
-    protected function prepararDatosPago($tipoPago) {
+    protected function prepararDatosPago($tipoPago, ?array $payload = null) {
+        $post = $payload ?? $_POST;
         $validacion = mainModel::validarSesion();
         if ($validacion['error']) {
             return [
@@ -30,14 +31,14 @@ class pagoFacturaControlador extends pagoFacturaModelo {
          * Se leen varios nombres porque el modal nuevo y algunos JS
          * antiguos no siempre envían el mismo name/id.
          * ========================================================== */
-        $getAny = function($keys) {
+        $getAny = function($keys) use ($post) {
             if (!is_array($keys)) {
                 $keys = [$keys];
             }
 
             foreach ($keys as $key) {
-                if (isset($_POST[$key]) && trim((string)$_POST[$key]) !== '') {
-                    return trim((string)$_POST[$key]);
+                if (isset($post[$key]) && trim((string)$post[$key]) !== '') {
+                    return trim((string)$post[$key]);
                 }
             }
 
@@ -66,12 +67,15 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         $campoFecha   = "fecha_" . $tipoPago;          // fecha_efectivo/tarjeta/transferencia/cheque/puntos
         $campoUsuario = "usuario_" . $tipoPago;        // usuario_efectivo/usuario_tarjeta/...
 
-        if (!isset($_POST[$campoId]) || intval($_POST[$campoId]) <= 0) {
+        if (!isset($post[$campoId]) || intval($post[$campoId]) <= 0) {
             return ["status"=>false,"title"=>"Error","message"=>"No se recibió el ID de la factura"];
         }
 
-        $facturas_id = intval($_POST[$campoId]);
+        $facturas_id = intval($post[$campoId]);
 
+        if (!$this->facturaPerteneceAEmpresa(mainModel::staticConnection(), $facturas_id, (int)$_SESSION['empresa_id_sd'])) {
+            return ["status"=>false,"title"=>"Error","message"=>"No se encontró la factura"];
+        }
         // === Factura ===
         $rsFactura = mainModel::getFactura($facturas_id);
         $factura = ($rsFactura && $rsFactura->num_rows > 0) ? $rsFactura->fetch_assoc() : null;
@@ -80,13 +84,13 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         }
 
         // 1=contado, 2=crédito/abonos
-        $tipo_factura_post = isset($_POST['tipo_factura']) ? intval($_POST['tipo_factura'])
-                        : (isset($_POST['tipo_factura_'.$tipoPago]) ? intval($_POST['tipo_factura_'.$tipoPago])
-                        : (isset($_POST['tipo_factura_transferencia']) ? intval($_POST['tipo_factura_transferencia'])
-                        : (isset($_POST['tipo_factura_cheque']) ? intval($_POST['tipo_factura_cheque'])
-                        : ((isset($_POST['facturas_activo']) && $_POST['facturas_activo']=='1') ? 1 : 2))));
+        $tipo_factura_post = isset($post['tipo_factura']) ? intval($post['tipo_factura'])
+                        : (isset($post['tipo_factura_'.$tipoPago]) ? intval($post['tipo_factura_'.$tipoPago])
+                        : (isset($post['tipo_factura_transferencia']) ? intval($post['tipo_factura_transferencia'])
+                        : (isset($post['tipo_factura_cheque']) ? intval($post['tipo_factura_cheque'])
+                        : ((isset($post['facturas_activo']) && $post['facturas_activo']=='1') ? 1 : 2))));
 
-        $origen_pago = isset($_POST['origen_pago']) ? trim((string)$_POST['origen_pago']) : 'facturacion';
+        $origen_pago = isset($post['origen_pago']) ? trim((string)$post['origen_pago']) : 'facturacion';
         $esCxc = ($origen_pago === 'cxc' || $origen_pago === 'CxC');
 
         // === Saldo pendiente CxC ===
@@ -121,8 +125,8 @@ class pagoFacturaControlador extends pagoFacturaModelo {
          * Solo se consulta aquí. La aplicación real ocurre después,
          * cuando el usuario confirma el pago.
          * ========================================================== */
-        $usarCreditoFavor = !isset($_POST['usar_credito_favor'])
-            || intval($_POST['usar_credito_favor']) === 1;
+        $usarCreditoFavor = !isset($post['usar_credito_favor'])
+            || intval($post['usar_credito_favor']) === 1;
 
         $resumenCredito = CreditoFavorService::resumenDisponible(
             mainModel::staticConnection(),
@@ -313,8 +317,8 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         $factura_number  = ($numeroEntero > 0) ? str_pad($numeroEntero, $relleno, "0", STR_PAD_LEFT) : '';
 
         // Usuario (permite override por campo específico del método)
-        $usuario = (isset($_POST[$campoUsuario]) && $_POST[$campoUsuario] !== '')
-            ? intval($_POST[$campoUsuario])
+        $usuario = (isset($post[$campoUsuario]) && $post[$campoUsuario] !== '')
+            ? intval($post[$campoUsuario])
             : $_SESSION['users_id_sd'];
 
         // === Cambio (solo contado, solo efectivo) ===
@@ -369,7 +373,7 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         return [
             'multiple_pago'      => ($tipo_factura_post == 2 ? 1 : 0),
             'facturas_id'        => $facturas_id,
-            'fecha'              => isset($_POST[$campoFecha]) ? $_POST[$campoFecha] : date('Y-m-d'),
+            'fecha'              => isset($post[$campoFecha]) ? $post[$campoFecha] : date('Y-m-d'),
             'importe'            => $importeReal,                       // lo que aplica al saldo
             'cambio'             => $cambio,                            // cambio (si aplica)
             'usuario'            => $usuario,
@@ -378,7 +382,7 @@ class pagoFacturaControlador extends pagoFacturaModelo {
             'fecha_registro'     => date('Y-m-d H:i:s'),
             'empresa'            => intval($_SESSION['empresa_id_sd']),
             'abono'              => $saldoPendiente,
-            'print_comprobante'  => isset($_POST['comprobante_print']) ? $_POST['comprobante_print'] : 0,
+            'print_comprobante'  => isset($post['comprobante_print']) ? $post['comprobante_print'] : 0,
             'colaboradores_id'   => intval($_SESSION['colaborador_id_sd']),
             'efectivo'           => ($tipoPago === 'efectivo') ? $montoEntregadoCliente : 0.0,  // guarda lo digitado en efectivo
             'tarjeta'            => ($tipoPago === 'tarjeta') ? $importeReal : 0,               // normalizado
@@ -517,6 +521,105 @@ class pagoFacturaControlador extends pagoFacturaModelo {
     /* ===========================
      * EFECTIVO
      * =========================== */
+    public function agregar_pago_factura_controlador_mixto(): void
+    {
+        $sesion = mainModel::validarSesion();
+        if ($sesion['error']) {
+            $this->json(['status'=>false, 'title'=>'Error de sesión', 'message'=>$sesion['mensaje']]);
+            return;
+        }
+        $csrf = $_POST['csrf'] ?? null;
+        if (!is_string($csrf) || empty($_SESSION['izzy_pago_mixto_csrf'])
+            || !hash_equals($_SESSION['izzy_pago_mixto_csrf'], $csrf)) {
+            http_response_code(403);
+            $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Vuelve a abrir la pantalla de facturación para continuar.']);
+            return;
+        }
+
+        $metodos = ['cash' => ['efectivo', 1], 'card' => ['tarjeta', 2],
+            'transfer' => ['transferencia', 3], 'check' => ['cheque', 4]];
+        $solicitud = $_POST['medios'] ?? [];
+        if (!is_array($solicitud) || count($solicitud) < 2 || array_diff_key($solicitud, $metodos)) {
+            $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Seleccione al menos dos medios válidos.']);
+            return;
+        }
+
+        $medios = [];
+        $factura = null;
+        $centavos = 0;
+        foreach ($solicitud as $clave => $campos) {
+            if (!is_string($campos) || strlen($campos) > 12000) {
+                $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Revise los datos de los medios.']);
+                return;
+            }
+            parse_str($campos, $formulario);
+            foreach ($formulario as $campo) {
+                if (!is_scalar($campo)) {
+                    $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Revise los datos de los medios.']);
+                    return;
+                }
+            }
+
+            [$tipo, $id] = $metodos[$clave];
+            try {
+                $link = $tipo === 'transferencia' ? $this->medioLinkPago($formulario) : null;
+            } catch (DomainException $error) {
+                $this->json(['status'=>false,'title'=>'Link de pago','message'=>$error->getMessage()]);
+            }
+            $formulario['tipo_factura'] = 2;
+            $formulario['origen_pago'] = 'facturacion';
+            $formulario['usar_credito_favor'] = 0;
+            $datos = $this->prepararDatosPago($tipo, $formulario);
+            if (($datos['status'] ?? null) === false) {
+                $this->json($datos);
+                return;
+            }
+            if ($factura !== null && $factura !== $datos['facturas_id']) {
+                $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Todos los medios deben corresponder a la misma factura.']);
+                return;
+            }
+            $factura = $datos['facturas_id'];
+            $datos['usuario'] = (int)$_SESSION['users_id_sd'];
+            $datos['tipo_pago_id'] = $link['id'] ?? $id;
+            if ($link) {
+                $datos['banco_id'] = 0;
+                $datos['referencia_pago1'] = $link['referencia'];
+                $datos['referencia_pago2'] = '';
+                $datos['referencia_pago3'] = '';
+                $datos['referencia_link_pago'] = $link['referencia'];
+            }
+            $datos['tipo_factura'] = 1;
+            if ($tipo === 'efectivo') {
+                if ($datos['efectivo'] < $datos['importe']) {
+                    $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'El efectivo recibido es menor al importe aplicado.']);
+                    return;
+                }
+                $datos['cambio'] = round($datos['efectivo'] - $datos['importe'], 2);
+            }
+            $centavos += (int)round($datos['importe'] * 100);
+            $medios[] = $datos;
+        }
+
+        $db = mainModel::staticConnection();
+        $tipos = array_column($medios, 'tipo_pago_id');
+        $marcas = implode(',', array_fill(0, count($tipos), '?'));
+        $consulta = $db->prepare("SELECT COUNT(*) FROM tipo_pago WHERE estado=1 AND tipo_pago_id IN ($marcas)");
+        $consulta->bind_param(str_repeat('i', count($tipos)), ...$tipos);
+        $consulta->execute();
+        $habilitados = (int)$consulta->get_result()->fetch_row()[0];
+        $consulta->close();
+        if ($habilitados !== count($tipos)) {
+            $this->json(['status'=>false, 'title'=>'Pago mixto', 'message'=>'Uno de los medios ya no está habilitado.']);
+            return;
+        }
+
+        $datos = $medios[0];
+        $datos['importe'] = $centavos / 100;
+        $datos['medios'] = $medios;
+        $datos['flag_multiple'] = 0;
+        $this->json($this->agregar_pago_factura_base($datos));
+    }
+
     public function agregar_pago_factura_controlador_efectivo() {
         $datos = $this->prepararDatosPago('efectivo');
         if (isset($datos['status']) && $datos['status'] === false) {
@@ -587,13 +690,29 @@ class pagoFacturaControlador extends pagoFacturaModelo {
     /* ===========================
     * TRANSFERENCIA
     * =========================== */
+    private function medioLinkPago(array $post): ?array
+    {
+        if (($post['medio_transferencia'] ?? '') !== 'link') return null;
+        require_once __DIR__.'/../core/services/IzzyMetodoLinkPago.php';
+        $referencia = IzzyMetodoLinkPago::referencia($post['ben_nm'] ?? null);
+        $db = $this->connection();
+        $id = IzzyMetodoLinkPago::activo($db);
+        if (!$id) throw new DomainException('Activa Link de pago y asigna una cuenta contable en Tipos de pago.');
+        return compact('id','referencia');
+    }
+
     public function agregar_pago_factura_controlador_transferencia() {
         $datos = $this->prepararDatosPago('transferencia');
         if (isset($datos['status']) && $datos['status'] === false) {
             $this->json(["status"=>false, "title"=>$datos['title'], "message"=>$datos['message'], "redirect"=>$datos['redirect'] ?? ""]);
         }
 
-        $datos['tipo_pago_id'] = 3; // transferencia
+        try {
+            $link = $this->medioLinkPago($_POST);
+        } catch (DomainException $error) {
+            $this->json(['status'=>false,'title'=>'Link de pago','message'=>$error->getMessage()]);
+        }
+        $datos['tipo_pago_id'] = $link['id'] ?? 3;
         $datos['banco_id']     = isset($_POST['bk_nm']) ? intval($_POST['bk_nm']) : 0;
         $datos['tarjeta']      = 0;
 
@@ -601,6 +720,13 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         $datos['referencia_pago1'] = isset($_POST['ben_nm']) ? $_POST['ben_nm'] : ($datos['referencia_pago1'] ?? '');
         $datos['referencia_pago2'] = $datos['referencia_pago2'] ?? '';
         $datos['referencia_pago3'] = $datos['referencia_pago3'] ?? '';
+        if ($link) {
+            $datos['banco_id'] = 0;
+            $datos['referencia_pago1'] = $link['referencia'];
+            $datos['referencia_pago2'] = '';
+            $datos['referencia_pago3'] = '';
+            $datos['referencia_link_pago'] = $link['referencia'];
+        }
 
         $result = $this->procesarPagoConCreditoFavor($datos);
         if (isset($result['status']) && $result['status'] === false) {
@@ -610,7 +736,7 @@ class pagoFacturaControlador extends pagoFacturaModelo {
         $this->json([
             "status"        => true,
             "title"         => $result['title']   ?? "Pago registrado",
-            "message"       => $result['message'] ?? "Transferencia registrada correctamente",
+            "message"       => $result['message'] ?? ($link ? 'Link de pago registrado correctamente' : 'Transferencia registrada correctamente'),
             "form"          => "formTransferenciaBill",
             "funcion"       => $result['funcion'] ?? "listar_cuentas_por_cobrar_clientes();getCollaboradoresModalPagoFacturas();",
             "closeAllModals"=> true,

@@ -4180,7 +4180,6 @@ body > .modal-backdrop.ap-pdf-backdrop {
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:active {
-    background: transparent !important;
     color: #26384e !important;
     outline: 0;
 }
@@ -4188,49 +4187,42 @@ body > .modal-backdrop.ap-pdf-backdrop {
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item.text-danger:hover,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item.text-danger:focus,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item.text-danger:active {
-    background: transparent !important;
     color: #bd2b38 !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-users,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-users,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-users {
-    background: #e7efff !important;
     color: #356fe0 !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-add,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-add,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-add {
-    background: #e5f8ef !important;
     color: #16945d !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-sequence,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-sequence,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-sequence {
-    background: #eef4ff !important;
     color: #3567b7 !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-edit,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-edit,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-edit {
-    background: #fff2cf !important;
     color: #d79518 !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-key,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-key,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-key {
-    background: #f1edff !important;
     color: #6554c0 !important;
 }
 
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item .ap-item-icon.ap-item-icon-danger,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:hover .ap-item-icon.ap-item-icon-danger,
 #modalAdministrarCliente .ap-access-actions .ap-rich-actions-menu .ap-rich-action-item:focus .ap-item-icon.ap-item-icon-danger {
-    background: #ffe9eb !important;
     color: #d6404d !important;
 }
 
@@ -4292,3 +4284,29 @@ body > .modal-backdrop.ap-pdf-backdrop {
     flex: 0 0 auto;
 }
 /* IZZY ASSIGNMENT ACTIONS FIX END */
+
+#modalAsignarPlan .modal-header {background:#112b40;color:#fff;align-items:center}
+#modalAsignarPlan .modal-dialog {width:calc(100% - 1rem);max-width:58rem;margin-inline:auto}
+#modalAsignarPlan .modal-body {background:#fff}
+#modalAsignarPlan .modal-footer {background:#edf4fa}
+#modalAsignarPlan #ap-sistema-lectura {background:#eef3f8}
+#modalAsignarPlan .modal-header .close {color:#fff;opacity:1}
+.ap-assignment-heading,.ap-assignment-preview {display:flex;align-items:center;gap:.85rem;min-width:0}
+.ap-assignment-heading > i {color:#74d3ef;font-size:1.45rem}
+.ap-assignment-heading p {margin:0;color:#dbeaf4}
+.ap-assignment-preview {background:#e9f5fd;border-radius:.65rem;padding:.8rem 1rem;color:#123049}
+.ap-assignment-preview[hidden] {display:none}
+.ap-assignment-preview > i {color:#0878b5}
+.ap-assignment-preview strong {display:block}
+#modalAsignarPlan .modal-footer .btn {display:inline-flex;align-items:center;gap:.55rem}
+
+.izzy-commercial-option{display:flex;align-items:center;gap:.55rem;min-width:0}
+.izzy-commercial-option > i{flex:none;color:#0878b5}
+.izzy-commercial-option > span{overflow:hidden;text-overflow:ellipsis}
+
+.ap-plan-toggle {display:flex;align-items:center;gap:.55rem;min-height:2.45rem;font-weight:700;color:#17446b}
+.ap-assignment-preview {flex-wrap:wrap}
+#ap-accesos-plan {flex:1 0 100%;padding-top:.7rem;border-top:1px solid #bed9ef}
+#ap-lista-accesos {display:flex;flex-wrap:wrap;gap:.5rem 1rem;padding:0;list-style:none}
+#ap-lista-accesos li {display:flex;align-items:center;gap:.4rem}
+#ap-lista-accesos i {color:#08784b}

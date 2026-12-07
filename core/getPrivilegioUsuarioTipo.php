@@ -1,25 +1,16 @@
-<?php	
-	$peticionAjax = true;
-	require_once "configGenerales.php";
-	require_once "mainModel.php";
-	
-	// Instanciar mainModel
-	$insMainModel = new mainModel();
+<?php
+$peticionAjax = true;
+require_once __DIR__.'/configGenerales.php';
+require_once __DIR__.'/mainModel.php';
 
-	// Validar sesión primero
-	$validacion = $insMainModel->validarSesion();
-	if($validacion['error']) {
-		return $insMainModel->showNotification([
-			"title" => "Error de sesión",
-			"text" => $validacion['mensaje'],
-			"type" => "error",
-			"funcion" => "window.location.href = '".$validacion['redireccion']."'"
-		]);
-	}
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 
-	$privilegio_id = $_SESSION['tipo_user_id_sd'];
+if (mainModel::validarSesion()['error']) {
+    http_response_code(401);
+    echo json_encode([null]);
+    exit;
+}
 
-	$datos = array(
-		0 => $privilegio_id, 					
-	);
-	echo json_encode($datos);
+$tipo = filter_var($_SESSION['tipo_user_id_sd'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+echo json_encode([$tipo ?: null]);

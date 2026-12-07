@@ -1386,7 +1386,8 @@ function eliminarUsuarioPorId(id) {
             type: 'POST',
             url: '<?php echo SERVERURL; ?>ajax/eliminarUsersAjax.php',
             data: {
-                users_id: usuario.users_id
+                users_id: usuario.users_id,
+                csrf: $('#formUsers [name=csrf]').val()
             },
             dataType: 'json'
         })

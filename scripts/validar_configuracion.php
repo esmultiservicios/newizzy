@@ -96,7 +96,7 @@ if (!function_exists('exec')) {
 foreach ($modules as $module => $issues) {
     echo $module.($issues ? ' — revisar '.implode(', ', $issues) : ' — dependencias de configuración presentes')."\n";
 }
-$optional = ['SERVER_MAIN','DB_PRUEBA','DB_PREFIX','CPANEL_PORT','WHM_PORT','WHM_TIMEOUT','API_TIMEOUT','DB_MAX_LENGTH','METHOD','WEB_SCRAPING_DOLARES','IZZY_DOCUMENT_AUTO_EMAIL','IZZY_APP_VERSION'];
+$optional = ['SERVER_MAIN','DB_PRUEBA','DB_PREFIX','CPANEL_PORT','WHM_PORT','WHM_TIMEOUT','API_TIMEOUT','DB_MAX_LENGTH','METHOD','WEB_SCRAPING_DOLARES','IZZY_DOCUMENT_AUTO_EMAIL'];
 echo 'Opcionales sin ajustar en archivo: '.implode(', ', izzyMissingKeys($env, $optional))."\n";
 $obsolete = array_intersect(['MYSQL_USER','MYSQL_PASS','CPANEL_PASSWORD','SSL_VERIFICATION','SISTEMA_PRUEBA','IZZY_ZYNKO_TEST_NUMBERS'],array_keys($env));
 if ($obsolete) echo 'Heredadas detectadas: '.implode(', ', $obsolete)."\n";

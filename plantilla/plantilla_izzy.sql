@@ -49,6 +49,8 @@ CREATE TABLE `apertura` (
   `factura_final` char(20) COLLATE utf8mb4_spanish_ci NOT NULL,
   `apertura` float(12,2) NOT NULL COMMENT 'Monto de Apertura',
   `neto` float(12,2) NOT NULL,
+  `efectivo_contado` decimal(14,2) DEFAULT NULL,
+  `observacion_cierre` varchar(220) COLLATE utf8mb4_spanish_ci DEFAULT NULL,
   `estado` int NOT NULL COMMENT '1. Activo 2. Inactivo',
   `fecha_registro` datetime NOT NULL,
   `empresa_id` int NOT NULL
@@ -197,7 +199,7 @@ CREATE TABLE `cobrar_clientes` (
   `usuario` int NOT NULL,
   `empresa_id` int NOT NULL,
   `fecha_registro` datetime NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `colaboradores` (
   `colaboradores_id` int NOT NULL,
@@ -219,7 +221,11 @@ CREATE TABLE `combos` (
   `precio_venta` decimal(12,2) DEFAULT NULL COMMENT 'Si es NULL, usa el precio del producto padre',
   `version_actual` int NOT NULL DEFAULT '1' COMMENT 'Número de versión de la receta vigente',
   `fecha_creacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Fecha de creación del registro',
-  `fecha_actualizacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Última fecha de actualización'
+  `fecha_actualizacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Última fecha de actualización',
+  `vigente_desde` date DEFAULT NULL,
+  `vigente_hasta` date DEFAULT NULL,
+  `hora_desde` time DEFAULT NULL,
+  `hora_hasta` time DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci COMMENT='Tabla combos: guarda los productos que son combos y que se venden como un todo';
 
 CREATE TABLE `combo_categoria_regla` (
@@ -450,7 +456,7 @@ CREATE TABLE `facturas_detalles` (
   `facturas_detalle_id` int NOT NULL,
   `facturas_id` int NOT NULL,
   `productos_id` int NOT NULL,
-  `cantidad` int NOT NULL,
+  `cantidad` decimal(18,6) NOT NULL,
   `precio` float(12,4) NOT NULL,
   `costo_unitario` decimal(12,4) NOT NULL DEFAULT '0.0000',
   `isv_valor` float(12,4) NOT NULL,
@@ -483,7 +489,7 @@ CREATE TABLE `facturas_proforma` (
   `empresa_id` int NOT NULL,
   `estado` int NOT NULL COMMENT '0. Pendiente 1. Pagada',
   `fecha_creacion` datetime NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `facturas_recurrentes` (
   `rec_id` int NOT NULL,
@@ -565,7 +571,9 @@ CREATE TABLE `factura_comanda_items` (
   `comanda_item_id` int NOT NULL,
   `factura_id` int NOT NULL,
   `productos_id` int NOT NULL,
-  `cantidad` decimal(12,3) NOT NULL DEFAULT '0.000',
+  `cantidad` decimal(18,6) NOT NULL DEFAULT '0.000000',
+  `pos_linea` char(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `instrucciones` text COLLATE utf8mb4_general_ci DEFAULT NULL,
   `estacion` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'cocina',
   `estado` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pendiente',
   `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -635,7 +643,7 @@ CREATE TABLE `ingresos` (
   `estado` int NOT NULL COMMENT '1. Activo 0. Inactivo',
   `colaboradores_id` int NOT NULL,
   `fecha_registro` datetime NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `inventario_ajustes` (
   `inventario_ajustes_id` int NOT NULL,
@@ -683,7 +691,7 @@ CREATE TABLE `lotes` (
   `lote_id` int NOT NULL,
   `numero_lote` varchar(50) COLLATE utf8mb4_spanish_ci NOT NULL,
   `productos_id` int NOT NULL,
-  `cantidad` int NOT NULL,
+  `cantidad` decimal(18,6) NOT NULL,
   `fecha_vencimiento` date DEFAULT NULL,
   `fecha_ingreso` datetime NOT NULL,
   `almacen_id` int NOT NULL,
@@ -720,7 +728,7 @@ CREATE TABLE `mesas` (
   `mesa_id` int NOT NULL,
   `numero` varchar(20) COLLATE utf8mb4_spanish_ci NOT NULL,
   `capacidad` int NOT NULL DEFAULT '4',
-  `ubicacion` enum('Interior','Terraza','Barra') COLLATE utf8mb4_spanish_ci NOT NULL DEFAULT 'Interior',
+  `ubicacion` varchar(80) COLLATE utf8mb4_spanish_ci NOT NULL DEFAULT 'Interior',
   `estado` enum('disponible','ocupada','reservada','mantenimiento') COLLATE utf8mb4_spanish_ci NOT NULL DEFAULT 'disponible',
   `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `colaborador_id` int NOT NULL COMMENT 'Quien creó/registró la mesa',
@@ -746,9 +754,9 @@ CREATE TABLE `movimientos` (
   `movimientos_id` int NOT NULL,
   `productos_id` int NOT NULL,
   `documento` char(50) COLLATE utf8mb4_spanish_ci NOT NULL,
-  `cantidad_entrada` int NOT NULL,
-  `cantidad_salida` int NOT NULL,
-  `saldo` int NOT NULL,
+  `cantidad_entrada` decimal(18,6) NOT NULL,
+  `cantidad_salida` decimal(18,6) NOT NULL,
+  `saldo` decimal(18,6) NOT NULL,
   `empresa_id` int NOT NULL,
   `fecha_registro` datetime NOT NULL,
   `clientes_id` int NOT NULL,
@@ -767,7 +775,7 @@ CREATE TABLE `movimientos_cuentas` (
   `saldo` float(12,2) NOT NULL,
   `colaboradores_id` int NOT NULL,
   `fecha_registro` datetime NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `municipios` (
   `municipios_id` int NOT NULL,
@@ -941,7 +949,7 @@ CREATE TABLE `pagos` (
   `fecha_registro` datetime NOT NULL,
   `contabilizado` tinyint(1) NOT NULL DEFAULT '0',
   `referencia_ingreso_id` int DEFAULT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `pagoscompras` (
   `pagoscompras_id` int NOT NULL,
@@ -978,7 +986,7 @@ CREATE TABLE `pagos_detalles` (
   `descripcion1` char(30) COLLATE utf8mb4_spanish_ci NOT NULL,
   `descripcion2` char(30) COLLATE utf8mb4_spanish_ci NOT NULL,
   `descripcion3` char(30) COLLATE utf8mb4_spanish_ci NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
 CREATE TABLE `pago_planificado` (
   `pago_planificado_id` int NOT NULL,
@@ -1086,11 +1094,89 @@ CREATE TABLE `programa_puntos` (
   `fecha_creacion` timestamp NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
+-- IZZY BLOQUE INICIO recetas-produccion (clientes)
+CREATE TABLE IF NOT EXISTS pos_recetas (
+  receta_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  empresa_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  version INT UNSIGNED NOT NULL,
+  modo ENUM('preparacion','produccion') NOT NULL,
+  rendimiento DECIMAL(18,6) NOT NULL,
+  activa TINYINT NOT NULL DEFAULT 1,
+  usuario_id INT NOT NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (receta_id),
+  UNIQUE KEY uq_pos_receta_version (empresa_id,productos_id,version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS pos_receta_insumos (
+  insumo_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  productos_id INT NOT NULL,
+  subreceta_id BIGINT UNSIGNED DEFAULT NULL,
+  tipo ENUM('base','extra','sustitucion') NOT NULL,
+  sustituye_id INT NOT NULL DEFAULT 0,
+  removible TINYINT NOT NULL DEFAULT 0,
+  medida_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  medida_stock_id INT NOT NULL,
+  cantidad_stock DECIMAL(18,6) NOT NULL,
+  adicional DECIMAL(12,2) NOT NULL DEFAULT 0,
+  PRIMARY KEY (insumo_id),
+  UNIQUE KEY uq_pos_receta_insumo (receta_id,tipo,productos_id,sustituye_id),
+  CONSTRAINT fk_pos_receta_insumo FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id),
+  CONSTRAINT fk_pos_subreceta_insumo FOREIGN KEY (subreceta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS pos_produccion (
+  produccion_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  empresa_id INT NOT NULL,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  productos_id INT NOT NULL,
+  almacen_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  lotes_preparados DECIMAL(18,6) NOT NULL,
+  peso_inicial DECIMAL(18,6) DEFAULT NULL,
+  peso_final DECIMAL(18,6) DEFAULT NULL,
+  merma DECIMAL(18,6) DEFAULT NULL,
+  rendimiento DECIMAL(18,6) NOT NULL,
+  costo DECIMAL(18,6) NOT NULL DEFAULT 0,
+  lote_id INT DEFAULT NULL,
+  operacion CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  solicitud CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  historial LONGTEXT NOT NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (produccion_id),
+  UNIQUE KEY uq_pos_produccion_operacion (empresa_id,operacion),
+  KEY idx_pos_produccion_producto (empresa_id,productos_id,fecha_registro),
+  CONSTRAINT fk_pos_produccion_receta FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+CREATE TABLE IF NOT EXISTS pos_venta_receta (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  detalle_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  consumida DECIMAL(18,6) NOT NULL DEFAULT 0,
+  precio DECIMAL(12,2) NOT NULL,
+  seleccion LONGTEXT NOT NULL,
+  insumos LONGTEXT NOT NULL,
+  instrucciones LONGTEXT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,linea),
+  KEY idx_pos_receta_detalle (detalle_id),
+  CONSTRAINT fk_pos_venta_receta FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN recetas-produccion
+
 CREATE TABLE `promociones` (
   `promo_id` int NOT NULL,
   `empresa_id` int NOT NULL,
   `nombre` varchar(120) COLLATE utf8mb4_spanish_ci NOT NULL,
   `descripcion` varchar(255) COLLATE utf8mb4_spanish_ci DEFAULT NULL,
+  `imagen` mediumblob DEFAULT NULL,
   `tipo_descuento` enum('PORC','MONTO') COLLATE utf8mb4_spanish_ci NOT NULL,
   `valor` decimal(12,2) NOT NULL,
   `fecha_inicio` datetime NOT NULL,
@@ -1161,64 +1247,6 @@ CREATE TABLE `restaurante_configuracion` (
   `usuario_id` int NOT NULL DEFAULT '0',
   `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `fecha_actualizacion` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `restaurante_configuracion_historial` (
-  `historial_id` bigint NOT NULL,
-  `server_customers_id` int NOT NULL DEFAULT '0',
-  `empresa_id` int NOT NULL,
-  `users_id` int NOT NULL DEFAULT '0',
-  `colaborador_id` int NOT NULL DEFAULT '0',
-  `categoria` varchar(40) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'general',
-  `resumen` varchar(255) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '',
-  `cambios_json` longtext COLLATE utf8mb4_general_ci,
-  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `restaurante_pantalla_accesos` (
-  `acceso_id` bigint NOT NULL,
-  `server_customers_id` int NOT NULL,
-  `empresa_id` int NOT NULL,
-  `tipo` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'cocina',
-  `token_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
-  `token_cifrado` text COLLATE utf8mb4_general_ci NOT NULL,
-  `activo` tinyint(1) NOT NULL DEFAULT '0',
-  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `fecha_actualizacion` datetime DEFAULT NULL,
-  `fecha_regeneracion` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `restaurante_pantalla_dispositivos` (
-  `dispositivo_id` bigint NOT NULL,
-  `acceso_id` bigint NOT NULL,
-  `dispositivo_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
-  `nombre` varchar(100) COLLATE utf8mb4_general_ci NOT NULL,
-  `activo` tinyint(1) NOT NULL DEFAULT '1',
-  `oculto_vista` tinyint(1) NOT NULL DEFAULT '0',
-  `fecha_vinculacion` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `ultima_conexion` datetime DEFAULT NULL,
-  `fecha_actualizacion` datetime DEFAULT NULL,
-  `fecha_desvinculacion` datetime DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `restaurante_pantalla_pruebas` (
-  `prueba_id` bigint NOT NULL,
-  `acceso_id` bigint NOT NULL,
-  `mensaje` varchar(160) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'Prueba de conexión IZZY',
-  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `fecha_expira` datetime NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `restaurante_pantalla_vinculos` (
-  `vinculo_id` bigint NOT NULL,
-  `codigo` char(6) COLLATE utf8mb4_general_ci NOT NULL,
-  `dispositivo_hash` char(64) COLLATE utf8mb4_general_ci NOT NULL,
-  `acceso_id` bigint DEFAULT NULL,
-  `estado` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pendiente',
-  `fecha_expira` datetime NOT NULL,
-  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `fecha_vinculacion` datetime DEFAULT NULL,
-  `fecha_consumo` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `secuencia_facturacion` (
@@ -1608,7 +1636,8 @@ ALTER TABLE `lotes`
   ADD UNIQUE KEY `numero_lote` (`numero_lote`),
   ADD KEY `productos_id` (`productos_id`),
   ADD KEY `almacen_id` (`almacen_id`),
-  ADD KEY `fk_empresa_lotes` (`empresa_id`);
+  ADD KEY `fk_empresa_lotes` (`empresa_id`),
+  ADD KEY `idx_lotes_disponibles` (`empresa_id`,`productos_id`,`almacen_id`,`estado`,`fecha_vencimiento`);
 
 ALTER TABLE `medida`
   ADD PRIMARY KEY (`medida_id`);
@@ -1633,7 +1662,8 @@ ALTER TABLE `mesas_reservas`
 ALTER TABLE `movimientos`
   ADD PRIMARY KEY (`movimientos_id`),
   ADD KEY `productos_id` (`productos_id`),
-  ADD KEY `lote_id` (`lote_id`);
+  ADD KEY `lote_id` (`lote_id`),
+  ADD KEY `idx_movimientos_existencias` (`empresa_id`,`productos_id`,`almacen_id`,`lote_id`);
 
 ALTER TABLE `movimientos_cuentas`
   ADD PRIMARY KEY (`movimientos_cuentas_id`);
@@ -1763,34 +1793,6 @@ ALTER TABLE `puntos_cliente`
 
 ALTER TABLE `restaurante_configuracion`
   ADD PRIMARY KEY (`empresa_id`);
-
-ALTER TABLE `restaurante_configuracion_historial`
-  ADD PRIMARY KEY (`historial_id`),
-  ADD KEY `idx_rest_cfg_hist_empresa` (`server_customers_id`,`empresa_id`,`fecha_registro`);
-
-ALTER TABLE `restaurante_pantalla_accesos`
-  ADD PRIMARY KEY (`acceso_id`),
-  ADD UNIQUE KEY `uq_rest_pantalla_empresa_tipo` (`server_customers_id`,`empresa_id`,`tipo`),
-  ADD UNIQUE KEY `uq_rest_pantalla_token_hash` (`token_hash`),
-  ADD KEY `idx_rest_pantalla_resolver` (`token_hash`,`tipo`,`activo`),
-  ADD KEY `idx_rest_pantalla_cliente` (`server_customers_id`,`empresa_id`);
-
-ALTER TABLE `restaurante_pantalla_dispositivos`
-  ADD PRIMARY KEY (`dispositivo_id`),
-  ADD UNIQUE KEY `uq_rest_pantalla_dispositivo` (`acceso_id`,`dispositivo_hash`),
-  ADD KEY `idx_rest_pantalla_disp_acceso` (`acceso_id`,`activo`),
-  ADD KEY `idx_rest_pantalla_disp_ultima` (`ultima_conexion`);
-
-ALTER TABLE `restaurante_pantalla_pruebas`
-  ADD PRIMARY KEY (`prueba_id`),
-  ADD KEY `idx_rest_pantalla_prueba` (`acceso_id`,`fecha_expira`);
-
-ALTER TABLE `restaurante_pantalla_vinculos`
-  ADD PRIMARY KEY (`vinculo_id`),
-  ADD UNIQUE KEY `uq_rest_pantalla_vinculo_codigo` (`codigo`),
-  ADD KEY `idx_rest_pantalla_vinculo_disp` (`dispositivo_hash`,`estado`),
-  ADD KEY `idx_rest_pantalla_vinculo_acceso` (`acceso_id`,`estado`),
-  ADD KEY `idx_rest_pantalla_vinculo_expira` (`fecha_expira`);
 
 ALTER TABLE `secuencia_facturacion`
   ADD PRIMARY KEY (`secuencia_facturacion_id`),
@@ -1962,21 +1964,6 @@ ALTER TABLE `promociones`
 
 ALTER TABLE `puntos_cliente`
   MODIFY `id` int NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `restaurante_configuracion_historial`
-  MODIFY `historial_id` bigint NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `restaurante_pantalla_accesos`
-  MODIFY `acceso_id` bigint NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `restaurante_pantalla_dispositivos`
-  MODIFY `dispositivo_id` bigint NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `restaurante_pantalla_pruebas`
-  MODIFY `prueba_id` bigint NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `restaurante_pantalla_vinculos`
-  MODIFY `vinculo_id` bigint NOT NULL AUTO_INCREMENT;
 
 ALTER TABLE `secuencia_factura_fallida`
   MODIFY `id` int NOT NULL AUTO_INCREMENT;
@@ -2951,8 +2938,152 @@ WHERE p.planes_id = 6 AND p.estado = 1 AND a.submenu1_id IS NULL;
 
 COMMIT;
 
-CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `v_promos_vigentes_producto`  AS SELECT `pr`.`promo_id` AS `promo_id`, `pr`.`empresa_id` AS `empresa_id`, `p`.`productos_id` AS `producto_id`, `pr`.`tipo_descuento` AS `tipo_descuento`, `pr`.`valor` AS `valor`, `pr`.`prioridad` AS `prioridad`, `pr`.`acumula_con_mayoreo` AS `acumula_con_mayoreo` FROM ((`promociones` `pr` join `promo_productos` `pp` on((`pp`.`promo_id` = `pr`.`promo_id`))) join `productos` `p` on((`p`.`productos_id` = `pp`.`producto_id`))) WHERE ((`pr`.`estado` = 1) AND (now() between `pr`.`fecha_inicio` and `pr`.`fecha_fin`) AND ((`pr`.`hora_inicio` is null) OR (`pr`.`hora_fin` is null) OR (cast(now() as time) between `pr`.`hora_inicio` and `pr`.`hora_fin`)) AND ((`pr`.`dias_semana` is null) OR (find_in_set(lower(dayname(now())),`pr`.`dias_semana`) > 0)))union all select `pr`.`promo_id` AS `promo_id`,`pr`.`empresa_id` AS `empresa_id`,`p`.`productos_id` AS `producto_id`,`pr`.`tipo_descuento` AS `tipo_descuento`,`pr`.`valor` AS `valor`,`pr`.`prioridad` AS `prioridad`,`pr`.`acumula_con_mayoreo` AS `acumula_con_mayoreo` from ((`promociones` `pr` join `promo_categorias` `pc` on((`pc`.`promo_id` = `pr`.`promo_id`))) join `productos` `p` on((`p`.`categoria_id` = `pc`.`categoria_id`))) where ((`pr`.`estado` = 1) and (now() between `pr`.`fecha_inicio` and `pr`.`fecha_fin`) and ((`pr`.`hora_inicio` is null) or (`pr`.`hora_fin` is null) or (cast(now() as time) between `pr`.`hora_inicio` and `pr`.`hora_fin`)) and ((`pr`.`dias_semana` is null) or (find_in_set(lower(dayname(now())),`pr`.`dias_semana`) > 0))) union all select `pr`.`promo_id` AS `promo_id`,`pr`.`empresa_id` AS `empresa_id`,`p`.`productos_id` AS `producto_id`,`pr`.`tipo_descuento` AS `tipo_descuento`,`pr`.`valor` AS `valor`,`pr`.`prioridad` AS `prioridad`,`pr`.`acumula_con_mayoreo` AS `acumula_con_mayoreo` from (`promociones` `pr` join `productos` `p` on((`p`.`empresa_id` = `pr`.`empresa_id`))) where ((`pr`.`estado` = 1) and (`pr`.`aplica_a` = 'TODOS') and (now() between `pr`.`fecha_inicio` and `pr`.`fecha_fin`) and ((`pr`.`hora_inicio` is null) or (`pr`.`hora_fin` is null) or (cast(now() as time) between `pr`.`hora_inicio` and `pr`.`hora_fin`)) and ((`pr`.`dias_semana` is null) or (find_in_set(lower(dayname(now())),`pr`.`dias_semana`) > 0)))  ;
+CREATE OR REPLACE SQL SECURITY INVOKER VIEW `v_promos_vigentes_producto` AS
+SELECT pr.promo_id, pr.empresa_id, p.productos_id AS producto_id,
+       pr.tipo_descuento, pr.valor, pr.prioridad, pr.acumula_con_mayoreo
+FROM promociones pr
+JOIN productos p ON p.empresa_id = pr.empresa_id AND p.estado = 1
+WHERE pr.estado = 1
+  AND DATE_SUB(DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR), INTERVAL IF(pr.hora_inicio > pr.hora_fin AND TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin, 1, 0) DAY)
+      BETWEEN pr.fecha_inicio AND pr.fecha_fin
+  AND (COALESCE(pr.dias_semana, '') = '' OR
+       FIND_IN_SET(ELT(WEEKDAY(DATE_SUB(DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR),
+           INTERVAL IF(pr.hora_inicio > pr.hora_fin AND TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin, 1, 0) DAY)) + 1,
+           'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'), pr.dias_semana) > 0)
+  AND CASE
+        WHEN pr.hora_inicio IS NULL THEN pr.hora_fin IS NULL OR TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin
+        WHEN pr.hora_fin IS NULL THEN TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) >= pr.hora_inicio
+        WHEN pr.hora_inicio <= pr.hora_fin THEN TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) BETWEEN pr.hora_inicio AND pr.hora_fin
+        ELSE TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) >= pr.hora_inicio OR TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin
+      END
+  AND (
+      pr.aplica_a = 'TODOS'
+      OR (pr.aplica_a = 'PRODUCTO' AND EXISTS (
+          SELECT 1 FROM promo_productos pp WHERE pp.promo_id = pr.promo_id AND pp.producto_id = p.productos_id
+      ))
+      OR (pr.aplica_a = 'CATEGORIA' AND EXISTS (
+          SELECT 1 FROM promo_categorias pc WHERE pc.promo_id = pr.promo_id AND pc.categoria_id = p.categoria_id
+      ))
+  );
+
+CREATE TABLE IF NOT EXISTS pos_venta_promocion (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  detalle_id INT NOT NULL,
+  promo_id INT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,detalle_id),
+  CONSTRAINT fk_pos_promocion_detalle FOREIGN KEY (detalle_id) REFERENCES facturas_detalles (facturas_detalle_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+-- IZZY BLOQUE INICIO ventas-combos (clientes)
+CREATE TABLE IF NOT EXISTS pos_venta_combo (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  detalle_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  despachada DECIMAL(18,6) NOT NULL DEFAULT 0,
+  precio DECIMAL(12,2) NOT NULL,
+  seleccion LONGTEXT NOT NULL,
+  composicion LONGTEXT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,linea),
+  KEY idx_pos_combo_detalle (detalle_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN ventas-combos
+
+-- IZZY BLOQUE INICIO referencias-link-pago (clientes)
+CREATE TABLE IF NOT EXISTS pos_link_pago_referencia (
+  empresa_id INT NOT NULL,
+  referencia VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  factura_id INT NOT NULL,
+  registrado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (empresa_id,referencia)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN referencias-link-pago
 
 SET SESSION foreign_key_checks = @IZZY_OLD_FK;
 
 SET SESSION sql_mode = @IZZY_OLD_MODE;
+
+-- IZZY BLOQUE INICIO pos-catalogo-permisos
+-- Ejecutar en DB_MAIN y en cada esquema cliente con el catálogo institucional.
+-- Las claves reservadas son compartidas por la sincronización de planes.
+-- Si una clave ya está ocupada por otro módulo, el INSERT falla sin reemplazar filas.
+DROP TEMPORARY TABLE IF EXISTS izzy_pos_permisos_nuevos;
+CREATE TEMPORARY TABLE izzy_pos_permisos_nuevos (
+    nivel tinyint NOT NULL, id int NOT NULL, nombre varchar(40) NOT NULL,
+    titulo varchar(80) NOT NULL, icono varchar(80) NOT NULL, padre int NOT NULL,
+    PRIMARY KEY(nivel,id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+INSERT INTO izzy_pos_permisos_nuevos
+SELECT 1, d.id, d.nombre, d.titulo, d.icono, m.menu_id
+FROM (
+    SELECT 70401 id,'posMesas' nombre,'Mesas POS' titulo,'fas fa-chair' icono
+    UNION ALL SELECT 70402,'posComandas','Comandas POS','fas fa-clipboard-list'
+    UNION ALL SELECT 70403,'posProduccion','Recetas y producción POS','fas fa-industry'
+    UNION ALL SELECT 70404,'posConfiguracion','Configuración del módulo POS','fas fa-sliders-h'
+) d JOIN menu m ON m.name='facturasRestaurante'
+LEFT JOIN submenu s ON s.name=d.nombre
+WHERE s.submenu_id IS NULL;
+INSERT INTO izzy_pos_permisos_nuevos
+SELECT 2, d.id, d.nombre, d.titulo, d.icono, s.submenu_id
+FROM (
+    SELECT 70401 id,'posCombos' nombre,'Combos POS' titulo,'fas fa-layer-group' icono
+    UNION ALL SELECT 70402,'posPromociones','Promociones POS','fas fa-tags'
+) d JOIN submenu s ON s.name='productos'
+LEFT JOIN submenu1 n ON n.name=d.nombre
+WHERE n.submenu1_id IS NULL;
+
+INSERT INTO submenu(submenu_id,menu_id,name,descripcion,icon,orden,fecha_registro,visible)
+SELECT id,padre,nombre,titulo,icono,id-70400,NOW(),1 FROM izzy_pos_permisos_nuevos WHERE nivel=1;
+INSERT INTO submenu1(submenu1_id,submenu_id,name,descripcion,icon,orden,fecha_registro,visible)
+SELECT id,padre,nombre,titulo,icono,id-70400,NOW(),1 FROM izzy_pos_permisos_nuevos WHERE nivel=2;
+
+-- Herencia inicial para conservar el alcance previo. Las capacidades, roles de
+-- gestión y permisos del padre siguen vigentes. La reejecución no restaura revocaciones.
+INSERT INTO submenu_plan(submenu_id,planes_id,estado)
+SELECT n.id,p.planes_id,1 FROM izzy_pos_permisos_nuevos n
+JOIN menu_plan p ON p.menu_id=n.padre AND p.estado=1
+WHERE n.nivel=1 GROUP BY n.id,p.planes_id;
+INSERT INTO submenu1_plan(submenu1_id,planes_id,estado)
+SELECT n.id,p.planes_id,1 FROM izzy_pos_permisos_nuevos n
+JOIN submenu_plan p ON p.submenu_id=n.padre AND p.estado=1
+WHERE n.nivel=2 GROUP BY n.id,p.planes_id;
+INSERT INTO acceso_submenu(submenu_id,privilegio_id,estado,fecha_registro)
+SELECT n.id,p.privilegio_id,1,NOW() FROM izzy_pos_permisos_nuevos n
+JOIN acceso_menu p ON p.menu_id=n.padre AND p.estado=1
+WHERE n.nivel=1 GROUP BY n.id,p.privilegio_id;
+INSERT INTO acceso_submenu1(submenu1_id,privilegio_id,estado,fecha_registro)
+SELECT n.id,p.privilegio_id,1,NOW() FROM izzy_pos_permisos_nuevos n
+JOIN acceso_submenu p ON p.submenu_id=n.padre AND p.estado=1
+WHERE n.nivel=2 GROUP BY n.id,p.privilegio_id;
+DROP TEMPORARY TABLE izzy_pos_permisos_nuevos;
+-- IZZY BLOQUE FIN pos-catalogo-permisos
+
+-- BEGIN pos-menu-digital-qr (esquemas de empresa con Restaurante, incluido DB_MAIN si opera el módulo)
+CREATE TABLE IF NOT EXISTS pos_menu_qr (
+    empresa_id INT NOT NULL,
+    mesa_id INT NOT NULL DEFAULT 0,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_cifrado VARCHAR(180) CHARACTER SET ascii NOT NULL,
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (empresa_id, mesa_id),
+    UNIQUE KEY uq_pos_menu_qr_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS pos_menu_qr_pedidos (
+    pedido_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    mesa_id INT NOT NULL,
+    solicitud CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    detalle LONGTEXT NOT NULL CHECK (JSON_VALID(detalle)),
+    observaciones VARCHAR(500) NOT NULL DEFAULT '',
+    factura_id INT DEFAULT NULL,
+    creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (pedido_id),
+    UNIQUE KEY uq_pos_menu_qr_solicitud (empresa_id, solicitud),
+    KEY ix_pos_menu_qr_recepcion (empresa_id, factura_id, creado),
+    KEY ix_pos_menu_qr_mesa (empresa_id, mesa_id, factura_id, creado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- END pos-menu-digital-qr

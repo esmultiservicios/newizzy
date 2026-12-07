@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const pairExpireEl = document.getElementById('cocina-pair-expire');
     const newCodeBtn = document.getElementById('btn-nuevo-codigo-cocina');
     const fullscreenBtn = document.getElementById('btn-fullscreen-cocina');
+    const selectorEstacion = document.getElementById('cocina-estacion');
     document.body.classList.add('vista-cocina-active');
 
     const TOKEN_KEY = 'izzy_cocina_token_v1';
@@ -31,6 +32,9 @@ document.addEventListener('DOMContentLoaded', function () {
     let controladorCarga = null;
     let flujoCocina = 'pasos';
     let creandoCodigoVinculacion = false;
+    let estacion = '';
+    let nombreEstacion = 'Cocina';
+    let opcionesEstacion = '';
 
     function notificar(tipo,titulo,mensaje){ if(typeof showNotify==='function') showNotify(tipo,titulo,mensaje); }
     function escapeHtml(valor){ return String(valor==null?'':valor).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'); }
@@ -38,59 +42,6 @@ document.addEventListener('DOMContentLoaded', function () {
     function actualizarHora(){ const a=new Date(); const el=document.getElementById('hora-actual'); if(el) el.textContent=[a.getHours(),a.getMinutes(),a.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':'); }
     actualizarHora(); window.setInterval(actualizarHora,1000);
 
-
-    function fullscreenElementActual(){
-        return document.fullscreenElement
-            || document.webkitFullscreenElement
-            || document.msFullscreenElement
-            || null;
-    }
-
-    function actualizarBotonFullscreen(){
-        if(!fullscreenBtn) return;
-        const activo = !!fullscreenElementActual();
-
-        fullscreenBtn.setAttribute('aria-pressed', activo ? 'true' : 'false');
-        fullscreenBtn.setAttribute('aria-label', activo ? 'Salir de pantalla completa' : 'Activar pantalla completa');
-        fullscreenBtn.title = activo ? 'Salir de pantalla completa' : 'Pantalla completa';
-        fullscreenBtn.innerHTML = activo
-            ? '<i class="fas fa-compress"></i><span>Salir de pantalla completa</span>'
-            : '<i class="fas fa-expand"></i><span>Pantalla completa</span>';
-
-        document.body.classList.toggle('cocina-fullscreen-activo', activo);
-    }
-
-    async function alternarPantallaCompleta(){
-        if(!fullscreenBtn) return;
-
-        try{
-            if(fullscreenElementActual()){
-                if(document.exitFullscreen){
-                    await document.exitFullscreen();
-                }else if(document.webkitExitFullscreen){
-                    document.webkitExitFullscreen();
-                }else if(document.msExitFullscreen){
-                    document.msExitFullscreen();
-                }
-            }else{
-                const objetivo = document.documentElement;
-                if(objetivo.requestFullscreen){
-                    await objetivo.requestFullscreen();
-                }else if(objetivo.webkitRequestFullscreen){
-                    objetivo.webkitRequestFullscreen();
-                }else if(objetivo.msRequestFullscreen){
-                    objetivo.msRequestFullscreen();
-                }else{
-                    notificar('info','Pantalla completa','Este navegador o televisor no permite activar pantalla completa desde esta página.');
-                }
-            }
-        }catch(error){
-            console.warn('[Cocina] Pantalla completa:', error);
-            notificar('info','Pantalla completa','El navegador bloqueó el cambio de pantalla completa. Inténtelo nuevamente desde el botón.');
-        }finally{
-            window.setTimeout(actualizarBotonFullscreen,50);
-        }
-    }
 
     function randomHex(bytes=32){ const a=new Uint8Array(bytes); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,'0')).join(''); }
     function getDeviceSecret(){ let s=String(localStorage.getItem(DEVICE_KEY)||'').toLowerCase(); if(!/^[a-f0-9]{64}$/.test(s)){ s=randomHex(32); localStorage.setItem(DEVICE_KEY,s); } return s; }
@@ -101,7 +52,30 @@ document.addEventListener('DOMContentLoaded', function () {
     function clearToken(){ localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(MODE_KEY); COCINA_TOKEN=''; }
     function cleanAddressBar(){ try{ history.replaceState(null,'',`${SERVERURL}cocina/`); }catch(_){} }
 
-    function firmaComandas(comandas){ const lista=Array.isArray(comandas)?comandas:[]; return JSON.stringify({flujo:flujoCocina,comandas:lista.map(c=>({comanda_id:c.comanda_id||c.id||'',factura_id:c.factura_id||'',mesa:c.mesa||'',servicio_tipo:c.servicio_tipo||'',cliente_nombre:c.cliente_nombre||'',estado:c.estado||'',urgente:!!c.urgente,fecha:c.fecha||'',hora:c.hora||'',observaciones:c.observaciones||'',comentarios_cocina:c.comentarios_cocina||'',items:(Array.isArray(c.items)?c.items:[]).map(i=>({id:i.productos_id||i.id||'',nombre:i.nombre||'',cantidad:i.cantidad||0}))}))}); }
+    function firmaComandas(comandas){ return JSON.stringify([estacion,flujoCocina,comandas]); }
+
+    function mostrarEstaciones(config) {
+        estacion = config.estacion || 'cocina';
+        const nombres = {cocina:config.etiqueta_cocina || 'Cocina',barra:config.etiqueta_barra || 'Barra'};
+        nombreEstacion = nombres[estacion] || estacion;
+        const opciones = (config.estaciones || ['cocina']).map(id => [nombres[id],id]);
+        const firma = JSON.stringify(opciones);
+        if (opcionesEstacion !== firma) {
+            selectorEstacion?.replaceChildren(...opciones.map(([nombre,id]) => new Option(nombre,id)));
+            opcionesEstacion = firma;
+        }
+        if (selectorEstacion) {
+            selectorEstacion.value = estacion;
+            selectorEstacion.closest('label').hidden = opciones.length < 2;
+        }
+        const titulo = document.getElementById('cocina-titulo-estacion');
+        if (titulo) titulo.textContent = 'Pantalla de ' + nombreEstacion;
+    }
+
+    selectorEstacion?.addEventListener('change', () => {
+        estacion = selectorEstacion.value;
+        cargarComandas({forzar:true,silencioso:false});
+    });
 
     async function pairPost(action,data={}){
         const response=await fetch(PAIR_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body:new URLSearchParams({action,...data}).toString(),cache:'no-store',credentials:'omit'});
@@ -110,7 +84,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return d;
     }
     function stopPairing(){ if(pairPoll){clearInterval(pairPoll);pairPoll=null;} if(pairCountdown){clearInterval(pairCountdown);pairCountdown=null;} }
-    function showPairing(){ stopPairing(); if(pairing) pairing.hidden=false; if(container){ container.hidden=true; container.setAttribute('aria-hidden','true'); } if(refreshBtn) refreshBtn.style.display='none'; }
+    function showPairing(){ stopPairing(); estacion=''; if(selectorEstacion) selectorEstacion.closest('label').hidden=true; if(pairing) pairing.hidden=false; if(container){ container.hidden=true; container.setAttribute('aria-hidden','true'); } if(refreshBtn) refreshBtn.style.display='none'; }
     function showKitchen(){ stopPairing(); if(pairing) pairing.hidden=true; if(container){ container.hidden=false; container.removeAttribute('aria-hidden'); } if(refreshBtn) refreshBtn.style.display='flex'; }
     function renderPairCountdown(){ if(!pairExpireEl) return; const m=Math.floor(Math.max(0,pairSeconds)/60),s=Math.max(0,pairSeconds)%60; pairExpireEl.textContent=pairSeconds>0?`Este código vence en ${m}:${String(s).padStart(2,'0')}.`:'El código venció. Genere uno nuevo.'; }
 
@@ -161,9 +135,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const {forzar=false,silencioso=true}=opciones;
         if(cargaComandasEnCurso||!COCINA_TOKEN) return;
         cargaComandasEnCurso=true; if(refreshBtn) refreshBtn.classList.add('is-loading');
+        if (selectorEstacion) selectorEstacion.disabled = true;
         try{
             controladorCarga=new AbortController(); const timeoutId=setTimeout(()=>controladorCarga.abort(),15000);
-            const response=await fetch(COCINA_ENDPOINT,{method:'POST',headers:Object.assign({'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json','X-Cocina-Token':COCINA_TOKEN},deviceHeaders()),body:'action=listar',signal:controladorCarga.signal,cache:'no-store',credentials:'omit'});
+            const consulta = new URLSearchParams({action:'listar'});
+            if (estacion) consulta.set('estacion',estacion);
+            const response=await fetch(COCINA_ENDPOINT,{method:'POST',headers:Object.assign({'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json','X-Cocina-Token':COCINA_TOKEN},deviceHeaders()),body:consulta,signal:controladorCarga.signal,cache:'no-store',credentials:'omit'});
             clearTimeout(timeoutId); let data=null; try{data=await response.json();}catch(_){throw new Error('El servidor devolvió una respuesta inválida.');}
             if(!response.ok){
                 if(response.status===403 && data && /inactiva/i.test(String(data.message||''))){
@@ -179,10 +156,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if(!data||!data.status) throw new Error(data&&data.message?data.message:'No fue posible cargar las comandas.');
             const comandas=Array.isArray(data.comandas)?data.comandas:[];
+            mostrarEstaciones(data.config || {});
             flujoCocina=String((data.config&&data.config.flujo_cocina)||'pasos').toLowerCase()==='directo'?'directo':'pasos';
             const firma=firmaComandas(comandas); if(forzar||firma!==ultimaFirmaComandas){renderizarComandas(comandas);ultimaFirmaComandas=firma;}
         }catch(error){ if(error&&error.name!=='AbortError'&&!silencioso) notificar('error','Error',error.message||'Error al conectar con el servidor.'); }
-        finally{cargaComandasEnCurso=false;controladorCarga=null;if(refreshBtn)refreshBtn.classList.remove('is-loading');}
+        finally{cargaComandasEnCurso=false;controladorCarga=null;if(refreshBtn)refreshBtn.classList.remove('is-loading');if(selectorEstacion)selectorEstacion.disabled=false;}
     }
 
     function renderizarComandas(comandas) {
@@ -193,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="no-comandas" role="status">
                     <div class="no-comandas-icon"><i class="fas fa-clipboard-check"></i></div>
                     <strong>Sin comandas pendientes</strong>
-                    <p>Las nuevas órdenes de Cocina aparecerán aquí automáticamente.</p>
+                    <p>Las nuevas órdenes de ${escapeHtml(nombreEstacion)} aparecerán aquí automáticamente.</p>
                 </div>
             `;
             return;
@@ -224,8 +202,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const itemsHTML = items.length
                 ? items.map(item => `
                     <div class="comanda-item">
-                        <span class="item-nombre">${escapeHtml(item.nombre || 'Producto sin nombre')}</span>
+                        <span class="item-nombre">${escapeHtml(item.nombre || 'Producto sin nombre')}${Array.isArray(item.instrucciones) && item.instrucciones.length ? '<small class="d-block">' + escapeHtml(item.instrucciones.join(' · ')) + '</small>' : ''}</span>
                         <span class="item-cantidad" aria-label="Cantidad ${escapeHtml(normalizarCantidad(item.cantidad))}">${escapeHtml(normalizarCantidad(item.cantidad))}</span>
+                        ${Number(item.comanda_item_id) > 0 ? `<button type="button" class="btn btn-success btn-sm" data-completar-item="${Number(item.comanda_item_id)}" data-factura-id="${Number(comanda.factura_id)}" aria-label="Marcar ${escapeHtml(item.nombre)} como preparado" title="Marcar como preparado"><i class="fas fa-check" aria-hidden="true"></i></button>` : ''}
                     </div>
                 `).join('')
                 : '<div class="comanda-item comanda-item-vacio">Sin productos de Cocina.</div>';
@@ -295,6 +274,8 @@ document.addEventListener('DOMContentLoaded', function () {
         boton.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Procesando…</span>';
 
         try {
+            const solicitud = new URLSearchParams(body);
+            solicitud.set('estacion',estacion);
             const response = await fetch(COCINA_ENDPOINT, {
                 method: 'POST',
                 headers: Object.assign({
@@ -302,7 +283,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     'Accept': 'application/json',
                     'X-Cocina-Token': COCINA_TOKEN
                 }, deviceHeaders()),
-                body,
+                body:solicitud,
                 cache: 'no-store',
                 credentials: 'omit'
             });
@@ -328,6 +309,14 @@ document.addEventListener('DOMContentLoaded', function () {
     if (container) {
         // Delegación: no recreamos listeners en cada refresco.
         container.addEventListener('click', function (event) {
+            const componente = event.target.closest('[data-completar-item]');
+            if (componente) {
+                const body = new URLSearchParams({
+                    action:'finalizar', factura_id:componente.dataset.facturaId, comanda_item_id:componente.dataset.completarItem
+                });
+                ejecutarAccion(componente, body, {exito:'Producto preparado', error:'No se pudo despachar el producto.'});
+                return;
+            }
             const btnPreparacion = event.target.closest('.btn-preparacion');
             if (btnPreparacion) {
                 const facturaId = btnPreparacion.dataset.facturaId;
@@ -380,14 +369,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if(newCodeBtn) newCodeBtn.addEventListener('click',crearCodigoVinculacion);
 
 
-    if(fullscreenBtn){
-        fullscreenBtn.addEventListener('click',alternarPantallaCompleta);
-        actualizarBotonFullscreen();
-    }
-
-    document.addEventListener('fullscreenchange',actualizarBotonFullscreen);
-    document.addEventListener('webkitfullscreenchange',actualizarBotonFullscreen);
-    document.addEventListener('MSFullscreenChange',actualizarBotonFullscreen);
+    window.IzzyFullscreen?.bind(fullscreenBtn,
+        active => document.body.classList.toggle('cocina-fullscreen-activo', active));
 
     const urlToken=String(window.COCINA_URL_TOKEN||'').toLowerCase();
     if(/^[a-f0-9]{64}$/.test(urlToken)){

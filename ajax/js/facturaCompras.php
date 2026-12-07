@@ -1,4 +1,17 @@
-<script>
+(() => {
+const lecturas = new Set(["editarUsarioSistema.php", "getProveedores.php", "getAlmacenCompras.php", "getColaboradores.php", "getProductoBarCode.php", "getFacturarCeroAlmacen.php", "get_image.php"]);
+window.IzzyRegistrarVista('facturaCompras', (ambito, ciclo) => {
+const $ = ambito.$;
+ciclo.editado = () => [...ambito.raiz.querySelectorAll('input[name="productos_idPurchase[]"]')]
+    .some(campo => Number(campo.value) > 0);
+for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCompras, cleanFooterValuePurchase, resetRowPurchase})) {
+    const anterior = window[nombre];
+    window[nombre] = fn;
+    ambito.limpiar(() => {
+        if (anterior === undefined) delete window[nombre];
+        else window[nombre] = anterior;
+    });
+}
     $(document).ready(function () {
         getBancoPurchase();
         getColaboradorCompras();
@@ -786,10 +799,11 @@
     }
 
     function limpiarTablaCompras() {
+        document.getElementById('purchase-form')?.dispatchEvent(new Event('izzy:form-baseline',{bubbles:true}));
         $("#purchase-form #purchaseItem > tbody").empty();
         let count = 0;
         $('#purchaseItem').append(generarFilaCompra(count));
-        $("#purchase-form .tableFixHead").scrollTop($(document).height());
+        $("#purchase-form .tableFixHead").scrollTop(function () { return this.scrollHeight; });
         $("#purchase-form #purchaseItem #bar-code-idPurchase_" + count).focus();
     }
 
@@ -798,7 +812,7 @@
         $('#purchaseItem').append(generarFilaCompra(count));
 
         // MOVER SCROLL FACTURA AL FINAL
-        $("#purchase-form .tableFixHead").scrollTop($(document).height());
+        $("#purchase-form .tableFixHead").scrollTop(function () { return this.scrollHeight; });
         $("#purchase-form #purchaseItem #bar-code-idPurchase_" + count).focus();
 
         if (count > 0) {
@@ -1808,4 +1822,7 @@
             });
     });
 
-</script>
+
+<?php require __DIR__.'/factura_compras_ui_premium.js'; ?>
+}, opciones => lecturas.has(new URL(opciones.url,location.href).pathname.split('/').pop()));
+})();

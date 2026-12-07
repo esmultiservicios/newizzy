@@ -145,6 +145,9 @@ $(document)
 
     var form = $(this);
     var formElement = this;
+    if (form.attr("aria-busy") === "true") return;
+    form.attr("aria-busy", "true");
+    const liberar = () => form.removeAttr("aria-busy");
 
     var tipo = form.attr("data-form");
     var action = form.attr("action");
@@ -341,10 +344,12 @@ $(document)
           },
 
           complete: () => {
+            liberar();
             submitButtons.prop("disabled", false);
           },
         });
       } else {
+        liberar();
         submitButtons.prop("disabled", false);
       }
     });
@@ -381,6 +386,17 @@ function showLoading(message = "Procesando, por favor espere...") {
 function showNotify(type, title, message, options) {
   return window.izzyNotifyPremium.show(type, title, message, options);
 }
+
+window.izzyExportarCsv = function (archivo,filas) {
+  const campo = valor => '"' + (typeof valor === 'number' ? String(valor) : String(valor ?? '').replace(/^\s*[=+@-]/,"'$&")).replaceAll('"','""') + '"';
+  const csv = filas.map(fila => fila.map(campo).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = archivo;
+  enlace.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
 
 //INICIO BUSCAR DATOS EN TABLA
 $(document).ready(function () {
@@ -651,425 +667,6 @@ function formatCurrency(amount) {
   );
 }
 
-// Función para inicializar el modal de pagos
-function initPaymentModal() {
-  const modal = document.getElementById("modal_pagos_unificado");
-  if (!modal) return;
-
-  // Elementos del DOM
-  const steps = modal.querySelectorAll(".step");
-  const stepContents = modal.querySelectorAll(".payment-step");
-  const prevBtn = modal.querySelector(".payment-btn-prev");
-  const nextBtn = modal.querySelector(".payment-btn-next");
-  const completeBtn = modal.querySelector(".payment-btn-complete");
-  const methodCards = modal.querySelectorAll(".method-card");
-  const paymentDetails = modal.querySelectorAll(".payment-details");
-  const progressBar = modal.querySelector(".payment-steps");
-  const cashAmountInput = modal.querySelector("#cash_amount");
-  const changeAmountDisplay = modal.querySelector(".change-amount");
-  const pointsAmountInput = modal.querySelector("#points_amount");
-  const convertedAmountDisplay = modal.querySelector(".converted-amount");
-  const multiplePaymentsSwitch = modal.querySelector("#pagos_multiples_switch");
-  const receiverSelect = modal.querySelector("#payment_receiver");
-
-  // Variables de estado
-  let currentStep = 1;
-  let paymentMethodsUsed = ["cash"]; // Efectivo por defecto
-  let multiplePayments = false;
-
-  // Inicializar selects con bootstrap-select
-  function initSelects() {
-    $(modal).find("select").selectpicker({
-      liveSearch: true,
-      style: "btn-light",
-      width: "100%",
-      size: 5,
-      showTick: true,
-      noneSelectedText: "Seleccione una opción",
-    });
-  }
-
-  // Validar que la suma de montos coincida con el total
-  function validatePaymentAmounts() {
-    const total =
-      parseFloat(
-        modal.querySelector(".amount").textContent.replace(/[^0-9.-]+/g, ""),
-      ) || 0;
-    let sum = 0;
-
-    paymentMethodsUsed.forEach((method) => {
-      const amountInput = modal.querySelector(`#${method}_amount`);
-      if (amountInput) {
-        sum += parseFloat(amountInput.value) || 0;
-      }
-    });
-
-    return Math.abs(sum - total) < 0.01; // Permitir pequeñas diferencias por redondeo
-  }
-
-  // Actualizar UI según paso actual
-  function updateStepUI() {
-    // Actualizar pasos
-    steps.forEach((step) => {
-      const stepNum = parseInt(step.dataset.step);
-      step.classList.toggle("active", stepNum === currentStep);
-    });
-
-    // Actualizar barra de progreso
-    const progressWidth = ((currentStep - 1) / 2) * 100;
-    progressBar.style.setProperty("--progress-width", `${progressWidth}%`);
-
-    // Mostrar/ocultar contenido
-    stepContents.forEach((content) => {
-      const contentStep = parseInt(content.dataset.stepContent);
-      content.classList.toggle("active", contentStep === currentStep);
-    });
-
-    // Actualizar botones
-    prevBtn.disabled = currentStep === 1;
-    nextBtn.style.display = currentStep === 3 ? "none" : "flex";
-    completeBtn.style.display = currentStep === 3 ? "flex" : "none";
-
-    // Actualizar confirmación en paso 3
-    if (currentStep === 3) {
-      updateConfirmationStep();
-    }
-
-    // Hacer scroll al principio del modal
-    modal.querySelector(".payment-body").scrollTop = 0;
-  }
-
-  // Actualizar paso de confirmación
-  function updateConfirmationStep() {
-    // Actualizar métodos usados
-    const methodsList = paymentMethodsUsed.map((method) => {
-      const methodName = modal.querySelector(
-        `.method-card[data-method="${method}"] .method-name`,
-      ).textContent;
-      const amountInput = modal.querySelector(`#${method}_amount`);
-      let amount = 0;
-
-      if (amountInput) {
-        amount = parseFloat(amountInput.value) || 0;
-      } else if (method === "cash") {
-        amount =
-          parseFloat(
-            modal
-              .querySelector(".amount")
-              .textContent.replace(/[^0-9.-]+/g, ""),
-          ) || 0;
-      }
-
-      return {
-        name: methodName,
-        amount: amount,
-      };
-    });
-
-    let methodsHtml = "";
-    methodsList.forEach((method) => {
-      methodsHtml += `<div class="detail">
-                <span>${method.name}:</span>
-                <span>${formatCurrency(method.amount)}</span>
-            </div>`;
-    });
-
-    // Agregar total
-    methodsHtml += `<div class="detail" style="border-top: 1px solid #e9ecef; margin-top: 0.5rem; padding-top: 0.5rem;">
-            <span><strong>Total:</strong></span>
-            <span><strong>${modal.querySelector(".amount").textContent}</strong></span>
-        </div>`;
-
-    modal.querySelector(".method-used").innerHTML = methodsHtml;
-
-    // Actualizar fecha y hora
-    const now = new Date();
-    modal.querySelector(".transaction-date").textContent = now.toLocaleString();
-
-    // Generar ID de transacción
-    const transId = `#PAY-${Math.floor(1000 + Math.random() * 9000)}-${now.getFullYear()}`;
-    modal.querySelector(".transaction-id").textContent = transId;
-
-    // Actualizar recibido por
-    if (receiverSelect) {
-      const receiverName =
-        receiverSelect.options[receiverSelect.selectedIndex].text;
-      modal.querySelector(".receiver-name").textContent = receiverName;
-    }
-
-    // Actualizar monto en confirmación
-    modal.querySelector(".receipt-amount").textContent =
-      modal.querySelector(".amount").textContent;
-  }
-
-  // Configurar eventos de los métodos de pago
-  methodCards.forEach((card) => {
-    card.addEventListener("click", () => {
-      if (
-        !multiplePayments &&
-        paymentMethodsUsed.length > 0 &&
-        !paymentMethodsUsed.includes(card.dataset.method)
-      ) {
-        showNotify(
-          "warning",
-          "Pago único",
-          'Activa "Pagos múltiples" para combinar métodos',
-        );
-        return;
-      }
-
-      // Validar combinación puntos-efectivo
-      if (
-        card.dataset.method === "points" &&
-        paymentMethodsUsed.length > 0 &&
-        !paymentMethodsUsed.includes("cash")
-      ) {
-        showNotify(
-          "error",
-          "Restricción",
-          "Los puntos solo pueden usarse con efectivo",
-        );
-        return;
-      }
-
-      if (!paymentMethodsUsed.includes(card.dataset.method)) {
-        paymentMethodsUsed.push(card.dataset.method);
-        card.classList.add("selected");
-
-        // Mostrar detalles del método
-        paymentDetails.forEach((detail) => (detail.style.display = "none"));
-        paymentMethodsUsed.forEach((method) => {
-          modal.querySelector(
-            `.payment-details[data-method="${method}"]`,
-          ).style.display = "block";
-        });
-      } else if (paymentMethodsUsed.length > 1) {
-        // Permitir quitar métodos solo si hay más de uno
-        const index = paymentMethodsUsed.indexOf(card.dataset.method);
-        paymentMethodsUsed.splice(index, 1);
-        card.classList.remove("selected");
-        modal.querySelector(
-          `.payment-details[data-method="${card.dataset.method}"]`,
-        ).style.display = "none";
-      }
-    });
-  });
-
-  // Configurar pagos múltiples
-  if (multiplePaymentsSwitch) {
-    multiplePaymentsSwitch.addEventListener("change", (e) => {
-      multiplePayments = e.target.checked;
-      if (multiplePayments) {
-        showNotify(
-          "info",
-          "Pagos múltiples",
-          "Ahora puedes combinar varios métodos de pago",
-        );
-      } else {
-        // Limpiar métodos adicionales si se desactiva
-        paymentMethodsUsed = paymentMethodsUsed.slice(0, 1);
-        methodCards.forEach((card) => {
-          if (!paymentMethodsUsed.includes(card.dataset.method)) {
-            card.classList.remove("selected");
-            modal.querySelector(
-              `.payment-details[data-method="${card.dataset.method}"]`,
-            ).style.display = "none";
-          }
-        });
-      }
-    });
-  }
-
-  // Navegación entre pasos
-  nextBtn.addEventListener("click", () => {
-    if (currentStep >= 3) return;
-
-    // Validar selección de método en paso 1
-    if (currentStep === 1 && paymentMethodsUsed.length === 0) {
-      showNotify(
-        "error",
-        "Selección requerida",
-        "Debes seleccionar al menos un método de pago",
-      );
-      return;
-    }
-
-    // Validar formularios en paso 2
-    if (currentStep === 2) {
-      let allValid = true;
-      paymentMethodsUsed.forEach((method) => {
-        const form = modal.querySelector(`#form-${method}`);
-        if (!form.checkValidity()) {
-          form.reportValidity();
-          allValid = false;
-        }
-      });
-
-      if (!allValid) return;
-
-      // Validar que la suma de montos coincida con el total
-      if (!validatePaymentAmounts()) {
-        showNotify(
-          "error",
-          "Monto incorrecto",
-          "La suma de los pagos no coincide con el total",
-        );
-        return;
-      }
-    }
-
-    currentStep++;
-    updateStepUI();
-  });
-
-  prevBtn.addEventListener("click", () => {
-    if (currentStep <= 1) return;
-
-    notyf.open({
-      type: "warning",
-      message:
-        "<strong>¿Regresar?</strong><br>Los cambios no guardados se perderán",
-      duration: 5000,
-      dismissible: true,
-      buttons: [
-        {
-          text: "Sí, regresar",
-          onClick: function () {
-            currentStep--;
-            updateStepUI();
-            notyf.dismissAll();
-          },
-        },
-        {
-          text: "Cancelar",
-          onClick: function () {
-            notyf.dismissAll();
-          },
-        },
-      ],
-    });
-  });
-
-  // Cálculo de cambio para efectivo
-  if (cashAmountInput && changeAmountDisplay) {
-    cashAmountInput.addEventListener("input", () => {
-      const amount = parseFloat(cashAmountInput.value) || 0;
-      const total =
-        parseFloat(
-          modal.querySelector(".amount").textContent.replace(/[^0-9.-]+/g, ""),
-        ) || 0;
-      const change = amount - total;
-      changeAmountDisplay.textContent = formatCurrency(change);
-    });
-  }
-
-  // Cálculo de conversión de puntos
-  if (pointsAmountInput && convertedAmountDisplay) {
-    pointsAmountInput.addEventListener("input", () => {
-      const points = parseFloat(pointsAmountInput.value) || 0;
-      const conversionRate = 0.1; // 1 punto = L 0.10
-      const converted = points * conversionRate;
-      convertedAmountDisplay.textContent = formatCurrency(converted);
-    });
-  }
-
-  // Finalizar pago
-  if (completeBtn) {
-    completeBtn.addEventListener("click", () => {
-      // Aquí iría la lógica para procesar el pago
-      showNotify(
-        "success",
-        "Pago completado",
-        "La transacción se ha procesado exitosamente",
-      );
-      $(modal).modal("hide");
-    });
-  }
-
-  // Inicializar componentes
-  initSelects();
-  updateStepUI();
-
-  // CSS para barra de progreso
-  const style = document.createElement("style");
-  style.textContent = `
-        .payment-steps::after {
-            width: var(--progress-width, 0%);
-        }
-        .payment-switch input[type="checkbox"] {
-            position: absolute;
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-        .payment-form-control {
-            padding-right: 2.5rem !important;
-            background-color: transparent !important;
-        }
-        .currency-symbol, .points-symbol {
-            pointer-events: none;
-        }
-        .step {
-            cursor: default !important;
-        }
-    `;
-  document.head.appendChild(style);
-}
-
-// Función para abrir el modal con datos específicos
-function openPaymentModal(type, amount, customer, id) {
-  const modal = $("#modal_pagos_unificado");
-
-  // Configurar según tipo (factura/compra)
-  if (type === "factura") {
-    modal.find("#factura-options").show();
-    modal.find(".method-card.premium").show();
-    modal.find('input[name="tipo_operacion"]').val("factura");
-    modal.find("#factura_id").val(id);
-  } else {
-    modal.find("#factura-options").hide();
-    modal.find(".method-card.premium").hide();
-    modal.find('input[name="tipo_operacion"]').val("compra");
-    modal.find("#compra_id").val(id);
-  }
-
-  // Establecer datos
-  modal.find("#customer-name-payment").text(customer);
-  modal.find("#customer_payment_id").val(id);
-  modal.find(".amount").text(formatCurrency(amount));
-
-  // Resetear modal
-  modal.find(".step").removeClass("active");
-  modal.find('.step[data-step="1"]').addClass("active");
-  modal.find(".payment-step").removeClass("active");
-  modal.find('.payment-step[data-step-content="1"]').addClass("active");
-  modal.find(".payment-btn-prev").prop("disabled", true);
-  modal.find(".payment-btn-next").show();
-  modal.find(".payment-btn-complete").hide();
-
-  // Seleccionar efectivo por defecto
-  modal.find(".method-card").removeClass("selected");
-  modal.find('.method-card[data-method="cash"]').addClass("selected");
-  modal.find(".payment-details").hide();
-  modal.find('.payment-details[data-method="cash"]').show();
-
-  // Resetear pagos múltiples
-  modal
-    .find("#pagos_multiples_switch")
-    .prop("checked", false)
-    .trigger("change");
-
-  // Mostrar modal
-  modal.modal("show");
-
-  // Inicializar si no está inicializado
-  if (!modal.data("initialized")) {
-    initPaymentModal();
-    modal.data("initialized", true);
-  }
-}
-
-// Uso: openPaymentModal('factura', 1250.00, 'Cliente Ejemplo', 12345);
 //FIN PAGOS
 
 // INICIO DETECCIÓN DE CIERRE DE NAVEGADOR
@@ -1141,28 +738,37 @@ function moneyCell(data, type) {
   var titleEl = modal.querySelector(".iv-title");
   var openBtn = modal.querySelector(".iv-open");
   var dlBtn = modal.querySelector(".iv-download");
-  var closeBtn = modal.querySelector(".iv-close");
+  const estado = modal.querySelector('[data-iv-estado]');
+  const reducir = modal.querySelector('[data-iv-zoom="-1"]');
+  const ampliar = modal.querySelector('[data-iv-zoom="1"]');
+  let fotoDisponible = false;
+  let lecturaImagen = 0;
 
-  function showModal() {
-    if (window.bootstrap && window.bootstrap.Modal) {
+  var detalle = modal.querySelector(".iv-detail");
+  var zoom = 1;
+  var entrada;
+  function showModal(control) {
+    entrada = control;
+    if (window.jQuery?.fn.modal) {
+      jQuery(modal).modal({backdrop:"static",keyboard:true,show:false}).modal("show",control);
+    } else if (window.bootstrap?.Modal) {
       if (!window.__ivModal) {
-        window.__ivModal = new bootstrap.Modal(modal, { keyboard: true });
+        window.__ivModal = new bootstrap.Modal(modal, { backdrop: "static", keyboard: true });
       }
-      window.__ivModal.show();
-    } else if (window.jQuery) {
-      jQuery(modal).modal("show"); // BS4
+      window.__ivModal.show(control);
     }
   }
 
   function hideModal() {
-    if (window.bootstrap && window.bootstrap.Modal && window.__ivModal) {
-      window.__ivModal.hide();
-    } else if (window.jQuery) {
-      jQuery(modal).modal("hide"); // BS4
-    }
+    if (window.jQuery?.fn.modal) jQuery(modal).modal("hide");
+    else window.__ivModal?.hide();
   }
 
-  if (closeBtn) closeBtn.addEventListener("click", hideModal);
+  function actualizarZoom() {
+    reducir.disabled = !fotoDisponible || zoom <= 1;
+    ampliar.disabled = !fotoDisponible || zoom >= 3;
+    imgEl.style.setProperty("--izzy-image-zoom", zoom);
+  }
 
   // Utilidad: mismo origen
   function isSameOrigin(url) {
@@ -1197,66 +803,10 @@ function moneyCell(data, type) {
 
     e.preventDefault();
 
-    var src = trigger.getAttribute("data-iv-src");
-    var title = trigger.getAttribute("data-iv-title") || "Vista de imagen";
-    var fallback = trigger.getAttribute("data-iv-fallback") || "";
-
-    if (!src) return;
-
-    // limpiar y setear datos
-    imgEl.src = "";
-    imgEl.alt = title;
-    titleEl.textContent = title;
-
-    imgEl.onerror = null;
-    imgEl.addEventListener("error", function onErr() {
-      imgEl.removeEventListener("error", onErr);
-      if (fallback && imgEl.src !== fallback) imgEl.src = fallback;
+    window.ImageViewer.open({
+      src: trigger.dataset.ivSrc, title: trigger.dataset.ivTitle, fallback: trigger.dataset.ivFallback,
+      detail: trigger.dataset.ivDetail, control: trigger,
     });
-
-    imgEl.src = src;
-
-    // Botón Abrir (siempre en pestaña nueva)
-    if (openBtn) {
-      openBtn.setAttribute("href", src);
-      openBtn.setAttribute("target", "_blank");
-      openBtn.setAttribute("rel", "noopener");
-    }
-
-    // Botón Descargar
-    if (dlBtn) {
-      var fileName = (src.split("/").pop() || "imagen.jpg").split("?")[0];
-
-      // Quitar target del botón de descarga para evitar abrir en misma pestaña
-      dlBtn.removeAttribute("target");
-      dlBtn.setAttribute("href", src);
-      dlBtn.setAttribute("download", fileName);
-
-      // Handler de descarga robusto
-      dlBtn.onclick = async function (ev) {
-        ev.preventDefault();
-        // Si es mismo origen, forzamos descarga via blob
-        if (isSameOrigin(src)) {
-          try {
-            await forceDownloadSameOrigin(src, fileName);
-          } catch (err) {
-            // fallback si falla
-            const a = document.createElement("a");
-            a.href = src;
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-          }
-        } else {
-          // Cross-origin: no se puede forzar sin cabeceras en el servidor
-          // Mejor abrir en nueva pestaña para no reemplazar la actual
-          window.open(src, "_blank", "noopener");
-        }
-      };
-    }
-
-    showModal();
   });
 
   // Accesibilidad: abrir con Enter/Espacio sobre .iv-trigger
@@ -1293,25 +843,59 @@ function moneyCell(data, type) {
     );
   }
 
-  // API opcional
+  for (const btn of modal.querySelectorAll("[data-iv-zoom]")) {
+    btn.addEventListener("click", () => {
+      if (!fotoDisponible) return;
+      zoom = Math.max(1, Math.min(3, zoom + Number(btn.dataset.ivZoom) * .25));
+      actualizarZoom();
+    });
+  }
+  const restaura = () => {
+    lecturaImagen++;
+    if (entrada?.isConnected) entrada.focus({preventScroll:true});
+  };
+  if (window.jQuery) jQuery(modal).on("hidden.bs.modal",restaura);
+  else modal.addEventListener("hidden.bs.modal",restaura);
   window.ImageViewer = {
     open: async function ({
       src,
       title = "Vista de imagen",
-      fallback = "",
+      fallback = "", detail = "", control = document.activeElement,
     } = {}) {
-      if (!src) return;
-      imgEl.src = "";
+      const lectura = ++lecturaImagen;
+      fotoDisponible = false;
+      zoom = 1;
+      actualizarZoom();
+      imgEl.hidden = true;
+      for (const enlace of [openBtn,dlBtn]) {
+        enlace?.removeAttribute('href');
+        enlace?.setAttribute('aria-disabled','true');
+      }
+      if (detalle) detalle.textContent = detail || "Vista ampliada de la imagen";
+      imgEl.removeAttribute("src");
       imgEl.alt = title;
       titleEl.textContent = title;
 
-      imgEl.onerror = null;
-      imgEl.addEventListener("error", function onErr() {
-        imgEl.removeEventListener("error", onErr);
-        if (fallback && imgEl.src !== fallback) imgEl.src = fallback;
-      });
-
+      const sinFoto = () => izzyEstadoListado(estado,'vacio','Imagen no disponible','Este registro no tiene una fotografía para ampliar o descargar.','fa-image');
+      const esReferencia = src && fallback && new URL(src,location.href).href === new URL(fallback,location.href).href;
+      if (!src || esReferencia) sinFoto();
+      else izzyEstadoListado(estado,'cargando','Cargando imagen…','','fa-image');
+      showModal(control);
+      if (!src || esReferencia) return;
       imgEl.src = src;
+      try {
+        await imgEl.decode();
+      } catch {
+        if (lectura === lecturaImagen) sinFoto();
+        return;
+      }
+      if (lectura !== lecturaImagen) return;
+      fotoDisponible = true;
+      imgEl.hidden = false;
+      estado.hidden = true;
+      actualizarZoom();
+      openBtn?.removeAttribute('aria-disabled');
+      dlBtn?.removeAttribute('aria-disabled');
 
       if (openBtn) {
         openBtn.setAttribute("href", src);
@@ -1326,6 +910,7 @@ function moneyCell(data, type) {
         dlBtn.setAttribute("download", name);
         dlBtn.onclick = async function (ev) {
           ev.preventDefault();
+          if (!fotoDisponible) return;
           if (isSameOrigin(src)) {
             try {
               await forceDownloadSameOrigin(src, name);
@@ -1343,11 +928,72 @@ function moneyCell(data, type) {
         };
       }
 
-      showModal();
     },
     close: hideModal,
   };
 })();
+
+window.izzyEstadoListado = function (contenedor, estado, titulo, descripcion = '', icono = '') {
+  const iconos = {cargando:'fa-hourglass-half', vacio:'fa-inbox', error:'fa-exclamation-circle',
+    activo:'fa-check-circle', inactivo:'fa-power-off'};
+  const simbolo = document.createElement('i');
+  simbolo.className = 'fas ' + (icono || iconos[estado]);
+  simbolo.setAttribute('aria-hidden','true');
+  const texto = document.createElement('strong');
+  texto.textContent = titulo;
+  contenedor.dataset.estado = estado;
+  contenedor.replaceChildren(simbolo, texto);
+  if (descripcion) {
+    const detalle = document.createElement('p');
+    detalle.textContent = descripcion;
+    contenedor.append(detalle);
+  }
+  contenedor.hidden = false;
+};
+
+window.izzyPaginaListado = function (dialogo, registros, pagina, porPagina, cambiar, unidad = 'registros') {
+  const contador = dialogo.querySelector('[data-listado-contador]');
+  const nav = dialogo.querySelector('[data-listado-paginas]');
+  const ultima = Math.max(1,Math.ceil(registros.length / porPagina));
+  const actual = Math.min(Math.max(1,pagina),ultima);
+  const inicio = (actual - 1) * porPagina;
+  const fin = Math.min(inicio + porPagina,registros.length);
+  contador.textContent = registros.length ? (inicio + 1) + '–' + fin + ' de ' + registros.length + ' ' + unidad : '0 ' + unidad;
+  const foco = nav.contains(document.activeElement);
+  const boton = (destino, etiqueta, icono = '', deshabilitado = false) => {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'btn btn-sm';
+    control.disabled = deshabilitado;
+    control.setAttribute('aria-label', etiqueta);
+    if (icono) {
+      control.title = etiqueta;
+      const simbolo = document.createElement('i');
+      simbolo.className = 'fas ' + icono;
+      simbolo.setAttribute('aria-hidden','true');
+      control.append(simbolo);
+    } else {
+      control.textContent = destino;
+      if (destino === actual) control.setAttribute('aria-current','page');
+    }
+    control.addEventListener('click', () => cambiar(destino));
+    return control;
+  };
+  nav.replaceChildren();
+  if (ultima > 1) {
+    const paginasVisibles = matchMedia('(max-width:575px)').matches ? 3 : 5;
+    const primeraVisible = Math.max(1, Math.min(actual - Math.floor(paginasVisibles / 2), ultima - paginasVisibles + 1));
+    nav.append(boton(1,'Primera página','fa-angle-double-left',actual === 1),
+      boton(actual - 1,'Página anterior','fa-angle-left',actual === 1));
+    for (let p = primeraVisible; p < primeraVisible + paginasVisibles && p <= ultima; p++) {
+      nav.append(boton(p,'Página ' + p));
+    }
+    nav.append(boton(actual + 1,'Página siguiente','fa-angle-right',actual === ultima),
+      boton(ultima,'Última página','fa-angle-double-right',actual === ultima));
+    if (foco) nav.querySelector('[aria-current]').focus({preventScroll:true});
+  }
+  return registros.slice(inicio,fin);
+};
 
 /* Exportación contable. El worker devuelve los bytes sin convertirlos a Base64. */
 window.izzyGenerateAccountingPdf = function ({kind, rows, filters, loadLogo, button, workerUrl}) {

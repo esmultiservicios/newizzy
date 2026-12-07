@@ -1,4 +1,24 @@
-<script>
+(() => {
+const lecturas = new Set(["getAperturaCajaUsuario.php", "getSaldoRetiroCaja.php", "getCuadreDiaCaja.php", "editarCajas.php", "getRetirosCaja.php", "getDesgloseGananciaCaja.php", "getClientesCXC.php", "getFacturador.php", "getColaboradores.php", "editarClientes.php", "getISV.php", "getIsvConfig.php", "getProductoBarCode.php", "getFacturarCeroAlmacen.php", "getCotizacionParaFactura.php", "getTipoFacturaReporte.php", "getDraftBills.php", "getTipoDocumento.php", "getEstadoFacturaCredito.php", "getConfigFacturaExtras.php", "listarFacturasRecurrentes.php", "getConfigFactura.php", "llenarDataTableClientes.php", "obtenerFacturaNotaCredito.php", "get_image.php"]);
+window.IzzyRegistrarVista('facturas', (ambito, ciclo) => {
+const $ = ambito.$;
+let __IZZY_FACTURAS_MODAL_DIV_PREMIUM__, __controlModalesCajaFacturaRegistrado, __eventosCajaFacturaRegistrados, __eventosCuadreCajaFacturaRegistrados, __facturaAjaxEnCurso, __facturaProcesando, __facturaWatchdogCancel, __izzyCajaFacturasLive, __refrescandoCajaFacturaRetiro, __sincronizacionEstadoCajaFacturaRegistrada, __ultimoRefreshCajaFacturaRetiro;
+ciclo.operacion = () => __facturaProcesando || __facturaAjaxEnCurso;
+ciclo.editado = () => [...ambito.raiz.querySelectorAll('#invoice-form input[name="productos_id[]"], #invoice-form #facturas_id')]
+    .some(campo => campo.value !== '' && Number(campo.value) > 0);
+for (const [nombre, fn] of Object.entries({limpiarTablaFactura, cleanFooterValueBill, resetRow, setTipoFactura})) {
+    const anterior = window[nombre];
+    window[nombre] = fn;
+    ambito.limpiar(() => {
+        if (anterior === undefined) delete window[nombre];
+        else window[nombre] = anterior;
+    });
+}
+ambito.limpiar(() => {
+    for (const clave of ['cargarFacturaEnFormulario','IZZYFacturasModalUI','IZZYNotaCredito','IzzyVistaClientePendiente']) {
+        delete window[clave];
+    }
+});
 //FAactura.php - js de las facturas escritorio
 $(() => {
      // Evento para el botón de Generar Reporte
@@ -60,15 +80,11 @@ var row = 0;
 $(() => {
     getCajero();
     getConsumidorFinal();
-    cargarEstadoCajaUsuario(false).always(function () {
-        validarAperturaCajaUsuario();
-    });
+    validarAperturaCajaUsuario();
     getBanco();
-    getTotalFacturasDisponibles();
     getReporteCotizacion();
     getReporteFactura();
     getEstadoFacturaCredito();
-    getCollaboradoresModalPagoFacturas();
     getFacturador();
     getVendedores();
     getClientesFacturasCXC();
@@ -111,44 +127,35 @@ function cargarEstadoCajaUsuario(forzar) {
         return izzyCajaUsuarioCache.solicitud;
     }
 
-    izzyCajaUsuarioCache.solicitud = $.ajax({
-        type: 'POST',
-        url: url
-    }).done(function(registro) {
-        try {
-            var valores = (typeof registro === 'string') ? JSON.parse(registro) : registro;
-            izzyCajaUsuarioCache.estado = parseInt(valores[0] || 2, 10);
-            izzyCajaUsuarioCache.apertura_id = parseInt(valores[1] || 0, 10);
-            izzyCajaUsuarioCache.cargado = true;
-            actualizarDisponibilidadRecurrenteFactura();
-        } catch (e) {
-            izzyCajaUsuarioCache.estado = 2;
-            izzyCajaUsuarioCache.apertura_id = 0;
-            izzyCajaUsuarioCache.cargado = true;
-            actualizarDisponibilidadRecurrenteFactura();
-        }
-    }).always(function() {
+    izzyCajaUsuarioCache.solicitud = consultarCajaFacturacion().always(function () {
         izzyCajaUsuarioCache.solicitud = null;
     });
-
     return izzyCajaUsuarioCache.solicitud;
 }
+
+ambito.escuchar(document, 'izzy:caja-fiscal', evento => {
+    const registro = evento.detail;
+    izzyCajaUsuarioCache.estado = Number(registro?.[0] ?? 2);
+    izzyCajaUsuarioCache.apertura_id = Number(registro?.[1] ?? 0);
+    izzyCajaUsuarioCache.cargado = true;
+    actualizarDisponibilidadRecurrenteFactura();
+});
 
 // La caja puede cerrarse desde otra pestaña. Al volver a Facturas,
 // y periódicamente en primer plano, renovar el estado sin recargar la vista.
 (function() {
-    if (window.__izzyCajaFacturasLive) return;
-    window.__izzyCajaFacturasLive = true;
+    if (__izzyCajaFacturasLive) return;
+    __izzyCajaFacturasLive = true;
     function verificarCaja() {
         if (document.hidden || !document.getElementById('invoice-form')) return;
         if (izzyCajaUsuarioCache.solicitud) return;
-        cargarEstadoCajaUsuario(true);
+        validarAperturaCajaUsuario();
     }
-    window.addEventListener('focus', verificarCaja);
-    document.addEventListener('visibilitychange', function() {
+    ambito.escuchar(window, 'focus', verificarCaja);
+    ambito.escuchar(document, 'visibilitychange', function() {
         if (!document.hidden) verificarCaja();
     });
-    window.setInterval(verificarCaja, 15000);
+
 })();
 
 function getConsultarAperturaCaja() {
@@ -202,8 +209,8 @@ function sincronizarEstadoCajaFacturacion() {
     });
 }
 
-if (!window.__sincronizacionEstadoCajaFacturaRegistrada) {
-    window.__sincronizacionEstadoCajaFacturaRegistrada = true;
+if (!__sincronizacionEstadoCajaFacturaRegistrada) {
+    __sincronizacionEstadoCajaFacturaRegistrada = true;
 
     $(document)
         .off('ajaxComplete.sincronizarCajaFactura')
@@ -219,7 +226,7 @@ if (!window.__sincronizacionEstadoCajaFacturaRegistrada) {
 
             // El formulario general ya mostró la notificación. Aquí solamente
             // sincronizamos el estado confirmado por el servidor y la interfaz.
-            setTimeout(function () {
+            ambito.timeout(function () {
                 sincronizarEstadoCajaFacturacion();
             }, 150);
         });
@@ -485,18 +492,18 @@ function asegurarModalesCajaFacturaEstaticos() {
 function refrescarCajaFacturaDespuesDeRetiro(origen) {
     var ahora = new Date().getTime();
 
-    if (window.__refrescandoCajaFacturaRetiro) {
+    if (__refrescandoCajaFacturaRetiro) {
         return;
     }
 
-    if (window.__ultimoRefreshCajaFacturaRetiro && (ahora - window.__ultimoRefreshCajaFacturaRetiro) < 1200) {
+    if (__ultimoRefreshCajaFacturaRetiro && (ahora - __ultimoRefreshCajaFacturaRetiro) < 1200) {
         return;
     }
 
-    window.__refrescandoCajaFacturaRetiro = true;
-    window.__ultimoRefreshCajaFacturaRetiro = ahora;
+    __refrescandoCajaFacturaRetiro = true;
+    __ultimoRefreshCajaFacturaRetiro = ahora;
 
-    setTimeout(function () {
+    ambito.timeout(function () {
         if (typeof cargarCajaFactura === 'function') {
             cargarCajaFactura();
         }
@@ -521,14 +528,14 @@ function refrescarCajaFacturaDespuesDeRetiro(origen) {
             refrescarDesgloseGananciaCaja();
         }
 
-        setTimeout(function () {
-            window.__refrescandoCajaFacturaRetiro = false;
+        ambito.timeout(function () {
+            __refrescandoCajaFacturaRetiro = false;
         }, 1200);
     }, 250);
 }
 
-if (!window.__controlModalesCajaFacturaRegistrado) {
-    window.__controlModalesCajaFacturaRegistrado = true;
+if (!__controlModalesCajaFacturaRegistrado) {
+    __controlModalesCajaFacturaRegistrado = true;
 
     $(document).ready(function () {
         asegurarModalesCajaFacturaEstaticos();
@@ -572,10 +579,10 @@ if (!window.__controlModalesCajaFacturaRegistrado) {
    Estos eventos usan captura para que no los bloquee otro JS.
    ========================================================= */
 
-if (!window.__eventosCajaFacturaRegistrados) {
-    window.__eventosCajaFacturaRegistrados = true;
+if (!__eventosCajaFacturaRegistrados) {
+    __eventosCajaFacturaRegistrados = true;
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-retirar');
 
         if (!boton) {
@@ -597,7 +604,7 @@ if (!window.__eventosCajaFacturaRegistrados) {
         abrirRetiroCajaDesdeFactura(data);
     }, true);
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-cerrar');
 
         if (!boton) {
@@ -619,7 +626,7 @@ if (!window.__eventosCajaFacturaRegistrados) {
         cerrarCajaDesdeFactura(data);
     }, true);
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-comprobante');
 
         if (!boton) {
@@ -645,7 +652,7 @@ if (!window.__eventosCajaFacturaRegistrados) {
         }
     }, true);
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-retiros-detalle');
 
         if (!boton) {
@@ -667,7 +674,7 @@ if (!window.__eventosCajaFacturaRegistrados) {
         cargarDetalleRetirosCaja(data.apertura_id, 'caja');
     }, true);
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-ganancia');
 
         if (!boton) {
@@ -1252,7 +1259,7 @@ function cargarCajaFactura() {
     $('#modalRetiroCaja')
         .off('shown.bs.modal.cajaFactura')
         .on('shown.bs.modal.cajaFactura', function () {
-            setTimeout(function () {
+            ambito.timeout(function () {
                 $('#retiro_monto_efectivo').trigger('focus').select();
             }, 150);
         });
@@ -1893,7 +1900,7 @@ function imprimirCuadreDiaCajaFactura() {
     );
     ventana.document.close();
 
-    setTimeout(function () {
+    ambito.timeout(function () {
         ventana.focus();
         ventana.print();
     }, 400);
@@ -1903,10 +1910,10 @@ function imprimirCuadreDiaCajaFactura() {
    EVENTOS DEL CUADRE DESDE FACTURACIÓN
    ========================================================= */
 
-if (!window.__eventosCuadreCajaFacturaRegistrados) {
-    window.__eventosCuadreCajaFacturaRegistrados = true;
+if (!__eventosCuadreCajaFacturaRegistrados) {
+    __eventosCuadreCajaFacturaRegistrados = true;
 
-    document.addEventListener('click', function (e) {
+    ambito.escuchar(document, 'click', function (e) {
         var boton = e.target.closest('#dataTableCajaFactura .btn-cf-cuadre-dia');
 
         if (!boton) {
@@ -1969,7 +1976,7 @@ if (!window.__eventosCuadreCajaFacturaRegistrados) {
     $(document)
         .off('shown.bs.modal.cuadreCajaFactura', '#modalCajaFactura')
         .on('shown.bs.modal.cuadreCajaFactura', '#modalCajaFactura', function () {
-            setTimeout(function () {
+            ambito.timeout(function () {
                 agregarBotonCuadreDiaCajaFactura();
             }, 250);
         });
@@ -1999,7 +2006,7 @@ if (!window.__eventosCuadreCajaFacturaRegistrados) {
                 url.indexOf('reintegrarretirocaja') !== -1
             )
         ) {
-            setTimeout(function () {
+            ambito.timeout(function () {
                 refrescarCuadreDiaCajaFactura();
             }, 400);
         }
@@ -2012,7 +2019,7 @@ if (!window.__eventosCuadreCajaFacturaRegistrados) {
    Por si la tabla ya está dibujada cuando este bloque carga.
    ========================================================= */
 
-setTimeout(function () {
+ambito.timeout(function () {
     agregarBotonCuadreDiaCajaFactura();
 }, 600);
 
@@ -2207,7 +2214,7 @@ function cargarDetalleRetirosCaja(apertura_id, modo) {
         backdrop: 'static'
     });
 
-    setTimeout(function () {
+    ambito.timeout(function () {
         $.ajax({
             type: 'POST',
             url: '<?php echo SERVERURL;?>core/caja/getRetirosCaja.php',
@@ -2473,7 +2480,7 @@ function abrirModalReintegroRetiroCaja(caja_retiros_id, apertura_id, monto) {
     $('#modalReintegroRetiroCaja')
         .off('shown.bs.modal.cajaFactura')
         .on('shown.bs.modal.cajaFactura', function () {
-            setTimeout(function () {
+            ambito.timeout(function () {
                 $('#reintegro_monto').trigger('focus').select();
             }, 150);
         });
@@ -3223,18 +3230,18 @@ function validarFacturaAntesDeEnviar() {
      ajaxComplete/ajaxError de addFacturaAjax.php/addFacturaOpenAjax.php.
 ========================================================= */
 
-window.__facturaProcesando = false;
-window.__facturaAjaxEnCurso = false;
-window.__facturaWatchdogCancel = null;
+__facturaProcesando = false;
+__facturaAjaxEnCurso = false;
+__facturaWatchdogCancel = null;
 
 function setEstadoProcesandoFactura(activo) {
-    window.__facturaProcesando = activo === true;
+    __facturaProcesando = activo === true;
 
     var $botonesFactura = $('#reg_factura, #guardar_factura');
 
-    $botonesFactura.prop('disabled', window.__facturaProcesando);
+    $botonesFactura.prop('disabled', __facturaProcesando);
 
-    if (window.__facturaProcesando) {
+    if (__facturaProcesando) {
         $botonesFactura.addClass('disabled');
     } else {
         $botonesFactura.removeClass('disabled');
@@ -3264,8 +3271,8 @@ function hayModalConfirmacionFacturaVisible() {
 }
 
 function desbloquearFacturaSiNoHayAjax(origen) {
-    setTimeout(function () {
-        if (window.__facturaAjaxEnCurso === true) {
+    ambito.timeout(function () {
+        if (__facturaAjaxEnCurso === true) {
             return;
         }
 
@@ -3274,34 +3281,34 @@ function desbloquearFacturaSiNoHayAjax(origen) {
 }
 
 function iniciarVigilanciaCancelacionFactura() {
-    if (window.__facturaWatchdogCancel) {
-        clearInterval(window.__facturaWatchdogCancel);
-        window.__facturaWatchdogCancel = null;
+    if (__facturaWatchdogCancel) {
+        ambito.cancelarIntervalo(__facturaWatchdogCancel);
+        __facturaWatchdogCancel = null;
     }
 
     var intentos = 0;
 
-    window.__facturaWatchdogCancel = setInterval(function () {
+    __facturaWatchdogCancel = ambito.intervalo(function () {
         intentos++;
 
-        if (window.__facturaAjaxEnCurso === true) {
-            clearInterval(window.__facturaWatchdogCancel);
-            window.__facturaWatchdogCancel = null;
+        if (__facturaAjaxEnCurso === true) {
+            ambito.cancelarIntervalo(__facturaWatchdogCancel);
+            __facturaWatchdogCancel = null;
             return;
         }
 
-        if (window.__facturaProcesando === true && !hayModalConfirmacionFacturaVisible() && intentos >= 2) {
-            clearInterval(window.__facturaWatchdogCancel);
-            window.__facturaWatchdogCancel = null;
+        if (__facturaProcesando === true && !hayModalConfirmacionFacturaVisible() && intentos >= 2) {
+            ambito.cancelarIntervalo(__facturaWatchdogCancel);
+            __facturaWatchdogCancel = null;
             setEstadoProcesandoFactura(false);
             return;
         }
 
         if (intentos >= 60) {
-            clearInterval(window.__facturaWatchdogCancel);
-            window.__facturaWatchdogCancel = null;
+            ambito.cancelarIntervalo(__facturaWatchdogCancel);
+            __facturaWatchdogCancel = null;
 
-            if (window.__facturaAjaxEnCurso !== true) {
+            if (__facturaAjaxEnCurso !== true) {
                 setEstadoProcesandoFactura(false);
             }
         }
@@ -3314,7 +3321,7 @@ $(document)
         var url = settings && settings.url ? settings.url : '';
 
         if (esAjaxFacturaUrl(url)) {
-            window.__facturaAjaxEnCurso = true;
+            __facturaAjaxEnCurso = true;
             setEstadoProcesandoFactura(true);
         }
     })
@@ -3322,12 +3329,12 @@ $(document)
         var url = settings && settings.url ? settings.url : '';
 
         if (esAjaxFacturaUrl(url)) {
-            window.__facturaAjaxEnCurso = false;
+            __facturaAjaxEnCurso = false;
             setEstadoProcesandoFactura(false);
 
-            if (window.__facturaWatchdogCancel) {
-                clearInterval(window.__facturaWatchdogCancel);
-                window.__facturaWatchdogCancel = null;
+            if (__facturaWatchdogCancel) {
+                ambito.cancelarIntervalo(__facturaWatchdogCancel);
+                __facturaWatchdogCancel = null;
             }
         }
     });
@@ -3335,7 +3342,7 @@ $(document)
 $(document)
     .off('click.facturaCancelarConfirmacion')
     .on('click.facturaCancelarConfirmacion', '.swal-button--cancel, .swal2-cancel, .bootbox .btn-secondary, .bootbox .btn-default, [data-dismiss="modal"]', function () {
-        if (window.__facturaProcesando === true && window.__facturaAjaxEnCurso !== true) {
+        if (__facturaProcesando === true && __facturaAjaxEnCurso !== true) {
             desbloquearFacturaSiNoHayAjax('cancel-click');
         }
     });
@@ -3344,7 +3351,7 @@ $(document)
     .off('keyup.facturaCancelarConfirmacion')
     .on('keyup.facturaCancelarConfirmacion', function (e) {
         if (e.key === 'Escape' || e.keyCode === 27) {
-            if (window.__facturaProcesando === true && window.__facturaAjaxEnCurso !== true) {
+            if (__facturaProcesando === true && __facturaAjaxEnCurso !== true) {
                 desbloquearFacturaSiNoHayAjax('escape');
             }
         }
@@ -3366,7 +3373,7 @@ function prepararEnvioFacturaAjax(actionUrl) {
 }
 
 function ProcesarFactura(){
-    if (window.__facturaProcesando === true) {
+    if (__facturaProcesando === true) {
         showNotify('warning', 'Proceso en curso', 'La factura ya se está procesando. Espere un momento.');
         return;
     }
@@ -3390,7 +3397,7 @@ $('#guardar_factura').off('click').on('click', function(e) {
 });
 
 function GuardarFactura(){
-    if (window.__facturaProcesando === true) {
+    if (__facturaProcesando === true) {
         showNotify('warning', 'Proceso en curso', 'La factura ya se está procesando. Espere un momento.');
         return;
     }
@@ -3519,7 +3526,7 @@ var listar_clientes_factura_buscar = function() {
 
     table_clientes_factura_buscar.search('').draw();
 
-    setTimeout(function() {
+    ambito.timeout(function() {
         $('#modal_buscar_clientes_facturacion .dataTables_filter input').trigger('focus');
     }, 200);
 
@@ -3613,7 +3620,7 @@ function abrirEditarClienteDesdeFacturacion(data) {
                 getMunicipiosClientes(respuesta.municipios_id);
             }
 
-            setTimeout(function() {
+            ambito.timeout(function() {
                 $('#formClientes #municipio_cliente').val(respuesta.municipios_id || '');
 
                 if ($.fn.izzySelect2Bridge) {
@@ -3694,7 +3701,7 @@ function abrirEditarClienteDesdeFacturacion(data) {
             $('#modal_registrar_clientes')
                 .off('shown.bs.modal.editarClienteFactura')
                 .on('shown.bs.modal.editarClienteFactura', function() {
-                    setTimeout(function() {
+                    ambito.timeout(function() {
                         $('#formClientes #nombre_clientes').trigger('focus').select();
                     }, 150);
                 });
@@ -3708,7 +3715,7 @@ function abrirEditarClienteDesdeFacturacion(data) {
                     if ($('#modal_buscar_clientes_facturacion').hasClass('show')) {
                         listar_clientes_factura_buscar();
 
-                        setTimeout(function() {
+                        ambito.timeout(function() {
                             $('#modal_buscar_clientes_facturacion .dataTables_filter input').trigger('focus');
                         }, 300);
                     }
@@ -4222,11 +4229,12 @@ function generarFilaFactura(count) {
 }
 
 function limpiarTablaFactura() {
+    document.getElementById('invoice-form')?.dispatchEvent(new Event('izzy:form-baseline',{bubbles:true}));
     $("#invoice-form #invoiceItem > tbody").empty();
     let count = 0;
     $('#invoiceItem').append(generarFilaFactura(count));
     $('#invoice-form #bill_row, #bill_row').val(count);
-    $("#invoice-form .tableFixHead").scrollTop($(document).height());
+    $("#invoice-form .tableFixHead").scrollTop(function () { return this.scrollHeight; });
     enfocarFilaFactura(count);
 }
 
@@ -4239,7 +4247,7 @@ function limpiarTablaFacturaDetalles(count) {
     $("#invoice-form #invoiceItem > tbody").empty();
     $('#invoiceItem').append(generarFilaFactura(count));
     $('#invoice-form #bill_row, #bill_row').val(count);
-    $("#invoice-form .tableFixHead").scrollTop($(document).height());
+    $("#invoice-form .tableFixHead").scrollTop(function () { return this.scrollHeight; });
     enfocarFilaFactura(count);
 }
 
@@ -4247,7 +4255,7 @@ function addRowFacturas() {
     let count = obtenerSiguienteIndiceFilaFactura();
     $('#invoiceItem').append(generarFilaFactura(count));
     $('#invoice-form #bill_row, #bill_row').val(count);
-    $("#invoice-form .tableFixHead").scrollTop($(document).height());
+    $("#invoice-form .tableFixHead").scrollTop(function () { return this.scrollHeight; });
     enfocarFilaFactura(count);
     return count;
 }
@@ -4407,7 +4415,7 @@ function asegurarFilaVaciaFinalFactura() {
 }
 
 function enfocarFilaFactura(rowIndex) {
-    setTimeout(function () {
+    ambito.timeout(function () {
         $('#invoice-form #invoiceItem #bar-code-id_' + rowIndex).trigger('focus').select();
     }, 50);
 }
@@ -4723,7 +4731,7 @@ function actualizarLabelsISVFactura() {
 
 /* Ejecutar al cargar la vista */
 $(() => {
-    setTimeout(function () {
+    ambito.timeout(function () {
         actualizarLabelsISVFactura();
     }, 300);
 });
@@ -4907,6 +4915,7 @@ $(function () {
 // Recalculador general
 // =====================
 function calculateTotalFacturas() {
+    var productosPantalla = [];
     if (typeof actualizarLabelsISVFactura === 'function') {
         actualizarLabelsISVFactura();
     }
@@ -4930,6 +4939,9 @@ function calculateTotalFacturas() {
         var lineBase = price * quantity; // sin ISV, sin descuento
 
         $('#total_' + id).val(customRound(lineBase - discount).toFixed(4));
+
+        var nombre = $('#productName_' + id).val();
+        if (nombre) productosPantalla.push({nombre, cantidad:quantity, descuento:discount, importe:Math.max(0, lineBase - discount)});
 
         totalAmount   += lineBase;
         totalGeneral  += lineBase;
@@ -4974,6 +4986,9 @@ function calculateTotalFacturas() {
     var cambioDolar = parseFloat($('#cambioBill').val()) || 1;
 
     $('#totalHNLBill').val(customRound(parseFloat(totalAftertax * cambioDolar).toFixed(2)));
+    var pantalla = {productos:productosPantalla, subtotal:totalAmount, descuento:totalDiscount, isv15:totalISV1, isv18:totalISV2, total};
+    if (window.IzzyPantallaCliente) window.IzzyPantallaCliente.actualizar(pantalla);
+    else window.IzzyVistaClientePendiente = pantalla;
 }
 
 function customRound(number) {
@@ -5440,8 +5455,8 @@ function obtenerPorcentajeISVFacturaEscritorio(isvId) {
     porcentaje = parseFloat(fetchISVPercentSync(isvId)) || 0;
   }
 
-  if (porcentaje <= 0 && typeof getPorcentajeISV === 'function' && isvId === 1) {
-    porcentaje = parseFloat(getPorcentajeISV('Facturas')) || 0;
+  if (porcentaje <= 0 && isvId === 1) {
+    porcentaje = ISV_CACHE[1]?.valor || 0;
   }
 
   // Fallback seguro para no romper vista previa si la consulta global no existe.
@@ -6918,7 +6933,7 @@ window.cargarFacturaEnFormulario = function (facturas_id, opciones) {
 
     var $primerCodigo = $("#bar-code-id_0");
     if ($primerCodigo.length) {
-      setTimeout(function () { $primerCodigo.trigger('focus'); }, 150);
+      ambito.timeout(function () { $primerCodigo.trigger('focus'); }, 150);
     }
   }).fail(function (xhr) {
     showNotify('error', 'Error', 'Error de comunicación (' + xhr.status + ').');
@@ -7043,7 +7058,7 @@ function deleteBillDraft(facturas_id) {
         'Debe escribir una razón válida para eliminar la factura borrador.'
       );
 
-      setTimeout(function () {
+      ambito.timeout(function () {
         $('#motivo_eliminar_borrador').trigger('focus');
       }, 150);
 
@@ -7053,7 +7068,7 @@ function deleteBillDraft(facturas_id) {
     deleteBill(facturas_id, motivo, restaurarFocusBootstrap);
   });
 
-  setTimeout(function () {
+  ambito.timeout(function () {
     $('#motivo_eliminar_borrador').trigger('focus');
   }, 250);
 }
@@ -8665,14 +8680,14 @@ $(document).on('click', '.rec-filtro-estado', function() {
 
 function detenerActualizacionRecurrentes() {
   if (temporizadorListadoRecurrentes) {
-    clearInterval(temporizadorListadoRecurrentes);
+    ambito.cancelarIntervalo(temporizadorListadoRecurrentes);
     temporizadorListadoRecurrentes = null;
   }
 }
 
 function iniciarActualizacionRecurrentes() {
   detenerActualizacionRecurrentes();
-  temporizadorListadoRecurrentes = setInterval(function() {
+  temporizadorListadoRecurrentes = ambito.intervalo(function() {
     if ($('#recurringBillModal').hasClass('show')) {
       listarFacturasRecurrentes({ silencioso: true });
     }
@@ -8866,7 +8881,7 @@ $(document).on('click', '.cancelar-recurrente', function() {
     .off('shown.bs.modal.helpCenter', '#modalAyuda')
     .on('shown.bs.modal.helpCenter', '#modalAyuda', function(){
       resetearAyuda(false);
-      window.setTimeout(function(){ $('#helpSearch').trigger('focus'); }, 80);
+      ambito.timeout(function(){ $('#helpSearch').trigger('focus'); }, 80);
     })
     .off('input.helpCenter', '#helpSearch')
     .on('input.helpCenter', '#helpSearch', aplicarFiltrosAyuda)
@@ -8901,7 +8916,7 @@ $(document).on('click', '.cancelar-recurrente', function() {
           if (typeof container.scrollTo === 'function') container.scrollTo({top: top, behavior: 'smooth'});
           else container.scrollTop = top;
         }
-        window.setTimeout(function(){ $first.removeClass('help-item-highlight'); }, 1200);
+        ambito.timeout(function(){ $first.removeClass('help-item-highlight'); }, 1200);
       }
     });
 
@@ -10042,16 +10057,16 @@ $('#modalConfigFactura')
     'use strict';
 
     if (!window.jQuery) {
-        window.setTimeout(iniciarFacturasModalDivPremium, 50);
+        ambito.timeout(iniciarFacturasModalDivPremium, 50);
         return;
     }
 
-    if (window.__IZZY_FACTURAS_MODAL_DIV_PREMIUM__) {
+    if (__IZZY_FACTURAS_MODAL_DIV_PREMIUM__) {
         return;
     }
-    window.__IZZY_FACTURAS_MODAL_DIV_PREMIUM__ = true;
+    __IZZY_FACTURAS_MODAL_DIV_PREMIUM__ = true;
 
-    var $ = window.jQuery;
+    var $ = ambito.$;
 
     var FM = window.IZZYFacturasModalUI = {
         lists: {},
@@ -11199,7 +11214,7 @@ $('#modalConfigFactura')
         .off('shown.bs.modal.fmSearchFocus', '.fm-modal')
         .on('shown.bs.modal.fmSearchFocus', '.fm-modal', function () {
             var $search = $(this).find('.fm-search-wrap input[type="search"]').first();
-            if ($search.length) window.setTimeout(function(){ $search.trigger('focus'); }, 80);
+            if ($search.length) ambito.timeout(function(){ $search.trigger('focus'); }, 80);
         });
 
     $(document)
@@ -11207,7 +11222,7 @@ $('#modalConfigFactura')
         .on('click.fmReset', '.fm-form button[type="reset"]', function () {
             var form = this.form;
             if (!form) return;
-            window.setTimeout(function () {
+            ambito.timeout(function () {
                 $(form).find('.izzy-select2').izzySelect2Bridge('refresh');
                 var id = form.id;
                 if (id === 'formulario_busqueda_cotizaciones') listar_busqueda_cotizaciones();
@@ -11772,7 +11787,7 @@ $('#modalConfigFactura')
     function asegurarModalComentarioFactura(){
         if($('#modalEditarComentarioFactura').length) return;
         asegurarEstilosCambiosFactura();
-        $('body').append(
+        $(ambito.raiz).append(
           '<div class="modal fade izzy-change-modal" id="modalEditarComentarioFactura" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static" data-keyboard="false">'+
            '<div class="modal-dialog modal-dialog-centered modal-lg" role="document"><div class="modal-content">'+
             '<div class="modal-header"><h5 class="modal-title"><i class="fas fa-comment-dots mr-2"></i>Editar comentario de factura</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>'+
@@ -11826,7 +11841,7 @@ $('#modalConfigFactura')
     var izzyClientesCambio=[];
     function asegurarModalClienteFactura(){
         if($('#modalCambiarClienteFactura').length)return; asegurarEstilosCambiosFactura();
-        $('body').append('<div class="modal fade izzy-change-modal" id="modalCambiarClienteFactura" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">'+
+        $(ambito.raiz).append('<div class="modal fade izzy-change-modal" id="modalCambiarClienteFactura" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">'+
         '<div class="modal-header"><h5 class="modal-title"><i class="fas fa-user-edit mr-2"></i>Cambiar cliente de factura</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div><div class="modal-body"><input type="hidden" id="cambioClienteFacturaId"><input type="hidden" id="cambioClienteNuevoId">'+
         '<div class="izzy-invoice-summary"><div class="izzy-summary-item"><span>Factura</span><strong id="cambioClienteFacturaNumero">—</strong></div><div class="izzy-summary-item"><span>Cliente actual</span><strong id="cambioClienteActual">—</strong><small id="cambioClienteActualRtn"></small></div></div>'+
         '<div class="izzy-warning-box mb-3"><strong>Importante:</strong> esta opción únicamente corrige el cliente asociado. No modifica productos, cantidades, precios, impuestos, descuentos ni totales. Para corregir esos datos debe anular la factura o realizar la Nota de Crédito correspondiente.</div>'+
@@ -12454,4 +12469,15 @@ $('#modalConfigFactura')
     FM.exportExcel=fmExportExcel;
     FM.exportPdf=fmExportPdf;
 })();
-</script>
+
+<?php require __DIR__.'/notaCredito.php'; ?>
+<?php require __DIR__.'/facturas_ui_premium.js'; ?>
+}, opciones => {
+    const url = new URL(opciones.url, location.href);
+    const ruta = url.pathname.split('/').pop();
+    return lecturas.has(ruta)
+        || (ruta === 'facturaMovil.php' && url.searchParams.get('getConfigFacturaMovil') === '1')
+        || (ruta === 'editarComentarioFacturaAjax.php' && opciones.data?.accion === 'consultar');
+});
+})();
+<?php require __DIR__.'/../../vistas/plantilla/js/pantalla-cliente-emisor.js'; ?>

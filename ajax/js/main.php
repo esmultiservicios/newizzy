@@ -366,7 +366,10 @@ window.IZZY_RUTA_ACTUAL_PAGO = "<?php echo $IZZY_RUTA_ACTUAL_PAGO_JS; ?>";
     }
 })();
 
-var izzyPermisosDataTablesPromise = null;
+const izzyPermisosIniciales = izzyParseJsonSeguro(document.getElementById('izzy-permisos-vista')?.textContent, null);
+let izzyPermisosVista = izzyPermisosIniciales;
+window.izzyContextoPermisos = izzyPermisosVista?.context || '';
+const izzyConsultasPermisos = new Map();
 var izzyProgramaPuntosPromise = null;
 var izzyPrivilegioUsuarioPromise = null;
 
@@ -555,32 +558,23 @@ function izzyParseJsonSeguro(valor, respaldo) {
     }
 }
 
+function consultarPermisosTipo(tipo) {
+    if (!tipo) return $.Deferred().resolve([]).promise();
+    if (tipo === izzyPermisosVista?.type) return $.Deferred().resolve(izzyPermisosVista.actions).promise();
+    if (izzyConsultasPermisos.has(tipo)) return izzyConsultasPermisos.get(tipo);
+    const solicitud = $.ajax({
+        type: 'POST',
+        url: '<?php echo SERVERURL;?>core/getTipoUsuarioAccesos.php',
+        dataType: 'json',
+        data: {permisos_tipo_user_id: tipo},
+        timeout: 12000
+    }).always(() => izzyConsultasPermisos.delete(tipo));
+    izzyConsultasPermisos.set(tipo, solicitud);
+    return solicitud;
+}
+
 function aplicarPermisosDataTablesAsync() {
-    if (!izzyPermisosDataTablesPromise) {
-        izzyPermisosDataTablesPromise = $.ajax({
-            type: 'POST',
-            url: '<?php echo SERVERURL;?>core/getPrivilegioUsuarioTipo.php',
-            timeout: 30000
-        }).then(function(respuestaTipoUsuario) {
-            var tipoUsuario = izzyParseJsonSeguro(respuestaTipoUsuario, []);
-
-            return $.ajax({
-                type: 'POST',
-                url: '<?php echo SERVERURL;?>core/getTipoUsuarioAccesos.php',
-                data: {
-                    permisos_tipo_user_id: tipoUsuario[0]
-                },
-                timeout: 30000
-            });
-        }).then(function(respuestaPermisos) {
-            return izzyParseJsonSeguro(respuestaPermisos, []);
-        }).catch(function(error) {
-            izzyPermisosDataTablesPromise = null;
-            throw error;
-        });
-    }
-
-    return izzyPermisosDataTablesPromise.then(function(permisos) {
+    return consultarPermisosTipo(getPrivilegioTipoUsuario()).then(function(permisos) {
         permisos.forEach(function(permiso) {
             var clasePermiso = String(permiso.tipo_permiso || '');
             if (!clasePermiso) return;
@@ -622,27 +616,29 @@ function obtenerProgramaPuntosAsync() {
 // LLAMAMOS EL MÉTODO QUE IDENTIFICA EL USUARIO QUE HA INICIADO SESIÓN
 getUserSessionStart();
 // LLAMAMOS LOS MÉTODOS CORRESPONDIENTES A LOS MENÚS
-getGithubVersion();
 // getImagenHeader();
-getPlanes();
-getSistemas();
+if (!document.body.classList.contains('izzy-experiencia-pos')) {
+    getPlanes();
+    getSistemas();
+}
 
-validarAperturaCajaUsuario();
-getCollaboradoresModalPagoFacturas();
+const izzyArranqueRestaurante = document.body.classList.contains("vista-facturacion-restaurante");
+if (!izzyArranqueRestaurante) {
+    getCollaboradoresModalPagoFacturas();
+}
 
 // LLAMAMOS LOS MÉTODOS QUE OBTIENEN LOS PERMISOS DE LOS USUARIOS PARA LOS ACCESOS
 // Se resuelven de forma asíncrona y cacheada para NO bloquear el hilo principal.
 aplicarPermisosDataTablesAsync();
 
-getAlmacen();
-getMedida();
-getTipoProducto();
-getEmpresaProductos();
-getProductos();
-getCategoriaProductos();
-getEmpresaColaboradores();
-getPuestoColaboradores();
-getCollaboradoresModalPagoFacturasCompras();
+const izzyOpcionesInicialesProducto = Promise.allSettled([
+    getAlmacen(), getMedida(), getTipoProducto(), getEmpresaProductos(), getProductos(), getCategoriaProductos()
+]);
+if (!izzyArranqueRestaurante) {
+    getEmpresaColaboradores();
+    getPuestoColaboradores();
+    getCollaboradoresModalPagoFacturasCompras();
+}
 getClientesCXC();
 getProveedoresCXP();
 
@@ -658,6 +654,7 @@ function izzySelect2EsPageSize($select) {
 
 function izzySelect2Placeholder($select) {
     return $select.attr('data-placeholder')
+        || $select.find('option[value=""]').first().text().trim()
         || $select.attr('title')
         || $select.attr('placeholder')
         || 'Seleccione';
@@ -848,6 +845,21 @@ function izzyInitSelect2(target) {
         }
 
         const richType = $select.attr('data-izzy-rich-select');
+        const commercialIcon = {empresa:'building', 'plan-comercial':'layer-group', modalidad:'sliders-h'}[richType];
+        if (commercialIcon) {
+            const render = (option, mark) => {
+                const row = $('<span class="izzy-rich-option izzy-commercial-option">');
+                if (option.id) $('<i class="fas" aria-hidden="true">').addClass('fa-' + commercialIcon).appendTo(row);
+                $('<span>').text(option.text || '').appendTo(row);
+                if (mark) $('<i class="fas fa-check izzy-rich-selected" aria-hidden="true">').appendTo(row);
+                return row;
+            };
+            config.templateResult = option => render(option, true);
+            config.templateSelection = option => render(option, false);
+            $select.on('select2:open.izzyRich', function () {
+                $(this).data('select2').$dropdown.addClass('izzy-rich-dropdown');
+            });
+        }
         if (richType === 'plan') {
             const icons = {emprendedor:'rocket', basico:'layer-group', regular:'chart-bar', estandar:'cubes', premium:'gem', gratis:'gift', izzy:'cloud'};
             config.templateResult = option => {
@@ -935,8 +947,8 @@ document.addEventListener('click', function (event) {
 }, true);
 
 $(document)
-    .off('shown.bs.modal.izzySelect2')
-    .on('shown.bs.modal.izzySelect2', '.modal', function () {
+    .off('show.bs.modal.izzySelect2')
+    .on('show.bs.modal.izzySelect2', '.modal', function () {
         izzyInitSelect2($(this).find('select'));
         izzyRefreshSelect2($(this).find('select'));
     });
@@ -1372,7 +1384,12 @@ function init() {
 }
 
 // Ejecutar al cargar
-$(actualizarPermisos);
+if (!izzyPermisosIniciales) actualizarPermisos();
+document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && document.body.hasAttribute('data-pos-navegacion')) {
+        actualizarPermisos();
+    }
+});
 
 // Actualizar permisos cada 5 minutos
 setInterval(actualizarPermisos, 300000); // 300000 ms = 5 minutos
@@ -1484,121 +1501,29 @@ async function validarSesion() {
     }
 }
 
-//IICIO MENUS
-function getPermisosTipoUsuarioAccesosTable(privilegio_id) {
-    var url = '<?php echo SERVERURL;?>core/getTipoUsuarioAccesos.php';
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        data: 'permisos_tipo_user_id=' + privilegio_id,
-        success: function(registro) {
-            valores_tipoUsuarioAccesos = JSON.parse(registro);
-
-            try {
-                for (var i = 0; i < valores_tipoUsuarioAccesos.length; i++) {
-                    if (valores_tipoUsuarioAccesos[i].estado == 1) {
-                        $('.table_' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', '');
-                        $('.table_' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", false);
-                    } else {
-                        $('.table_' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', 'display: none;');
-                        $('.table_' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", true);
-                    }
-                }
-            } catch (e) {
-               
-            }
-        },
-        error: function(xhr, status, error) {
-            
+// Permisos de presentación para listados y formularios existentes.
+function aplicarPermisosTipo(privilegio, prefijo = '', accion = null) {
+    return consultarPermisosTipo(privilegio).done(function (filas) {
+        for (const {tipo_permiso: clase, estado} of filas) {
+            if (!clase) continue;
+            const habilitado = Number(estado) === 1 && (accion === null || accion === clase);
+            $('.' + $.escapeSelector(prefijo + clase))
+                .attr('style', habilitado ? '' : 'display: none;')
+                .prop('disabled', !habilitado);
         }
     });
 }
 
-function getPermisosTipoUsuarioAccesosForms(privilegio_id) {
-    var url = '<?php echo SERVERURL;?>core/getTipoUsuarioAccesos.php';
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        data: 'permisos_tipo_user_id=' + privilegio_id,
-        success: function(registro) {
-            valores_tipoUsuarioAccesos = JSON.parse(registro);
-
-            try {
-                for (var i = 0; i < valores_tipoUsuarioAccesos.length; i++) {
-                    if (valores_tipoUsuarioAccesos[i].estado == 1) {
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', '');
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", false);
-                    } else {
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', 'display: none;');
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", true);
-                    }
-                }
-            } catch (e) {
-                
-            }
-        },
-        error: function(xhr, status, error) {
-          
-        }
-    });
+function getPermisosTipoUsuarioAccesosTable(privilegio) {
+    return aplicarPermisosTipo(privilegio, 'table_');
 }
 
-function getPermisosTipoUsuarioAccesosTableAccion(privilegio_id, tipo) {
-    var url = '<?php echo SERVERURL;?>core/getTipoUsuarioAccesos.php';
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        data: 'permisos_tipo_user_id=' + privilegio_id,
-        success: function(registro) {
-            valores_tipoUsuarioAccesos = JSON.parse(registro);
-
-            try {
-                for (var i = 0; i < valores_tipoUsuarioAccesos.length; i++) {
-                    if (valores_tipoUsuarioAccesos[i].estado == 1) {
-                        if (valores_tipoUsuarioAccesos[i].tipo_permiso == tipo) {
-                            $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', '');
-                            $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", false);
-                        } else {
-                            $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', 'display: none;');
-                            $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", true);
-                        }
-                    } else {
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr('style', 'display: none;');
-                        $('.' + valores_tipoUsuarioAccesos[i].tipo_permiso).attr("disabled", true);
-                    }
-                }
-            } catch (e) {
-                
-            }
-        },
-        error: function(xhr, status, error) {
-           
-        }
-    });
+function getPermisosTipoUsuarioAccesosForms(privilegio) {
+    return aplicarPermisosTipo(privilegio);
 }
 
-// --- 1) Ocultar TODO (sidebar + topbar) y limpiar display inline
-function ocultarTodoNavbar() {
-  $('#sidenavAccordion .link, .sb-topnav .link')
-    .addClass('perm-hidden')
-    .removeAttr('style'); // elimina display:none inline inicial
-}
-
-// --- 2) Aplica visibilidad por id o clase (en cualquier zona del DOM)
-function aplicarVisibilidad(filas, nivel) {
-    if (!Array.isArray(filas)) return;
-
-    const permissions = new Map(filas.filter(Boolean).map(row => [row[nivel], row]));
-    document.querySelectorAll('#sidenavAccordion [data-nav-level="' + nivel + '"], .izzy-topbar .link').forEach(link => {
-        const key = link.dataset.navLevel ? link.id : Array.from(link.classList).find(name => permissions.has(name));
-        const row = permissions.get(key);
-        if (!row) return;
-        const plan = row.estado_menu_plan ?? row.estado_submenu_plan ?? row.estado_submenu1_plan;
-        link.classList.toggle('perm-hidden', Number(row.estado) !== 1 || (plan !== undefined && Number(plan) !== 1));
-    });
+function getPermisosTipoUsuarioAccesosTableAccion(privilegio, tipo) {
+    return aplicarPermisosTipo(privilegio, '', tipo);
 }
 
 function manejarSesionExpiradaPermisos() {
@@ -1664,39 +1589,31 @@ function obtenerPrivilegioUsuarioAsync() {
     return izzyPrivilegioUsuarioPromise;
 }
 
-// Un conjunto de permisos de la sesión para la barra lateral y los accesos rápidos.
-let izzyNavigationPending;
+var izzyNavigationPending;
 function actualizarPermisos() {
     if (izzyNavigationPending) return izzyNavigationPending;
-    $('#sidenavAccordion, .sb-topnav').addClass('nav-loading');
-    document.dispatchEvent(new Event('izzy:nav-permissions-start'));
-    ocultarTodoNavbar();
-
     izzyNavigationPending = $.ajax({
         type: 'POST',
         url: '<?php echo SERVERURL;?>core/getMenuPrivilegios.php',
         dataType: 'json',
         data: {all: 1},
         timeout: 12000
-    }).then(function (navigation) {
-        for (const level of ['menu', 'submenu', 'submenu1']) aplicarVisibilidad(navigation[level], level);
-    }).catch(function (error) {
+    }).done(function (navigation) {
+        if (window.izzyContextoPermisos && navigation.context !== window.izzyContextoPermisos) {
+            location.reload();
+            return;
+        }
+        izzyPermisosVista = navigation;
+        window.izzyContextoPermisos = navigation.context || '';
+        window.izzyPintarPermisosNavegacion(navigation);
+        aplicarPermisosDataTablesAsync();
+    }).fail(function (error) {
+        izzyPermisosVista = null;
+        window.izzyContextoPermisos = '';
+        window.izzyPintarPermisosNavegacion(null);
         if (error.status === 401) manejarSesionExpiradaPermisos();
     }).always(function () {
         izzyNavigationPending = null;
-        const sidenav = document.getElementById('sidenavAccordion');
-        document.querySelectorAll('.izzy-topbar .link').forEach(link => {
-            const route = Array.from(link.classList).find(name => sidenav?.contains(document.getElementById(name)));
-            if (!route) return;
-            let node = document.getElementById(route);
-            while (node && !node.classList.contains('perm-hidden')) {
-                const branch = node.closest('.collapse');
-                node = branch ? document.getElementById(branch.getAttribute('aria-labelledby')) : null;
-            }
-            if (node) link.classList.add('perm-hidden');
-        });
-        $('#sidenavAccordion, .sb-topnav').removeClass('nav-loading');
-        document.dispatchEvent(new Event('izzy:nav-permissions-ready'));
     });
     return izzyNavigationPending;
 }
@@ -1729,19 +1646,7 @@ function getSessionUser() {
 }
 
 function getPrivilegioTipoUsuario() {
-    var url = '<?php echo SERVERURL;?>core/getPrivilegioUsuarioTipo.php';
-    var privilegio;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        success: function(valores) {
-            var datos = eval(valores);
-            privilegio = datos[0];
-        }
-    });
-    return privilegio;
+    return izzyPermisosVista?.type || null;
 }
 //FIN MENUS
 
@@ -2148,35 +2053,28 @@ function getPorcentajeISV(isv1Flag, isv2Flag) {
 /* ============================
    Cache y fetch de % ISV 1/2
    ============================ */
+const ISV_EN_CURSO = new Map();
 const ISV_CACHE = {
   1: { valor: 0, activar: 0, loaded: false }, // ejemplo 15
   2: { valor: 0, activar: 0, loaded: false }  // ejemplo 18
 };
 
 // Devuelve Promise<number> con el % (0..100)
-function fetchISVPercent(isv_id){
-  return new Promise((resolve) => {
-    if (ISV_CACHE[isv_id] && ISV_CACHE[isv_id].loaded){
-      resolve(ISV_CACHE[isv_id].activar === 1 ? ISV_CACHE[isv_id].valor : 0);
-      return;
-    }
-    $.ajax({
-      url: "<?php echo SERVERURL; ?>core/facturas/getISVValor.php",
-      type: "POST",
-      dataType: "json",
-      data: { isv_id },
-      success: function(r){
-        const val = parseFloat(r && r.valor ? r.valor : 0);
-        const act = parseInt(r && r.activar ? r.activar : 0, 10);
-        ISV_CACHE[isv_id] = { valor: isNaN(val)?0:val, activar: act===1?1:0, loaded:true };
-        resolve(ISV_CACHE[isv_id].activar === 1 ? ISV_CACHE[isv_id].valor : 0);
-      },
-      error: function(){
-        ISV_CACHE[isv_id] = { valor:0, activar:0, loaded:true };
-        resolve(0);
-      }
-    });
-  });
+function fetchISVPercent(isv_id) {
+    const vigente = ISV_CACHE[isv_id];
+    if (vigente?.loaded) return Promise.resolve(vigente.activar === 1 ? vigente.valor : 0);
+    if (ISV_EN_CURSO.has(isv_id)) return ISV_EN_CURSO.get(isv_id);
+    const solicitud = Promise.resolve($.ajax({
+        url: "<?php echo SERVERURL; ?>core/facturas/getISVValor.php",
+        type: 'POST', dataType: 'json', data: {isv_id}
+    })).then(r => {
+        const valor = Number(r?.valor) || 0;
+        const activar = Number(r?.activar) === 1 ? 1 : 0;
+        ISV_CACHE[isv_id] = {valor, activar, loaded:true};
+        return activar ? valor : 0;
+    }, () => 0).finally(() => ISV_EN_CURSO.delete(isv_id));
+    ISV_EN_CURSO.set(isv_id, solicitud);
+    return solicitud;
 }
 
 // (opcional) precarga ambos una vez
@@ -2343,17 +2241,12 @@ function modal_registrar_productos() {
 function getEmpresaProductos() {
     var url = '<?php echo SERVERURL;?>core/getEmpresa.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
         success: function(data) {
-            $('#formProductos #producto_empresa_id').html("");
-            $('#formProductos #producto_empresa_id').html(data);
-            $('#formProductos #producto_empresa_id').trigger('change.select2');
-
-            $('#formProductos #producto_empresa_id').val(1);
-            $('#formProductos #producto_empresa_id').trigger('change.select2');
+            izzyReponerOpcionesSelect2('#formProductos #producto_empresa_id', data);
 
             // Refrescar Select2 después de establecer los valores
             $('select').trigger('change.select2');
@@ -2364,7 +2257,7 @@ function getEmpresaProductos() {
 function getMedida(count) {
     var url = '<?php echo SERVERURL;?>core/getMedida.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
@@ -2386,14 +2279,12 @@ function getMedida(count) {
 function getAlmacen() {
     var url = '<?php echo SERVERURL;?>core/getAlmacen.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
         success: function(data) {
-            $('#formProductos #almacen').html("");
-            $('#formProductos #almacen').html(data);
-            $('#formProductos #almacen').trigger('change.select2');
+            izzyReponerOpcionesSelect2('#formProductos #almacen', data);
 
             $('#form_main_movimientos #almacen').html("");
             $('#form_main_movimientos #almacen').html(data);
@@ -2430,9 +2321,6 @@ function getAlmacen() {
             $('#almacen_modal').val(1);
             $('#almacen_modal').trigger('change.select2');
 
-            $('#formProductos #almacen').val(1);
-            $('#formProductos #almacen').trigger('change.select2');
-
             // Refrescar Select2 después de establecer los valores
             $('select').trigger('change.select2');
         }
@@ -2442,7 +2330,7 @@ function getAlmacen() {
 function getTipoProducto() {
     var url = '<?php echo SERVERURL;?>core/getTipoProducto.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
@@ -2458,7 +2346,7 @@ function getTipoProducto() {
 function getCategoriaProductos() {
     var url = '<?php echo SERVERURL;?>core/getCategoriaProductos.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
@@ -2472,7 +2360,7 @@ function getCategoriaProductos() {
 function getProductos() {
     var url = '<?php echo SERVERURL;?>core/getProductos.php';
 
-    $.ajax({
+    return $.ajax({
         type: "POST",
         url: url,
         async: true,
@@ -2480,8 +2368,7 @@ function getProductos() {
             $('#formMovimientos #movimiento_producto').html(data);
             $('#formMovimientos #movimiento_producto').trigger('change.select2');
 
-            $('#formProductos #producto_superior').html(data);
-            $('#formProductos #producto_superior').trigger('change.select2');
+            izzyReponerOpcionesSelect2('#formProductos #producto_superior', data);
 
             $('#producto_movimiento_filtro').html(data);
             $('#producto_movimiento_filtro').trigger('change.select2');
@@ -2617,15 +2504,13 @@ function cargarConfiguracionISV() {
             var valor1 = response.isv1 ? response.isv1.valor : '';
             var valor2 = response.isv2 ? response.isv2.valor : '';
 
-            $('#producto_isv1').closest('.col-md-6').toggle(isv1Activo);
-            $('#producto_isv2').closest('.col-md-6').toggle(isv2Activo);
+            $('#producto_isv1').closest('.izzy-producto-impuesto').toggle(isv1Activo);
+            $('#producto_isv2').closest('.izzy-producto-impuesto').toggle(isv2Activo);
 
-            $('#producto_isv1').next('.custom-control-label').html(
-                '<i class="fas fa-percentage mr-1"></i>Aplica ISV ' + valor1 + '%'
-            );
-            $('#producto_isv2').next('.custom-control-label').html(
-                '<i class="fas fa-percentage mr-1"></i>Aplica ISV ' + valor2 + '%'
-            );
+            $('#label_producto_isv1').text('ISV ' + valor1 + '%');
+            $('#label_producto_isv2').text('ISV ' + valor2 + '%');
+            $('#small_producto_isv1').text('ISV ' + valor1 + '%');
+            $('#small_producto_isv2').text('ISV ' + valor2 + '%');
 
             $('#producto_isv1').data('valor', parseFloat(valor1 || 0) / 100).data('activo', isv1Activo ? 1 : 0);
             $('#producto_isv2').data('valor', parseFloat(valor2 || 0) / 100).data('activo', isv2Activo ? 1 : 0);
@@ -2647,8 +2532,8 @@ function normalizarISVProductoNuevo() {
     if (!esNuevo) return;
 
     var calcular = $('#producto_isv_factura').is(':checked');
-    var isv1Disponible = Number($('#producto_isv1').data('activo')) === 1 || $('#producto_isv1').closest('.col-md-6').is(':visible');
-    var isv2Disponible = Number($('#producto_isv2').data('activo')) === 1 || $('#producto_isv2').closest('.col-md-6').is(':visible');
+    var isv1Disponible = Number($('#producto_isv1').data('activo')) === 1 || $('#producto_isv1').closest('.izzy-producto-impuesto').is(':visible');
+    var isv2Disponible = Number($('#producto_isv2').data('activo')) === 1 || $('#producto_isv2').closest('.izzy-producto-impuesto').is(':visible');
 
     if (!calcular) {
         $('#producto_isv1, #producto_isv2').prop('checked', false);
@@ -2664,8 +2549,8 @@ function textoTiposISVDisponibles() {
     var textos = [];
     var t1 = $.trim($('#producto_isv1').next('.custom-control-label').text().replace(/^Aplica\s*/i, ''));
     var t2 = $.trim($('#producto_isv2').next('.custom-control-label').text().replace(/^Aplica\s*/i, ''));
-    if ($('#producto_isv1').closest('.col-md-6').is(':visible') && t1) textos.push(t1);
-    if ($('#producto_isv2').closest('.col-md-6').is(':visible') && t2) textos.push(t2);
+    if ($('#producto_isv1').closest('.izzy-producto-impuesto').is(':visible') && t1) textos.push(t1);
+    if ($('#producto_isv2').closest('.izzy-producto-impuesto').is(':visible') && t2) textos.push(t2);
     return textos.join(' o ') || 'un tipo de ISV';
 }
 
@@ -2779,7 +2664,39 @@ function recargarLabelsISVProductos() {
 }
 
 /*INICIO FORMULARIO PRODUCTOS*/
-function modal_productos() {
+function izzyEstadoAccion(control, visible, disponible = visible) {
+    if (!control) return;
+    if (control.hidden === visible) control.hidden = !visible;
+    if ('disabled' in control && control.disabled === disponible) control.disabled = !disponible;
+}
+
+function izzyActualizarCamposRestauranteProducto() {
+    const form = document.getElementById('formProductos');
+    if (!form) return;
+    const habilitado = form.elements.producto_restaurante.checked;
+    const estacion = form.querySelector('[data-producto-estacion]');
+    estacion.hidden = !habilitado;
+    form.elements.producto_estacion.disabled = !habilitado;
+    const entrada = habilitado && form.dataset.form === 'save';
+    form.querySelectorAll('[data-producto-existencias]').forEach(campo => {
+        campo.hidden = !entrada;
+        campo.querySelector('input').disabled = !entrada;
+    });
+}
+$(document).on('change.izzyProductoRestaurante','#producto_restaurante',izzyActualizarCamposRestauranteProducto);
+
+function izzyProductoGuardado() {
+    $('#formProductos').trigger('izzy:form-baseline');
+    $('#modal_registrar_productos').modal('hide');
+    document.dispatchEvent(new Event('izzy:producto-guardado'));
+    if (typeof listar_productos === 'function') listar_productos();
+    getProductos();
+}
+
+async function modal_productos(desdePos = false) {
+    const disparador = document.activeElement;
+    await izzyOpcionesInicialesProducto;
+    if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
     $('#formProductos').attr({
         'data-form': 'save'
     });
@@ -2787,6 +2704,14 @@ function modal_productos() {
         'action': '<?php echo SERVERURL;?>ajax/agregarProductosAjax.php'
     });
     $('#formProductos')[0].reset();
+    const formulario = document.getElementById('formProductos');
+    formulario.elements.producto_contexto.value = desdePos ? 'pos' : '';
+    formulario.elements.productos_id.value = '';
+    formulario.elements.producto_restaurante.checked = desdePos;
+    formulario.elements.producto_estacion.value = desdePos ? 'cocina' : '';
+    izzyActualizarCamposRestauranteProducto();
+    $(formulario.elements.producto_estacion).trigger('change.select2');
+
     $('#reg_producto').show();
     $('#edi_producto').hide();
     $('#delete_producto').hide();
@@ -2856,11 +2781,7 @@ function modal_productos() {
     recargarLabelsISVProductos();
 
     $('#formProductos #proceso_productos').val("Registro de Productos");
-    $('#modal_registrar_productos').modal({
-        show: true,
-        keyboard: false,
-        backdrop: 'static'
-    });
+    $('#modal_registrar_productos').modal('show', disparador);
 }
 
 function ClenProductImage(){
@@ -3653,7 +3574,7 @@ $('#marcarAsistencia').on('click', function(e) {
     $('#reg_asistencia').show();
     $('#edi_asistencia').hide();
     $('#formAsistencia #proceso_asistencia').val("Registro");
-    $('#formAsistencia #asistencia_empleado').val(getColaboradorAsistencia());
+    $('#formAsistencia #asistencia_empleado').val(<?php echo (int)($_SESSION['colaborador_id_sd'] ?? 0); ?>);
     $('#formAsistencia #fechaAsistencia').hide();
     $('#formAsistencia #marcarAsistencia_id').val(1);
 
@@ -3662,7 +3583,7 @@ $('#marcarAsistencia').on('click', function(e) {
     $('#formAsistencia #grupoHorai').hide();
     $('#formAsistencia #grupoHoraf').hide();
     $('#formAsistencia #grupoHoraComentario').hide();
-    $('#formAsistencia #registro_hora').html(getHoraInicio($('#formAsistencia #asistencia_empleado').val()));
+    actualizarHoraInicioAsistencia();
 
     $('#modal_registrar_asistencia').modal({
         show: true,
@@ -3806,8 +3727,7 @@ $('#formAsistencia').on('submit', function(e) {
 
 $('#formAsistencia #asistencia_empleado').on('change', function() {
     if ($('#formAsistencia #marcarAsistencia_id').val() == 1) {
-        $('#formAsistencia #registro_hora').html(getHoraInicio($('#formAsistencia #asistencia_empleado')
-            .val()));
+        actualizarHoraInicioAsistencia();
     }
 });
 
@@ -4368,52 +4288,8 @@ window.izzyObtenerMarcaPdf = function(callback) {
     });
 })();
 
-function validarAperturaCajaUsuario() {
-    if (getConsultarAperturaCaja() == 2) {
-        $("#invoice-form #btn_apertura").show();
-        $("#invoice-form #reg_factura").attr("disabled", true);
-        $("#invoice-form #add_cliente").attr("disabled", true);
-        $("#invoice-form #add_vendedor").attr("disabled", true);
-        $("#invoice-form #btn_retiro_caja").attr("disabled", true);
-        $("#invoice-form #btn_exoneracion").attr("disabled", true);
-        $("#invoice-form #btn_ver_caja_factura").attr("disabled", true);
-        $("#invoice-form #addRows").attr("disabled", true);
-        $("#invoice-form #removeRows").attr("disabled", true);
-        $("#invoice-form #notasFactura").attr("disabled", true);
-        $("#invoice-form #btn_apertura").show();
-        $("#invoice-form #btn_cierre").hide();
-    } else {
-        $("#invoice-form #btn_apertura").hide();
-        $("#invoice-form #reg_factura").attr("disabled", false);
-        $("#invoice-form #add_cliente").attr("disabled", false);
-        $("#invoice-form #add_vendedor").attr("disabled", false);
-        $("#invoice-form #btn_retiro_caja").attr("disabled", false);
-        $("#invoice-form #btn_exoneracion").attr("disabled", false);
-        $("#invoice-form #btn_ver_caja_factura").attr("disabled", false);
-        $("#invoice-form #addRows").attr("disabled", false);
-        $("#invoice-form #removeRows").attr("disabled", false);
-        $("#invoice-form #notasFactura").attr("disabled", false);
-        $("#invoice-form #btn_cierre").show();
-        $("#invoice-form #btn_apertura").hide();
-    }
-}
 
-function getConsultarAperturaCaja() {
-    var url = '<?php echo SERVERURL;?>core/getAperturaCajaUsuario.php';
 
-    var estado_apertura;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        success: function(registro) {
-            var valores = eval(registro);
-            estado_apertura = valores[0];
-        }
-    });
-    return estado_apertura;
-}
 
 /* =========================================================
    CUENTAS POR COBRAR CLIENTES - LISTADO DIV / KPI / EXPORT
@@ -7335,6 +7211,7 @@ function clientesUIRender() {
     }
     rows.forEach(function(r){html+=clientesUIState.view==='miniatura'?clientesUIRenderMiniatura(r):clientesUIRenderDetalle(r);});
     $list.html(html);
+    if ($('#perfil-cliente-pos').length) mostrarPerfilClientePos(rows);
     $('#clientes_empty').toggleClass('d-none',total!==0||clientesUIState.loading);
     $('#clientes_resultado_info').text(total?'Mostrando '+(start+1)+' a '+end+' de '+total+' registros':'Mostrando 0 registros');
     clientesUIRenderPaginacion(pages);
@@ -7358,7 +7235,7 @@ function clientesUICargar(mantenerPagina) {
     clientesUIState.loading=true;$('#clientes_loading').removeClass('d-none');$('#clientes_empty').addClass('d-none');
     clientesUIState.request=$.ajax({
       method:'POST',url:'<?php echo SERVERURL;?>core/llenarDataTableClientes.php',
-      dataType:'json',data:{estado:estado},timeout:30000
+      dataType:'json',data:$('#perfil-cliente-pos').length?{estado:estado,perfil_pos:1}:{estado:estado},timeout:30000
     }).done(function(resp){
       clientesUIState.rows=resp&&Array.isArray(resp.data)?resp.data:[];
       clientesUIState.page=mantenerPagina?prev:1;clientesUIAplicarFiltros();
@@ -7389,6 +7266,7 @@ function clientesUIGenerar(row) {
     $('#formGenerarSistema #eslogan').val(row.eslogan);$('#formGenerarSistema #otra_informacion').val(row.otra_informacion);
     $('#formGenerarSistema #whatsApp').val(row.whatsapp);$('#formGenerarSistema #sistema').val(1);
     $('#formGenerarSistema #plan').val(row.planes_id).trigger('change.select2');
+    izzyConfigurarAltaPos();
     $('#formGenerarSistema #cliente, #formGenerarSistema #rtn').attr('disabled',true);
     $('#formGenerarSistema #proceso_GenerarSistema').val('Generar Sistema');
     if(row.correo===''){showNotify('error','Correo requerido','El cliente no tiene correo registrado. Agregue uno en su perfil antes de continuar');$('#reg_generarSitema').attr('disabled',true);}
@@ -8303,13 +8181,6 @@ function clientesUIEventos() {
     $(window).off('resize.clientesResponsive orientationchange.clientesResponsive').on('resize.clientesResponsive orientationchange.clientesResponsive',clientesUIDebounce(clientesUIAplicarResponsive,120));
 }
 
-$(function(){
-    if(!$('#clientes_listado').length)return;
-    clientesUIInicializarVista();clientesUIEventos();
-    var start=function(){listar_clientes();};
-    if(window.requestIdleCallback)requestIdleCallback(start,{timeout:450});else setTimeout(start,0);
-});
-
 /* =========================================================
    CLIENTES | HISTORIAL DE PUNTOS + SISTEMAS REGISTRADOS
    100% DIVs / SIN DATATABLE
@@ -8656,6 +8527,21 @@ $('#formGenerarSistema #empresa, #formGenerarSistema #clientes_correo').on('inpu
     }
 });
 
+function izzyConfigurarAltaPos() {
+    const plan = document.querySelector('#formGenerarSistema #plan');
+    if (!plan) return;
+    const opcion = plan.selectedOptions[0];
+    const pos = opcion?.dataset.producto === 'pos';
+    const modalidad = $('#alta-pos-modalidad');
+    $('#alta-pos-configuracion').prop('hidden', !pos);
+    modalidad.prop({disabled:!pos, required:pos});
+    modalidad.find('[value="restaurante_mesas"]').prop('disabled', opcion?.dataset.mesas !== '1');
+    if (!pos || modalidad.find('option:selected').prop('disabled')) modalidad.val('');
+    modalidad.trigger('change.select2');
+}
+
+$('#formGenerarSistema #plan').on('change.altaPos', izzyConfigurarAltaPos);
+
 // Validar selects (con select2 o normales)
 $('#formGenerarSistema #sistema, #formGenerarSistema #plan').on('change', function () {
     if ($(this).val()) {
@@ -8703,6 +8589,12 @@ $("#reg_generarSitema").click(function(e) {
         return;
     }
 
+    const modalidad = $('#alta-pos-modalidad');
+    if (!modalidad.prop('disabled') && !modalidad.val()) {
+        showNotify('warning','IZZY POS','Selecciona una modalidad de operación.');
+        return;
+    }
+
     if (!correo) {
         $('#formGenerarSistema #clientes_correo').addClass('is-invalid').focus();
         showNotify('error', 'Error', 'El correo es obligatorio');
@@ -8727,6 +8619,8 @@ $("#reg_generarSitema").click(function(e) {
             ubicacion: ubicacion,
             validar: validar,
             rtn: rtn,
+            modalidad: modalidad.prop('disabled') ? '' : modalidad.val(),
+            csrf: $('#formGenerarSistema [name="csrf"]').val()
         },
         beforeSend: function() {
             showLoading("Registrando usuario...");
@@ -8756,6 +8650,8 @@ $("#reg_generarSitema").click(function(e) {
 });
 
 function getPlanes() {
+    const plan = $('#formGenerarSistema #plan');
+    if (!plan.length) return;
     var url = '<?php echo SERVERURL;?>core/getPlanes.php';
 
     $.ajax({
@@ -8763,9 +8659,8 @@ function getPlanes() {
         url: url,
         async: true,
         success: function(data) {
-            $('#formGenerarSistema #plan').html("");
-            $('#formGenerarSistema #plan').html(data);
-            $('#formGenerarSistema #plan').trigger('change.select2');
+            plan.html(data).trigger('change.select2');
+            izzyConfigurarAltaPos();
         }
     });
 }
@@ -9029,12 +8924,16 @@ function saldoCompras(compras_id) {
     points: '#payment_points'
 };
 
+function buscarEnPagoUnificado(selector) {
+  return $('#modal_pagos_unificado').find(selector);
+}
+
 var formMap = {
-  cash: function () { return $('#formEfectivoBill'); },
-  card: function () { return $('#formTarjetaBill'); },
-  transfer: function () { return $('#formTransferenciaBill'); },
-  check: function () { return $('#formChequeBill'); },
-  points: function () { return $('#formPuntosBill'); }
+  cash: function () { return buscarEnPagoUnificado('#formEfectivoBill'); },
+  card: function () { return buscarEnPagoUnificado('#formTarjetaBill'); },
+  transfer: function () { return buscarEnPagoUnificado('#formTransferenciaBill'); },
+  check: function () { return buscarEnPagoUnificado('#formChequeBill'); },
+  points: function () { return buscarEnPagoUnificado('#formPuntosBill'); }
 };
 
 var firstFieldByMethod = {
@@ -9262,7 +9161,7 @@ async function focusFirstFieldFor(method) {
 // ============================================================
 
 function ensureCardAmountCxCInput() {
-  var $f = $('#formTarjetaBill');
+  var $f = buscarEnPagoUnificado('#formTarjetaBill');
   if (!$f.length) return;
   
   var $campoImporte = $f.find('#importe_tarjeta');
@@ -9284,7 +9183,7 @@ function ensureCardAmountCxCInput() {
 }
 
 function updateCardAmountVisibility() {
-  var $f = $('#formTarjetaBill');
+  var $f = buscarEnPagoUnificado('#formTarjetaBill');
   if (!$f.length) return;
 
   ensureCardAmountCxCInput();
@@ -9293,8 +9192,8 @@ function updateCardAmountVisibility() {
   var $grupo = $campoImporte.closest('.payment-form-group');
   var total = parseMonto($('#modal_pagos_unificado #customer_bill_pay').val());
 
-  if (isCxC()) {
-    // CxC: campo VISIBLE, requerido, y con focus
+  if (isCxC() || isMultiOn()) {
+    // El importe es editable al abonar o combinar métodos.
     if ($grupo.length) $grupo.show();
     $campoImporte.show();
     $campoImporte.prop('required', true);
@@ -9533,10 +9432,10 @@ function showDetailsForSelected() {
     }
   });
 
-  var $f = $('#formEfectivoBill');
+  var $f = buscarEnPagoUnificado('#formEfectivoBill');
 
   if ($f.length) {
-    if (isMultiOn() || isCxC()) {
+    if (isCxC()) {
       $f.find('#grupo_cambio_efectivo').hide();
     } else {
       $f.find('#grupo_cambio_efectivo').show();
@@ -9725,16 +9624,16 @@ function validateBeforeConfirm() {
 
   if (!multi && isFactura()) {
     if (SELECTED_METHODS.has('card')) {
-      $('#formTarjetaBill #importe_tarjeta').val(fixed2(totalFactura));
-      $('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(fixed2(totalFactura));
+      buscarEnPagoUnificado('#formTarjetaBill #importe_tarjeta').val(fixed2(totalFactura));
+      buscarEnPagoUnificado('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(fixed2(totalFactura));
     }
 
-    if (SELECTED_METHODS.has('transfer') && parseMonto($('#formTransferenciaBill #importe_transferencia').val()) <= 0) {
-      $('#formTransferenciaBill #importe_transferencia').val(fixed2(totalFactura));
+    if (SELECTED_METHODS.has('transfer') && parseMonto(buscarEnPagoUnificado('#formTransferenciaBill #importe_transferencia').val()) <= 0) {
+      buscarEnPagoUnificado('#formTransferenciaBill #importe_transferencia').val(fixed2(totalFactura));
     }
 
-    if (SELECTED_METHODS.has('check') && parseMonto($('#formChequeBill #importe_cheque').val()) <= 0) {
-      $('#formChequeBill #importe_cheque').val(fixed2(totalFactura));
+    if (SELECTED_METHODS.has('check') && parseMonto(buscarEnPagoUnificado('#formChequeBill #importe_cheque').val()) <= 0) {
+      buscarEnPagoUnificado('#formChequeBill #importe_cheque').val(fixed2(totalFactura));
     }
   }
 
@@ -9762,27 +9661,14 @@ function validateBeforeConfirm() {
     var totalFactura = parseMonto($('#modal_pagos_unificado #customer_bill_pay').val());
     var multi = isMultiOn();
 
-    if (isCxC()) {
-      // Regla para CxC: mayor que cero y menor o igual al saldo
-      if (tarjeta <= 0) {
-        warnPago('En CxC, el importe de tarjeta debe ser mayor que 0.', '#importe_tarjeta');
-        return false;
-      }
+    if (tarjeta <= 0 || tarjeta > totalFactura + 0.005) {
+      warnPago('El importe de tarjeta debe estar entre cero y el saldo disponible.', '#importe_tarjeta');
+      return false;
+    }
 
-      if (tarjeta > totalFactura + 0.0001) {
-        warnPago('En CxC, el importe de tarjeta no puede ser mayor al saldo pendiente.', '#importe_tarjeta');
-        return false;
-      }
-    } else {
-      // Regla para Factura: igual al total (y ocultar el campo)
-      $('#formTarjetaBill #importe_tarjeta').val(fixed2(totalFactura));
-      $('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(fixed2(totalFactura));
-      
-      // Si no es múltiple, validar que el monto sea exactamente el total
-      if (!multi && Math.abs(tarjeta - totalFactura) > 0.005) {
-        warnPago('En facturación, el importe de tarjeta debe ser igual al total a pagar.', '#cr_bill');
-        return false;
-      }
+    if (isFactura() && !multi && Math.abs(tarjeta - totalFactura) > 0.005) {
+      warnPago('En facturación, el importe de tarjeta debe ser igual al total a pagar.', '#importe_tarjeta');
+      return false;
     }
   }
 
@@ -9829,9 +9715,9 @@ function validateBeforeConfirm() {
   }
 
   if (SELECTED_METHODS.has('points')) {
-    var puntosDisponibles = parseMonto($('#formPuntosBill #puntos_disponibles').val());
-    var puntosUsar = parseMonto($('#formPuntosBill #puntos_uso').val());
-    var importePuntos = parseMonto($('#formPuntosBill #importe_puntos').val());
+    var puntosDisponibles = parseMonto(buscarEnPagoUnificado('#formPuntosBill #puntos_disponibles').val());
+    var puntosUsar = parseMonto(buscarEnPagoUnificado('#formPuntosBill #puntos_uso').val());
+    var importePuntos = parseMonto(buscarEnPagoUnificado('#formPuntosBill #importe_puntos').val());
 
     if (puntosDisponibles <= 0) {
       warnPago('Los puntos disponibles deben ser mayores que 0.', '#puntos_disponibles');
@@ -9860,20 +9746,14 @@ function validateBeforeConfirm() {
 
   if (multi) {
     if (isFactura()) {
-      if (!SELECTED_METHODS.has('cash')) {
-        warnPago('En facturación, el pago múltiple debe incluir efectivo.', '#efectivo_bill');
+      const mezcla = computeAppliedAmounts();
+      if (Math.abs(mezcla.sumApplied - totalFactura) > 0.005
+        || Array.from(SELECTED_METHODS).some(metodo => !(mezcla.apply[metodo] > 0))) {
+        warnPago('Los importes de los medios seleccionados deben cubrir el saldo.', null);
         return false;
       }
-
-      var noCashSum = 0;
-
-      if (SELECTED_METHODS.has('card')) noCashSum += amounts.card;
-      if (SELECTED_METHODS.has('transfer')) noCashSum += amounts.transfer;
-      if (SELECTED_METHODS.has('check')) noCashSum += amounts.check;
-      if (SELECTED_METHODS.has('points')) noCashSum += amounts.points;
-
-      if (noCashSum > totalFactura + 0.0001) {
-        warnPago('La parte no efectiva no puede exceder el total.', null);
+      if (SELECTED_METHODS.has('cash') && amounts.cash + 0.005 < mezcla.apply.cash) {
+        warnPago('El efectivo recibido no cubre el importe que falta.', '#efectivo_bill');
         return false;
       }
     } else {
@@ -10040,11 +9920,11 @@ function formKeyFromId(formId) {
 
 function formByKey(key) {
   switch (key) {
-    case 'efectivo': return $('#formEfectivoBill');
-    case 'tarjeta': return $('#formTarjetaBill');
-    case 'transferencia': return $('#formTransferenciaBill');
-    case 'cheque': return $('#formChequeBill');
-    case 'puntos': return $('#formPuntosBill');
+    case 'efectivo': return buscarEnPagoUnificado('#formEfectivoBill');
+    case 'tarjeta': return buscarEnPagoUnificado('#formTarjetaBill');
+    case 'transferencia': return buscarEnPagoUnificado('#formTransferenciaBill');
+    case 'cheque': return buscarEnPagoUnificado('#formChequeBill');
+    case 'puntos': return buscarEnPagoUnificado('#formPuntosBill');
     default: return $();
   }
 }
@@ -10093,11 +9973,11 @@ function cachePaymentForm($form) {
 }
 
 function cacheAllPaymentForms() {
-  cachePaymentForm($('#formEfectivoBill'));
-  cachePaymentForm($('#formTarjetaBill'));
-  cachePaymentForm($('#formTransferenciaBill'));
-  cachePaymentForm($('#formChequeBill'));
-  cachePaymentForm($('#formPuntosBill'));
+  cachePaymentForm(buscarEnPagoUnificado('#formEfectivoBill'));
+  cachePaymentForm(buscarEnPagoUnificado('#formTarjetaBill'));
+  cachePaymentForm(buscarEnPagoUnificado('#formTransferenciaBill'));
+  cachePaymentForm(buscarEnPagoUnificado('#formChequeBill'));
+  cachePaymentForm(buscarEnPagoUnificado('#formPuntosBill'));
 }
 
 function getCacheValue(key, name, fallback) {
@@ -10149,7 +10029,7 @@ function hydrateCommonFields($form, key) {
 }
 
 function hydrateCashForm() {
-  var $form = $('#formEfectivoBill');
+  var $form = buscarEnPagoUnificado('#formEfectivoBill');
 
   if (!$form.length) return;
 
@@ -10169,9 +10049,7 @@ function hydrateCashForm() {
     aplicado = Math.min(total, entregado);
   }
 
-  if (isCxC() || isMultiOn()) {
-    cambio = 0;
-  }
+  cambio = isFactura() ? Math.max(entregado - aplicado, 0) : 0;
 
   hydrateCommonFields($form, 'efectivo');
 
@@ -10186,7 +10064,7 @@ function hydrateCashForm() {
 }
 
 function hydrateCardForm() {
-  var $form = $('#formTarjetaBill');
+  var $form = buscarEnPagoUnificado('#formTarjetaBill');
 
   if (!$form.length) return;
 
@@ -10196,8 +10074,7 @@ function hydrateCardForm() {
   var totalFactura = parseMonto($m.find('#customer_bill_pay').val());
   var importe = 0;
 
-  if (isCxC()) {
-    // CxC: usa el importe que escribió el usuario
+  if (isCxC() || isMultiOn()) {
     importe = getCardAmountValue();
 
     if (importe <= 0) {
@@ -10232,13 +10109,13 @@ function hydrateCardForm() {
   $form.find('#monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(fixed2(importe));
   $form.find('#importe_tarjeta').val(fixed2(importe));
 
-  if (isCxC()) {
+  if (isCxC() || isMultiOn()) {
     $form.find('#importe_tarjeta_cxc_visible').val(fixed2(importe));
   }
 }
 
 function hydrateTransferForm() {
-  var $form = $('#formTransferenciaBill');
+  var $form = buscarEnPagoUnificado('#formTransferenciaBill');
 
   if (!$form.length) return;
 
@@ -10248,6 +10125,8 @@ function hydrateTransferForm() {
   var banco = getRealFieldValue($form.find('#bk_nm')) || getCacheValue('transferencia', 'bk_nm', '');
   var autorizacion = $form.find('#ben_nm').val() || getCacheValue('transferencia', 'ben_nm', '') || getCacheValue('transferencia', 'ref_transferencia', '');
   var usuario = getRealFieldValue($form.find('#usuario_transferencia')) || getCacheValue('transferencia', 'usuario_transferencia', '');
+  var medio = $form.find('#medio_transferencia');
+  var esLink = medio.val() === 'link';
 
   hydrateCommonFields($form, 'transferencia');
 
@@ -10255,16 +10134,16 @@ function hydrateTransferForm() {
   ensureNamedHidden($form, 'factura_id_transferencia', CURRENT_FACTURA_ID || getCacheValue('transferencia', 'factura_id_transferencia', ''));
   ensureNamedHidden($form, 'monto_efectivo', fixed2(importe));
   ensureNamedHidden($form, 'importe_transferencia', fixed2(importe));
-  ensureNamedHidden($form, 'bk_nm', banco);
+  ensureNamedHidden($form, 'bk_nm', esLink ? '0' : banco);
   ensureNamedHidden($form, 'ben_nm', autorizacion);
   ensureNamedHidden($form, 'ref_transferencia', autorizacion);
-  ensureNamedHidden($form, 'banco_id_transferencia', banco || '0');
+  ensureNamedHidden($form, 'banco_id_transferencia', esLink ? '0' : banco || '0');
   ensureNamedHidden($form, 'cta_transferencia', getCacheValue('transferencia', 'cta_transferencia', ''));
   ensureNamedHidden($form, 'usuario_transferencia', usuario);
 }
 
 function hydrateChequeForm() {
-  var $form = $('#formChequeBill');
+  var $form = buscarEnPagoUnificado('#formChequeBill');
 
   if (!$form.length) return;
 
@@ -10291,7 +10170,7 @@ function hydrateChequeForm() {
 }
 
 function hydratePuntosForm() {
-  var $form = $('#formPuntosBill');
+  var $form = buscarEnPagoUnificado('#formPuntosBill');
 
   if (!$form.length) return;
 
@@ -10391,11 +10270,11 @@ function ensureFacturaId(method) {
 function ensureAllFacturaIds() {
   var fid = CURRENT_FACTURA_ID || '';
 
-  $('#formEfectivoBill [name="factura_id_efectivo"]').val(fid);
-  $('#formTarjetaBill [name="factura_id_tarjeta"]').val(fid);
-  $('#formTransferenciaBill [name="factura_id_transferencia"]').val(fid);
-  $('#formChequeBill [name="factura_id_cheque"]').val(fid);
-  $('#formPuntosBill [name="factura_id_puntos"]').val(fid);
+  buscarEnPagoUnificado('#formEfectivoBill [name="factura_id_efectivo"]').val(fid);
+  buscarEnPagoUnificado('#formTarjetaBill [name="factura_id_tarjeta"]').val(fid);
+  buscarEnPagoUnificado('#formTransferenciaBill [name="factura_id_transferencia"]').val(fid);
+  buscarEnPagoUnificado('#formChequeBill [name="factura_id_cheque"]').val(fid);
+  buscarEnPagoUnificado('#formPuntosBill [name="factura_id_puntos"]').val(fid);
 }
 
 function syncAmountToForm(method, override) {
@@ -10515,15 +10394,7 @@ function handleServerResponse(resp) {
   }
 }
 
-function submitFormAjax($f) {
-  if (!$f || !$f.length) {
-    return $.Deferred().reject({
-      status: false,
-      title: 'Error',
-      message: 'Formulario de pago no encontrado.'
-    }).promise();
-  }
-
+function serializarMedioFactura($f) {
   cacheAllPaymentForms();
 
   var key = formKeyFromId($f.attr('id'));
@@ -10534,12 +10405,22 @@ function submitFormAjax($f) {
 
   $f.find(':input').prop('disabled', false);
 
-  var payload = $f.serialize();
+  return $f.serialize();
+}
+
+function submitFormAjax($f) {
+  if (!$f || !$f.length) {
+    return $.Deferred().reject({
+      status: false,
+      title: 'Error',
+      message: 'Formulario de pago no encontrado.'
+    }).promise();
+  }
 
   return $.ajax({
     type: $f.attr('method') || 'POST',
     url: $f.attr('action'),
-    data: payload,
+    data: serializarMedioFactura($f),
     dataType: 'json'
   }).then(function (resp) {
     return resp;
@@ -10556,34 +10437,44 @@ function submitFormAjax($f) {
   });
 }
 
-function doMultiplePayment() {
-  var order = ['points', 'card', 'transfer', 'check', 'cash'];
-  var forms = order
-    .filter(function (m) {
-      return SELECTED_METHODS.has(m);
-    })
-    .map(function (m) {
-      return formMap[m]();
-    })
-    .filter(function ($f) {
-      return $f && $f.length;
+async function doMultiplePayment() {
+  const order = ['points', 'card', 'transfer', 'check', 'cash'];
+  const methods = order.filter(method => SELECTED_METHODS.has(method));
+  if (isFactura() && methods.length > 1 && !methods.includes('points')
+    && !(parseMonto(PAYMENT_NC_RESUMEN?.credito_aplicable) > 0.005)) {
+    const medios = {};
+    for (const method of methods) {
+      const form = formMap[method]();
+      if (!form?.length) throw { status: false, title: 'Pago mixto', message: 'No se encontró el formulario del medio.' };
+      medios[method] = serializarMedioFactura(form);
+    }
+    return $.ajax({
+      method: 'POST',
+      url: '<?php echo SERVERURL; ?>ajax/addPagoFacturasMixtoAjax.php',
+      data: { medios, csrf: $('#modal_pagos_unificado').attr('data-pago-mixto-csrf') },
+      dataType: 'json'
     });
+  }
 
-  var chain = Promise.resolve();
-  var lastResp = null;
-
-  forms.forEach(function ($f) {
-    chain = chain.then(function () {
-      return submitFormAjax($f).then(function (r) {
-        lastResp = r;
-        return r;
-      });
-    });
-  });
-
-  return chain.then(function () {
-    return lastResp;
-  });
+  let applied = 0;
+  let lastResponse = null;
+  for (const method of methods) {
+    try {
+      const response = await submitFormAjax(formMap[method]());
+      if (response?.status !== true) throw response;
+      lastResponse = response;
+      applied++;
+    } catch (error) {
+      if (!applied) throw error;
+      throw {
+        status: false,
+        title: 'Cobro registrado parcialmente',
+        message: 'Un método ya quedó aplicado. Cierra el cobro y vuelve a abrirlo para consultar el saldo pendiente.',
+        partialPayment: true
+      };
+    }
+  }
+  return lastResponse;
 }
 
 /* ===============================
@@ -10595,11 +10486,11 @@ function calcularCambioEfectivo() {
   if (!$f.length) return;
 
   var efectivo = getImporteMetodoActual('cash');
-  var monto = parseMonto($('#modal_pagos_unificado #customer_bill_pay').val());
+  var monto = computeAppliedAmounts().apply.cash;
 
   CASH_TYPED = efectivo;
 
-  if (isMultiOn() || isCxC()) {
+  if (isCxC()) {
     CASH_CAMBIO = 0;
     $f.find('#cambio_efectivo').val('0.00');
     return;
@@ -10622,8 +10513,8 @@ function calcularResumenPagosUnificado() {
   var efectivoRecibido = amounts.cash || 0;
   var cambio = 0;
 
-  if (isFactura() && !isMultiOn() && SELECTED_METHODS.has('cash')) {
-    cambio = Math.max(efectivoRecibido - totalFactura, 0);
+  if (isFactura() && SELECTED_METHODS.has('cash')) {
+    cambio = Math.max(efectivoRecibido - (apply.cash || 0), 0);
   }
 
   var totalAplicado = 0;
@@ -10700,7 +10591,9 @@ function syncPaymentConfirm() {
   if (SELECTED_METHODS.has('transfer')) {
     html += ''
       + '<div class="confirm-method-row">'
-      + '  <span><i class="fas fa-circle text-primary mr-1"></i> Transferencia</span>'
+      + (buscarEnPagoUnificado('#medio_transferencia').val() === 'link'
+        ? '  <span><i class="fas fa-link text-info mr-1" aria-hidden="true"></i> Link de pago</span>'
+        : '  <span><i class="fas fa-exchange-alt text-primary mr-1" aria-hidden="true"></i> Transferencia</span>')
       + '  <strong>L. ' + fmtMiles(resumen.transferencia) + '</strong>'
       + '</div>';
   }
@@ -10759,26 +10652,30 @@ function buildConfirmSummary() {
   if (isCxC()) {
     canConfirm = calc.sumApplied > 0 && calc.sumApplied <= calc.totalFactura + 0.0001;
   } else {
-    canConfirm = calc.sumApplied >= calc.totalFactura - 0.005;
+    canConfirm = Math.abs(calc.sumApplied - calc.totalFactura) <= 0.005
+      && Array.from(SELECTED_METHODS).every(metodo => calc.apply[metodo] > 0)
+      && (!SELECTED_METHODS.has('cash') || calc.amounts.cash + 0.005 >= calc.apply.cash);
   }
 
   $m.find('#btnConfirmPay')
-    .prop('disabled', !canConfirm)
+    .prop('disabled', !canConfirm || $m.attr('aria-busy') === 'true')
     .off('click.pagoConfirm')
     .on('click.pagoConfirm', function () {
       var $btn = $(this);
-
+      if ($m.attr('aria-busy') === 'true' || $btn.prop('disabled')) return;
+      $m.attr('aria-busy','true');
+      const liberarCobro = () => $m.removeAttr('aria-busy');
       $btn.prop('disabled', true);
 
       hydrateSelectedPaymentForms();
 
       var tipoFinal = isCxC() ? 2 : (isMultiOn() ? 2 : 1);
 
-      $('#formEfectivoBill #tipo_factura, #tipo_factura_efectivo').val(tipoFinal);
-      $('#formTarjetaBill #tipo_factura, #tipo_factura_efectivo').val(tipoFinal);
-      $('#formTransferenciaBill #tipo_factura, #tipo_factura_efectivo_transferencia').val(tipoFinal);
-      $('#formChequeBill #tipo_factura, #tipo_factura_efectivo_cheque').val(tipoFinal);
-      $('#formPuntosBill #tipo_factura, #tipo_factura_efectivo_puntos').val(tipoFinal);
+      buscarEnPagoUnificado('#formEfectivoBill #tipo_factura, #tipo_factura_efectivo').val(tipoFinal);
+      buscarEnPagoUnificado('#formTarjetaBill #tipo_factura, #tipo_factura_efectivo').val(tipoFinal);
+      buscarEnPagoUnificado('#formTransferenciaBill #tipo_factura, #tipo_factura_efectivo_transferencia').val(tipoFinal);
+      buscarEnPagoUnificado('#formChequeBill #tipo_factura, #tipo_factura_efectivo_cheque').val(tipoFinal);
+      buscarEnPagoUnificado('#formPuntosBill #tipo_factura, #tipo_factura_efectivo_puntos').val(tipoFinal);
 
       var printVal = $('#comprobante_print_switch').is(':checked') ? 1 : 0;
 
@@ -10816,20 +10713,22 @@ function buildConfirmSummary() {
       }
 
       var finishOk = function (resp) {
-        const shareId=CURRENT_FACTURA_ID;
-        const offerShare=resp?.status && /\/facturas\/?$/i.test(location.pathname);
-        handleServerResponse(resp || {
-          status: true,
-          title: 'Éxito',
-          message: 'Pago registrado.'
-        });
+        if (resp?.status !== true) {
+          finishErr(resp);
+          return;
+        }
+        const shareId = CURRENT_FACTURA_ID;
+        const offerShare = /\/facturas\/?$/i.test(location.pathname);
+        handleServerResponse(resp);
+        document.dispatchEvent(new CustomEvent('izzy:pago-confirmado', {detail: {facturaId: shareId}}));
         if(offerShare)window.izzyOfferDocumentShare?.('factura',shareId,'facturas');
       };
 
       var finishErr = function (resp) {
-        $btn.prop('disabled', false);
+        const error = resp?.responseJSON ?? resp;
+        $btn.prop('disabled', error?.partialPayment === true);
 
-        handleServerResponse(resp || {
+        handleServerResponse(error?.status === false ? error : {
           status: false,
           title: 'Error',
           message: 'No se pudo registrar el pago.'
@@ -10840,7 +10739,7 @@ function buildConfirmSummary() {
         $('.multiple_pago').val(1);
         hydrateSelectedPaymentForms();
 
-        doMultiplePayment().then(finishOk).catch(finishErr);
+        doMultiplePayment().then(finishOk).catch(finishErr).finally(liberarCobro);
       } else {
         $('.multiple_pago').val(0);
 
@@ -10850,7 +10749,7 @@ function buildConfirmSummary() {
         $f.find('.comprobante_print_value').val(printVal);
         $f.find('.multiple_pago').val(0);
 
-        submitFormAjax($f).then(finishOk).catch(finishErr);
+        Promise.resolve(submitFormAjax($f)).then(finishOk).catch(finishErr).finally(liberarCobro);
       }
     });
 }
@@ -10921,7 +10820,20 @@ function configurarFormularioTransferencia(facturas_id, tipoPago, monto, origen)
 
   // Banco opcional
   $f.find('#bk_nm').prop('required', false).removeAttr('required');
+  $f.find('#medio_transferencia').trigger('change');
 }
+
+$(document).on('change.izzyLinkPago','#medio_transferencia',function () {
+  const link = this.value === 'link';
+  const form = $(this.form);
+  form.find('#bk_nm').closest('.payment-form-group').prop('hidden',link);
+  form.find('#bk_nm').prop('disabled',link);
+  form.find('#ben_nm').prop('required',link);
+  form.find('label[for=ben_nm]').text(link ? 'Referencia del proveedor' : 'Número de Autorización');
+  form.find('#ben_nm').siblings('.payment-help-text').text(link
+    ? 'Ingresa la referencia después de confirmar el pago en el proveedor.'
+    : 'Opcional, pero recomendado para control y auditoría.');
+});
 
 function configurarFormularioCheque(facturas_id, tipoPago, monto, origen) {
   var $f = $('#modal_pagos_unificado #formChequeBill');
@@ -11693,10 +11605,10 @@ function initPagoUnificado() {
       + '.payment-btn:active{transform:translateY(0px);transition:all .1s ease;}'
       + '.payment-btn::before{content:"";position:absolute;top:50%;left:50%;width:0;height:0;background:rgba(255,255,255,.3);border-radius:50%;transform:translate(-50%,-50%);transition:width .6s,height .6s;}'
       + '.payment-btn:active::before{width:300px;height:300px;}'
-      + '.payment-btn-prev{background:linear-gradient(135deg,#ffc107 0%,#ff8f00 100%);border:none;color:white;}'
-      + '.payment-btn-next{background:linear-gradient(135deg,#007bff 0%,#0056b3 100%);border:none;color:white;}'
-      + '.payment-btn-close{background:linear-gradient(135deg,#6c757d 0%,#495057 100%);border:none;color:white;}'
-      + '.confirm-submit-btn{background:linear-gradient(135deg,#28a745 0%,#20c997 100%);border:none;}'
+      + '.payment-btn-prev{background:#76501d;border:none;color:white;}'
+      + '.payment-btn-next{background:#0069c7;border:none;color:white;}'
+      + '.payment-btn-close{background:#435970;border:none;color:white;}'
+      + '.confirm-submit-btn{background:#087d45;border:none;}'
       + '.focus-field{border-color:#007bff!important;box-shadow:0 0 0 .2rem rgba(0,123,255,.25)!important;}'
       + '.error-field{border-color:#dc3545!important;box-shadow:0 0 0 .2rem rgba(220,53,69,.25)!important;}'
       + '.confirm-method-row{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px dashed #dbe5ef;gap:12px;}'
@@ -11818,11 +11730,11 @@ function initPagoUnificado() {
 
       var tipo = isCxC() ? 2 : (on ? 2 : 1);
 
-      $('#formEfectivoBill #tipo_factura, #tipo_factura_efectivo').val(tipo);
-      $('#formTarjetaBill #tipo_factura, #tipo_factura_efectivo').val(tipo);
-      $('#formTransferenciaBill #tipo_factura, #tipo_factura_efectivo_transferencia').val(tipo);
-      $('#formChequeBill #tipo_factura, #tipo_factura_efectivo_cheque').val(tipo);
-      $('#formPuntosBill #tipo_factura, #tipo_factura_efectivo_puntos').val(tipo);
+      buscarEnPagoUnificado('#formEfectivoBill #tipo_factura, #tipo_factura_efectivo').val(tipo);
+      buscarEnPagoUnificado('#formTarjetaBill #tipo_factura, #tipo_factura_efectivo').val(tipo);
+      buscarEnPagoUnificado('#formTransferenciaBill #tipo_factura, #tipo_factura_efectivo_transferencia').val(tipo);
+      buscarEnPagoUnificado('#formChequeBill #tipo_factura, #tipo_factura_efectivo_cheque').val(tipo);
+      buscarEnPagoUnificado('#formPuntosBill #tipo_factura, #tipo_factura_efectivo_puntos').val(tipo);
 
       if (!on && SELECTED_METHODS.size > 1) {
         var keep = LAST_SELECTED && SELECTED_METHODS.has(LAST_SELECTED)
@@ -11859,8 +11771,8 @@ function initPagoUnificado() {
       }
 
       if ($(this).attr('id') === 'importe_tarjeta_cxc_visible') {
-        $('#formTarjetaBill #importe_tarjeta').val(clean);
-        $('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(clean);
+        buscarEnPagoUnificado('#formTarjetaBill #importe_tarjeta').val(clean);
+        buscarEnPagoUnificado('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val(clean);
       }
 
       cachePaymentForm($(this).closest('form'));
@@ -11902,8 +11814,8 @@ function initPagoUnificado() {
       }
 
       if ($(this).attr('id') === 'importe_tarjeta_cxc_visible') {
-        $('#formTarjetaBill #importe_tarjeta').val($(this).val());
-        $('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val($(this).val());
+        buscarEnPagoUnificado('#formTarjetaBill #importe_tarjeta').val($(this).val());
+        buscarEnPagoUnificado('#formTarjetaBill #monto_efectivo, #monto_efectivo_efectivo_tarjeta').val($(this).val());
       }
 
       cachePaymentForm($(this).closest('form'));
@@ -12786,15 +12698,34 @@ var asistenciaState = {
     preferredView: 'detalle'
 };
 
-$(document).ready(function() {
+let listaAsistenciaPendiente;
+let formularioAsistencia;
+const escriturasAsistencia = new Set();
+(window.IzzyCiclosVista ??= new Map()).set('asistencia', {pendiente: () => escriturasAsistencia.size > 0});
+$(document).on('ajaxSend.izzyAsistencia ajaxComplete.izzyAsistencia', (evento, xhr, configuracion) => {
+    const ruta = new URL(configuracion.url, location.href).pathname;
+    if (!/\/core\/asistencia\/(?:eliminar|guardar|actualizar|registrar|editar|delete|update|add)/i.test(ruta)) return;
+    if (evento.type === 'ajaxSend') escriturasAsistencia.add(xhr);
+    else escriturasAsistencia.delete(xhr);
+});
+function montarAsistencia() {
+    const formulario = document.getElementById('form_main_asistencia');
+    if (!formulario || formularioAsistencia === formulario) return;
+    formularioAsistencia = formulario;
+    asistenciaState.search = '';
     asistenciaInicializarVista();
-    asistenciaBindEventos();
     getColaboradores();
-
-    $('#form_main_asistencia #estado').val('0').trigger('change.select2');
-
+    $(formulario).find('#estado').val('0').trigger('change.select2');
     listar_asistencia();
-    showTime();
+}
+$(function () {
+    asistenciaBindEventos();
+    montarAsistencia();
+});
+document.addEventListener('izzy:entrar-vista', montarAsistencia);
+document.addEventListener('izzy:salir-vista', () => {
+    formularioAsistencia = null;
+    listaAsistenciaPendiente?.abort();
 });
 
 function asistenciaEsc(value) {
@@ -12899,6 +12830,9 @@ function asistenciaNormalizarRespuesta(resp) {
 }
 
 var listar_asistencia = function() {
+    const formulario = document.getElementById('form_main_asistencia');
+    if (!formulario) return;
+    listaAsistenciaPendiente?.abort();
     var estado = $('#form_main_asistencia #estado').val();
     var colaboradores_id = $('#form_main_asistencia #colaborador').val();
     var fechai = $('#form_main_asistencia #fechai').val();
@@ -12912,7 +12846,7 @@ var listar_asistencia = function() {
         '</div>'
     );
 
-    $.ajax({
+    const solicitud = $.ajax({
         method: 'POST',
         url: '<?php echo SERVERURL;?>core/asistencia/llenarDataTableAsistencia.php',
         data: {
@@ -12924,9 +12858,11 @@ var listar_asistencia = function() {
         dataType: 'json',
         timeout: 30000
     }).done(function(resp) {
+        if (!formulario.isConnected) return;
         asistenciaState.rows = asistenciaNormalizarRespuesta(resp);
         asistenciaFiltrar();
-    }).fail(function(xhr) {
+    }).fail(function(xhr, estado) {
+        if (estado === 'abort' || !formulario.isConnected) return;
         asistenciaState.rows = [];
         asistenciaState.filtered = [];
         asistenciaActualizarKpis();
@@ -12934,7 +12870,10 @@ var listar_asistencia = function() {
 
         showNotify('error', 'Error al cargar asistencia', 'No se pudieron obtener los registros de asistencia.');
         console.error(xhr.responseText);
+    }).always(() => {
+        if (listaAsistenciaPendiente === solicitud) listaAsistenciaPendiente = null;
     });
+    listaAsistenciaPendiente = solicitud;
 };
 
 window.listar_asistencia = listar_asistencia;
@@ -14067,12 +14006,14 @@ function asistenciaBindEventos() {
         });
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    var milisegundos = 500;
-
-    setInterval(function() {
-        showTime();
-    }, milisegundos);
+let relojAsistencia;
+$(document).on('shown.bs.modal.izzyRelojAsistencia', '#modal_registrar_asistencia', () => {
+    showTime();
+    clearInterval(relojAsistencia);
+    relojAsistencia = setInterval(showTime, 1000);
+}).on('hidden.bs.modal.izzyRelojAsistencia', '#modal_registrar_asistencia', () => {
+    clearInterval(relojAsistencia);
+    horaAsistenciaPendiente?.abort();
 });
 
 function showTime() {
@@ -14087,39 +14028,23 @@ function showTime() {
     $('#formAsistencia #hora').val(time);
 }
 
-function getColaboradorAsistencia() {
-    var url = '<?php echo SERVERURL;?>core/editarUsarioSistema.php';
-    var colaboradores_id;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        success: function(valores) {
-            var datos = eval(valores);
-            colaboradores_id = datos[0];
+let horaAsistenciaPendiente;
+function actualizarHoraInicioAsistencia() {
+    const campo = document.querySelector('#formAsistencia #asistencia_empleado');
+    const colaborador = Number(campo?.value);
+    horaAsistenciaPendiente?.abort();
+    if (!colaborador) return;
+    $('#formAsistencia #registro_hora').text('');
+    horaAsistenciaPendiente = $.ajax({
+        type:'POST',
+        url:'<?php echo SERVERURL;?>core/getHoraInicio.php',
+        dataType:'json',
+        data:{colaborador_id:colaborador}
+    }).done(datos => {
+        if (campo.isConnected && Number(campo.value) === colaborador) {
+            $('#formAsistencia #registro_hora').text(datos?.[0] ?? '');
         }
     });
-
-    return colaboradores_id;
-}
-
-function getHoraInicio(colaborador_id) {
-    var url = '<?php echo SERVERURL;?>core/getHoraInicio.php';
-    var tipo;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        data: 'colaborador_id=' + colaborador_id,
-        success: function(valores) {
-            var datos = eval(valores);
-            tipo = datos[0];
-        }
-    });
-
-    return tipo;
 }
 //FIN ASISTENCIA
 
@@ -14137,21 +14062,6 @@ function getImagenHeader() {
         },
         error: function() {
 
-        }
-    });
-}
-
-function getGithubVersion() {
-    var url = '<?php echo SERVERURL;?>core/getGithubVersion.php';
-
-    $.ajax({
-        url: url,
-        type: 'GET',
-        success: function(response) {
-            $('#version').text(response);
-        },
-        error: function() {
-            $('#version').text('Error al obtener la versión.');
         }
     });
 }
@@ -14432,59 +14342,65 @@ function getClientesIngresos() {
     });
 }
 
-function getConsultarAperturaCaja() {
-    var url = '<?php echo SERVERURL; ?>core/getAperturaCajaUsuario.php';
-
-    var estado_apertura;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        success: function(registro) {
-            var valores = eval(registro);
-            estado_apertura = valores[0];
-        }
-    });
-    return estado_apertura;
-}
-
-validarAperturaCajaUsuario();
-    getTotalFacturasDisponibles();
-
-/// ==============================
-// COUNTER - CONTEO FACTURAS
-// ==============================
-$(function() {
-    // Inicializar variables
-    lastState = null;
-    lastFacturasCount = null;
-    
-    // Ejecutar inmediatamente al cargar
-    validarAperturaCajaUsuario();
-    getTotalFacturasDisponibles();
-    
-    // Actualizar cada 5 segundos (5000 ms = 5 segundos)
-    setInterval(() => {
-        validarAperturaCajaUsuario();
-        getTotalFacturasDisponibles();
-    }, 5000);
-});
 
 let lastState = null;
-let lastFacturasCount = null; // Nueva variable para trackear el count
+let lastFacturasCount = null;
+let facturaMostrada;
+let cajaFacturacionPendiente;
+let cajaFacturacionEstado = 2;
+let disponibilidadPendiente;
+
+function consultarCajaFacturacion() {
+    if (cajaFacturacionPendiente) return cajaFacturacionPendiente;
+    cajaFacturacionPendiente = $.ajax({
+        type: 'POST', url: '<?php echo SERVERURL; ?>core/getAperturaCajaUsuario.php', dataType: 'json'
+    }).done(function (registro) {
+        cajaFacturacionEstado = Number(registro?.[0] ?? 2);
+        document.dispatchEvent(new CustomEvent('izzy:caja-fiscal', {detail:registro}));
+    }).fail(function () {
+        cajaFacturacionEstado = 2;
+        document.dispatchEvent(new CustomEvent('izzy:caja-fiscal', {detail:[2,0]}));
+    }).always(function () {
+        cajaFacturacionPendiente = null;
+    });
+    return cajaFacturacionPendiente;
+}
+
+function getConsultarAperturaCaja() {
+    return cajaFacturacionEstado;
+}
 
 function getTotalFacturasDisponibles() {
-    $.ajax({
-        type: 'POST',
-        url: '<?php echo SERVERURL; ?>core/getTotalFacturasDisponibles.php?_=' + new Date().getTime(),
-        dataType: 'json'
-    }).done(function(datos) {    
+    const formulario = document.getElementById('invoice-form');
+    if (!formulario) return;
+    if (disponibilidadPendiente?.formulario === formulario) return disponibilidadPendiente.solicitud;
+    const solicitud = $.ajax({
+        type: 'POST', url: '<?php echo SERVERURL; ?>core/getTotalFacturasDisponibles.php', dataType: 'json'
+    }).done(function (datos) {
+        if (!formulario.isConnected) return;
+        if (facturaMostrada !== formulario) {
+            facturaMostrada = formulario;
+            lastState = lastFacturasCount = null;
+        }
         updateCounterUI(datos);
-    }).fail(function(jqXHR, textStatus, errorThrown) {
-        showErrorState();
+    }).fail(function (_, estado) {
+        if (formulario.isConnected && estado !== 'abort') showErrorState();
+    }).always(function () {
+        if (disponibilidadPendiente?.solicitud === solicitud) disponibilidadPendiente = null;
     });
+    disponibilidadPendiente = {formulario, solicitud};
+    return solicitud;
 }
+
+$(function () {
+    if (izzyArranqueRestaurante) return;
+    setInterval(() => {
+        if (!document.hidden && document.getElementById('invoice-form')) validarAperturaCajaUsuario();
+    }, 15000);
+});
+document.addEventListener('izzy:salir-vista', () => {
+    disponibilidadPendiente?.solicitud.abort();
+});
 
 function updateCounterUI(datos) {
     const { facturasPendientes, contador, fechaLimite } = datos;
@@ -14492,7 +14408,7 @@ function updateCounterUI(datos) {
     const daysLeft = parseInt(contador);
     
     // Determinar el estado actual
-    const currentState = getCurrentState(facturasPendientes, daysLeft, fechaLimite);
+    const currentState = getCurrentState(facturasPendientes, daysLeft, fechaLimite, datos.estado);
     
     // Solo actualizar si cambió el estado O el número de facturas
     if (currentState !== lastState || facturasPendientes !== lastFacturasCount) {
@@ -14516,11 +14432,11 @@ function updateCounterUI(datos) {
     updateButtonsState(facturasPendientes, fechaLimite, daysLeft);
 }
 
-function getCurrentState(facturasPendientes, daysLeft, fechaLimite) {
-    if (!fechaLimite || fechaLimite.trim() === "Sin definir") return 'no-config';
-    if (facturasPendientes < 0) return 'blocked';
-    
+function getCurrentState(facturasPendientes, daysLeft, fechaLimite, estadoFiscal) {
+    if (!fechaLimite || String(fechaLimite).trim() === 'Sin definir') return 'no-config';
+    if (estadoFiscal === 'no_iniciada') return 'upcoming';
     if (daysLeft < 0) return 'expired';
+    if (facturasPendientes <= 0) return 'blocked';
     if (daysLeft <= 5) return 'danger';
     if (facturasPendientes <= 9) return 'danger';
     if (facturasPendientes <= 30) return 'warning';
@@ -14563,6 +14479,11 @@ function getStateConfig(state, facturasPendientes, daysLeft, fechaLimite) {
             class: 'alert-danger',
             text: facturasMsg + vencimientoMsg
         },
+        upcoming: {
+            icon: 'fas fa-calendar-alt',
+            class: 'alert-warning',
+            text: '<div class="counter-line">La autorización del SAR aún no está vigente.</div>'
+        },
         'expired': {
             icon: 'fas fa-calendar-times',
             class: 'alert-danger',
@@ -14601,10 +14522,10 @@ function updateButtonsState(facturasPendientes, fechaLimite, daysLeft) {
     const sarDisabled = facturasPendientes <= 0 || !fechaLimite || fechaLimite.trim() === "Sin definir" || vencimientoPasado;
     
     // Validación de caja (2 = cerrada)
-    const cajaCerrada = getConsultarAperturaCaja() == 2;
+    const cajaCerrada = Number(getConsultarAperturaCaja()) !== 1;
     
     // Solo deshabilitar botones de facturación
-    facturarBtn.prop("disabled", sarDisabled || cajaCerrada);
+    izzyEstadoAccion(facturarBtn[0], true, !sarDisabled && !cajaCerrada);
 
     // Estilos solo para SAR (la caja tiene sus propios estilos)
     if (sarDisabled && !cajaCerrada) {
@@ -14620,47 +14541,29 @@ function showErrorState() {
     ).addClass('alert-danger');
 }
 
-function getConsultarAperturaCaja() {
-    var url = '<?php echo SERVERURL; ?>core/getAperturaCajaUsuario.php';
-    var estado_apertura;
-
-    $.ajax({
-        type: 'POST',
-        url: url,
-        async: false,
-        success: function(registro) {
-            var valores = eval(registro);
-            estado_apertura = valores[0];
-        }
-    });
-    return estado_apertura;
-}
 
 function validarAperturaCajaUsuario() {
-    const cajaCerrada = getConsultarAperturaCaja() == 2;
-    const elementos = [
-        "#reg_factura", "#guardar_factura", "#add_cliente", 
-        "#add_vendedor", "#addCambio", "#addQuotetoBill",
-        "#addPayCustomers", "#addRows", "#removeRows",
-        "#notasFactura", "#addDraft", "#btn_retiro_caja", "#btn_ver_caja_factura", "#btn_exoneracion"
-    ];
-
-    // Aplicar estado a todos los elementos (excepto botones de caja)
-    elementos.forEach(selector => {
-        $(`#invoice-form ${selector}`).prop("disabled", cajaCerrada);
+    const formulario = document.getElementById('invoice-form');
+    if (!formulario) return;
+    return consultarCajaFacturacion().always(() => {
+        if (!formulario.isConnected) return;
+        const estado = Number(getConsultarAperturaCaja());
+        const abierta = estado === 1;
+        const elementos = [
+            '#guardar_factura','#add_cliente','#add_vendedor','#addCambio','#addQuotetoBill',
+            '#addPayCustomers','#addRows','#removeRows','#notasFactura','#addDraft',
+            '#btn_retiro_caja','#btn_ver_caja_factura','#btn_exoneracion'
+        ];
+        elementos.forEach(selector => izzyEstadoAccion(formulario.querySelector(selector),true,abierta));
+        if (!abierta) izzyEstadoAccion(formulario.querySelector('#reg_factura'),true,false);
+        for (const [id,visible] of [['#btn_apertura',estado===2],['#btn_cierre',abierta]]) {
+            const boton=formulario.querySelector(id);
+            if (!boton) continue;
+            boton.style.display = '';
+            izzyEstadoAccion(boton,visible);
+        }
+        getTotalFacturasDisponibles();
     });
-
-    // Manejar visibilidad de botones de caja (siempre habilitados)
-    $("#invoice-form #btn_apertura")
-        .toggle(cajaCerrada)
-        .prop("disabled", false);
-    
-    $("#invoice-form #btn_cierre")
-        .toggle(!cajaCerrada)
-        .prop("disabled", false);
-    
-    // Forzar actualización del estado SAR
-    getTotalFacturasDisponibles();
 }
 /*FIN CONTEO FACTURAS*/
 
@@ -14783,6 +14686,7 @@ $(document).on('submit', '#formRetiroCaja', function (e) {
         data: $('#formRetiroCaja').serialize(),
         dataType: 'json',
         beforeSend: function () {
+            $('#formRetiroCaja').attr('aria-busy','true');
             $('#btn_guardar_retiro_caja').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Guardando...');
         },
         success: function (response) {
@@ -14801,6 +14705,9 @@ $(document).on('submit', '#formRetiroCaja', function (e) {
             }
 
             notificarRetiroCaja('success', 'Retiro registrado', response.message);
+        },
+        complete: function () {
+            $('#formRetiroCaja').removeAttr('aria-busy');
         },
         error: function () {
             $('#btn_guardar_retiro_caja').html('<i class="far fa-save fa-lg mr-1"></i> Registrar retiro');
@@ -14837,6 +14744,7 @@ $(document).on('submit', '#formRetiroCaja', function (e) {
 
     var TOGGLE_SELECTOR = [
         '.acciones-dropdown > .js-acciones-toggle',
+        '.acciones-dropdown > [data-izzy-actions-icon-only]',
         '.clientes-actions-dropdown > .clientes-acciones-toggle',
         '.menus-actions-dropdown > .menus-acciones-toggle',
         '.planes-actions-dropdown > .planes-acciones-toggle',
@@ -15243,7 +15151,7 @@ function abrirDocumentoEnModal(urlDocumento, tituloDocumento = "Vista previa del
 
   $("#modalPreviewDocumento").modal({
     backdrop: "static",
-    keyboard: false
+    keyboard: true
   });
 
   $("#modalPreviewDocumento").modal("show");
@@ -15256,9 +15164,7 @@ function abrirDocumentoEnModal(urlDocumento, tituloDocumento = "Vista previa del
     }
   });
 
-  setTimeout(function () {
-    iframe.attr("src", urlPreview);
-  }, 150);
+  iframe.attr("src", urlPreview);
 
   /*
     Respaldo:
@@ -17101,7 +17007,9 @@ function esc(v) {
                 $('#izzyTwoFactorQr').attr('src', response.qr);
                 $('#izzyTwoFactorKey').text(response.key);
                 $action.find('span').text('Activar verificación');
-                $('#izzyTwoFactorCode').trigger('focus');
+                if (matchMedia('(pointer:fine)').matches) {
+                    $form.find('[name="izzy_authenticator_app"]:checked').trigger('focus');
+                }
             } else {
                 render(response.enabled === true, response.mobile);
                 if (action === 'confirm' || action === 'disable') reflectAuthenticator(response.enabled === true);
@@ -17409,6 +17317,17 @@ function esc(v) {
         $('#izzyTwoFactorQr').removeAttr('src');
         $('#izzyTwoFactorKey').empty();
     });
+    $('#izzyTwoFactorCopyKey').on('click', async () => {
+        const setup = document.getElementById('izzyTwoFactorSetup');
+        const key = document.getElementById('izzyTwoFactorKey').textContent.trim();
+        if (setup.hidden || !key) return;
+        try {
+            await navigator.clipboard.writeText(key);
+            showNotify('success', 'Verificación en dos pasos', 'Clave copiada.');
+        } catch {
+            showNotify('warning', 'Verificación en dos pasos', 'Selecciona la clave para copiarla manualmente.');
+        }
+    });
     $form.on('submit', event => { event.preventDefault(); if (!$action.prop('disabled')) request(mode); });
     $action.on('click', () => request(mode));
     $scope.on('click', () => { if (mode === 'disable') request('scope'); });
@@ -17503,7 +17422,7 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
 }
 
 (() => {
-    const managed = '.izzy-standard-modal';
+    const managed = '.izzy-standard-modal, [data-izzy-modal-form]';
     const publicDemo = <?= json_encode(IZZY_PUBLIC_DEMO) ?>;
     const demoRestrictedDialogs = '#ModalContraseña, #izzyAccountSecurity, #izzyTwoFactorModal, #izzyTwoFactorResetConfirm, #modal_generar_sistema';
     const notifyDemoRestriction = () => showNotify('warning', 'Demo', 'Esta operación no está disponible en Demo público.');
@@ -17511,12 +17430,19 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     const plugin = $.fn.modal && $.fn.modal.Constructor;
     if (!plugin) return;
     plugin.Default.backdrop = 'static';
+    const mostrarBootstrap = plugin.prototype.show;
+    plugin.prototype.show = function (disparador) {
+        this._element.classList.remove('fade');
+        return mostrarBootstrap.call(this, disparador);
+    };
     const stack = [];
     const top = () => stack[stack.length - 1];
     const values = modal => JSON.stringify($(modal).find('form').map(function () {
         return [$(this).serializeArray().filter(field => {
             const control = this.elements.namedItem(field.name);
-            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly && !(this.id === 'izzyRecoveryForm' && ['origin','customer','target'].includes(control.name));
+            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly
+                && (!modal.hasAttribute('data-izzy-modal-form') || control.getClientRects().length > 0)
+                && !(this.id === 'izzyRecoveryForm' && ['origin','customer','target'].includes(control.name));
         })];
     }).get());
     function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
@@ -17536,6 +17462,11 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         const parent = top();
         const entry = {modal: this, trigger: event.relatedTarget, focus: event.relatedTarget || document.activeElement, z: this.style.zIndex, zPriority: this.style.getPropertyPriority('z-index'), instance};
         instance._config.backdrop = 'static';
+        if (this.hasAttribute('data-izzy-modal-portal') && this.parentElement !== document.body) {
+            entry.anchor = document.createComment('izzy-modal');
+            this.before(entry.anchor);
+            document.body.append(this);
+        }
         if (parent) {
             const z = (parseInt(getComputedStyle(parent.modal).zIndex, 10) || 2000) + 20;
             entry.parent = parent.modal;
@@ -17565,13 +17496,23 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     }).on('shown.bs.modal.izzyStandard', '.modal', function () {
         const entry = top();
         if (entry?.modal !== this) return;
+        this.querySelector(':scope > .modal-dialog > .modal-content > .modal-body, :scope > .modal-dialog > .modal-content > form > .modal-body')
+            ?.scrollTo(0,0);
+        if (this.hasAttribute('data-izzy-modal-form')) baseline(this);
         if (this.matches(stable)) {
             const content = this.querySelector('.modal-content');
             if (content) content.style.setProperty('--account-open-height', Math.ceil(content.getBoundingClientRect().height) + 'px');
         }
-        if (this.matches(managed) && !matchMedia('(pointer: coarse)').matches) {
-            $(this).find('input, textarea, select').filter(':visible:enabled')
-                .not('[readonly], [type=hidden], [type=radio], [type=checkbox]').first().trigger('focus');
+        if (!matchMedia('(pointer: coarse)').matches) {
+            const candidates = $(this).find('input, textarea, select').filter(':visible:enabled')
+                .not('[readonly], [type=hidden], [type=radio], [type=checkbox], [type=button], [type=submit], [aria-hidden=true]:not(select)');
+            const field = candidates.toArray().find(control => !control.closest('[hidden], [inert], [aria-hidden=true]:not(select)'));
+            const target = field?.classList.contains('select2-hidden-accessible')
+                ? $(field).next('.select2-container').find('.select2-selection')[0] : field;
+            if (!this.contains(document.activeElement) || document.activeElement === this) {
+                (target || this.querySelector('.modal-header [data-dismiss="modal"]:not(:disabled)') || this)
+                    .focus({preventScroll:true});
+            }
         }
     }).on('hide.bs.modal.izzyStandard', '.modal', function (event) {
         if (top() && top().modal !== this && stack.some(entry => entry.modal === this)) event.preventDefault();
@@ -17580,12 +17521,12 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         if (entry?.modal !== this) return;
         stack.pop();
         this.style.setProperty('z-index', entry.z, entry.zPriority);
+        if (entry.anchor?.isConnected) entry.anchor.replaceWith(this);
         if (entry.parent) {
             entry.instance._setScrollbar = entry.setScrollbar;
             entry.instance._resetScrollbar = entry.resetScrollbar;
             entry.instance._config.backdrop = entry.backdrop;
             this.classList.remove('izzy-stacked-modal');
-            if (entry.anchor?.isConnected) entry.anchor.replaceWith(this);
             entry.parent.inert = entry.parentInert;
             const previous = top().instance;
             previous._setResizeEvent();
@@ -17594,9 +17535,9 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
             if (entry.parent.contains(focus) && focus.isConnected) focus.focus();
             else entry.parent.focus();
         }
-        if (!entry.parent && this.matches(managed) && entry.trigger instanceof HTMLElement &&
-            entry.trigger.getClientRects().length && !(document.activeElement !== document.body && !this.contains(document.activeElement))) {
-            entry.trigger.focus({preventScroll:true});
+        if (!entry.parent && entry.focus instanceof HTMLElement &&
+            entry.focus.getClientRects().length && (document.activeElement === document.body || this.contains(document.activeElement))) {
+            entry.focus.focus({preventScroll:true});
         }
         this.querySelector('.modal-content')?.style.removeProperty('--account-open-height');
         $(this).removeData('izzyBaseline');

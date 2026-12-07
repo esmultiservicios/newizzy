@@ -200,6 +200,42 @@ class productosControlador extends productosModelo
     /* =========================
        AGREGAR PRODUCTO
        ========================= */
+    private function datosRestauranteProducto(int $restaurante, bool $nuevo): array
+    {
+        $estacion = $restaurante ? ($_POST['producto_estacion'] ?? null) : null;
+        if ($estacion === '') $estacion = null;
+        if ($estacion !== null && !in_array($estacion,['ninguna','cocina','barra'],true))
+            throw new DomainException('Selecciona una estación válida.');
+        $datos = ['estacion'=>$estacion];
+        $pos = ($_POST['producto_contexto'] ?? '') === 'pos';
+        if ($nuevo || $pos) {
+            $almacen = (int)($_POST['almacen'] ?? 0);
+            if ($almacen && !$this->ejecutar_consulta_simple_preparada(
+                'SELECT 1 FROM almacen WHERE almacen_id=? AND empresa_id=? AND estado=1','ii',[$almacen,(int)$_SESSION['empresa_id_sd']]
+            )->num_rows) throw new DomainException('Selecciona un almacén de esta empresa.');
+            if ($almacen) $datos['almacen_id'] = $almacen;
+        }
+        if ($pos && !$nuevo) {
+            $datos['medida_id'] = (int)($_POST['medida'] ?? 0);
+            $datos['categoria_id'] = (int)($_POST['producto_categoria'] ?? 0);
+            if (!$this->ejecutar_consulta_simple_preparada('SELECT 1 FROM medida WHERE medida_id=?','i',[$datos['medida_id']])->num_rows)
+                throw new DomainException('Selecciona una unidad de medida válida.');
+            if ($datos['categoria_id'] && !$this->ejecutar_consulta_simple_preparada(
+                'SELECT 1 FROM categoria WHERE categoria_id=?','i',[$datos['categoria_id']]
+            )->num_rows) throw new DomainException('Selecciona una categoría válida.');
+        }
+        if ($nuevo && $restaurante) {
+            require_once __DIR__.'/../core/services/IzzyInventario.php';
+            $cantidad = IzzyInventario::unidades(($_POST['producto_inventario_inicial'] ?? '') ?: '0');
+            if ($cantidad < 0) throw new DomainException('El inventario inicial debe ser mayor o igual a cero.');
+            if ($cantidad && (int)($_POST['tipo_producto'] ?? 0) === 2)
+                throw new DomainException('Un servicio no tiene inventario.');
+            $datos['inventario_inicial'] = IzzyInventario::decimal($cantidad);
+            $datos['vencimiento'] = (string)($_POST['producto_vencimiento'] ?? '');
+        }
+        return $datos;
+    }
+
     public function agregar_productos_controlador()
     {
         // Validar sesión
@@ -231,6 +267,11 @@ class productosControlador extends productosModelo
         $cantidad_maxima    = mainModel::cleanString($_POST['cantidad_maxima'] === '' ? 0 : $_POST['cantidad_maxima']);
 
         $restaurante = isset($_POST['producto_restaurante']) ? 1 : 0;
+        try {
+            $datosRestaurante = $this->datosRestauranteProducto($restaurante, true);
+        } catch (DomainException $error) {
+            return mainModel::showNotification(['type'=>'error','title'=>'Producto','text'=>$error->getMessage()]);
+        }
         $isv1        = isset($_POST['producto_isv1']) ? 1 : 0;
         $isv2        = isset($_POST['producto_isv2']) ? 1 : 0;
 
@@ -394,7 +435,14 @@ class productosControlador extends productosModelo
         ];
 
         // Insert
-        $query = productosModelo::agregar_productos_modelo($datos);
+        try {
+            $query = productosModelo::agregar_productos_modelo($datosRestaurante + $datos);
+        } catch (Throwable $error) {
+            if ($file !== 'image_preview.png') @unlink(rtrim($_SERVER['DOCUMENT_ROOT'],'/').'/'.trim(PRODUCT_PATH,'/').'/'.$file);
+            if (!$error instanceof DomainException) error_log('IZZY: no se pudo registrar producto. Código '.$error->getCode());
+            return mainModel::showNotification(['type'=>'error','title'=>'Producto',
+                'text'=>$error instanceof DomainException ? $error->getMessage() : 'No se pudo registrar el producto.']);
+        }
         if (!$query) {
             if ($file !== 'image_preview.png') {
                 $destinoBase = rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/' . trim(PRODUCT_PATH, '/') . '/';
@@ -405,33 +453,6 @@ class productosControlador extends productosModelo
                 "text"  => "No se pudo registrar el producto",
                 "type"  => "error"
             ]);
-        }
-
-        // Movimientos iniciales si aplica
-        $consulta_producto = productosModelo::consultar_codigo_producto($nombre)->fetch_assoc();
-        $productos_id      = $consulta_producto['productos_id'] ?? 0;
-
-        $tipo_productos = '';
-        $result_tipo = productosModelo::tipo_producto_modelo($productos_id);
-        if ($result_tipo && $result_tipo->num_rows > 0) {
-            $val2 = $result_tipo->fetch_assoc();
-            $tipo_productos = $val2['tipo_producto'] ?? '';
-        }
-
-        if ($cantidad > 0 && ($tipo_productos == 'Producto' || $tipo_productos == 'Insumos')) {
-            $datos_mov = [
-                'productos_id'     => $productos_id,
-                'documento'        => 'Creacion de Producto',
-                'cantidad_entrada' => $cantidad,
-                'cantidad_salida'  => 0,
-                'saldo'            => 0,
-                'fecha_registro'   => $fecha_registro,
-                'empresa'          => $empresa,
-                'clientes_id'      => 0,
-                'comentario'       => '',
-                'almacen_id'       => $almacen_id
-            ];
-            productosModelo::agregar_movimientos_productos_modelo($datos_mov);
         }
 
         // Historial
@@ -447,8 +468,7 @@ class productosControlador extends productosModelo
             "type"    => "success",
             "title"   => "Registro exitoso",
             "text"    => "Producto registrado correctamente",
-            "form"    => "formProductos",
-            "funcion" => "listar_productos();getProductos();getCategoriaProductos();getTipoProducto();getAlmacen();getMedida(0);getEmpresaProductos();ClenProductImage();"
+            "funcion" => "izzyProductoGuardado()"
         ]);
     }
 
@@ -500,6 +520,12 @@ class productosControlador extends productosModelo
         $cantidad_maxima  = (int)mainModel::cleanString($_POST['cantidad_maxima'] ?? 0);
 
         $restaurante = isset($_POST['producto_restaurante']) ? 1 : 0;
+        try {
+            $datosRestaurante = $this->datosRestauranteProducto($restaurante, false);
+        } catch (DomainException $error) {
+            return mainModel::showNotification(['type'=>'error','title'=>'Producto','text'=>$error->getMessage()]);
+        }
+
         $isv1        = isset($_POST['producto_isv1']) ? 1 : 0;
         $isv2        = isset($_POST['producto_isv2']) ? 1 : 0;
 
@@ -579,7 +605,14 @@ class productosControlador extends productosModelo
         ];
 
         // Update
-        $query = productosModelo::edit_productos_modelo($datos);
+        try {
+            $query = productosModelo::edit_productos_modelo($datosRestaurante + $datos);
+        } catch (Throwable $error) {
+            if ($subioNueva) @unlink(rtrim($_SERVER['DOCUMENT_ROOT'],'/').'/'.trim(PRODUCT_PATH,'/').'/'.$file);
+            if (!$error instanceof DomainException) error_log('IZZY: no se pudo editar producto. Código '.$error->getCode());
+            return mainModel::showNotification(['type'=>'error','title'=>'Producto',
+                'text'=>$error instanceof DomainException ? $error->getMessage() : 'No se pudo editar el producto.']);
+        }
         if ($query) {
             // Si hubo nueva imagen, borro la anterior (no borrar el placeholder)
             if ($subioNueva && $imagenActual && $imagenActual !== 'image_preview.png' && $imagenActual !== $file) {
@@ -599,7 +632,7 @@ class productosControlador extends productosModelo
                 "type"    => "success",
                 "title"   => "Producto actualizado",
                 "text"    => "El producto se ha actualizado correctamente",
-                "funcion" => "listar_productos();getEmpresaProductos();getCategoriaProductos();getAlmacen();getTipoProducto();getMedida(1);"
+                "funcion" => "izzyProductoGuardado()"
             ]);
         }
 

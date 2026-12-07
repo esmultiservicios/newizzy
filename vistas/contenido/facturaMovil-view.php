@@ -12,13 +12,13 @@
                 <div class="card-body">
                     <!-- Barra de botones fija superior -->
                     <div class="action-buttons-top mb-3 d-flex gap-2">
-                        <button type="button" class="btn btn-primary btn-sm" id="btn-apertura-caja">
-                            <i class="fas fa-lock-open"></i> Aperturar Caja
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-apertura-caja" disabled>
+                            <i class="fas fa-cash-register" aria-hidden="true"></i> Consultando caja…
                         </button>
-                        <button type="button" class="btn btn-danger btn-sm" id="cancelar-factura-top">
+                        <button type="button" class="btn btn-danger btn-sm" id="cancelar-factura-top" disabled>
                             <i class="fas fa-times"></i> Cancelar
                         </button>
-                        <button type="submit" class="btn btn-success btn-sm" id="procesar-factura-top">
+                        <button type="submit" class="btn btn-success btn-sm" id="procesar-factura-top" disabled>
                             <i class="fas fa-save"></i> Registrar
                         </button>
                     </div>
@@ -122,7 +122,7 @@
                             </div>
                         </div>
 
-                        <button type="button" class="btn btn-primary w-100 mb-3" id="agregar-producto">
+                        <button type="button" class="btn btn-primary w-100 mb-3" id="agregar-producto" disabled>
                             <i class="fas fa-plus-circle"></i> Agregar Producto
                         </button>
 
@@ -166,10 +166,10 @@
 
                         <!-- Barra de botones inferior -->
                         <div class="action-buttons-bottom d-grid gap-2">
-                            <button type="button" class="btn btn-danger" id="cancelar-factura-bottom">
+                            <button type="button" class="btn btn-danger" id="cancelar-factura-bottom" disabled>
                                 <i class="fas fa-times"></i> Cancelar
                             </button>
-                            <button type="submit" class="btn btn-success" id="procesar-factura-bottom">
+                            <button type="submit" class="btn btn-success" id="procesar-factura-bottom" disabled>
                                 <i class="fas fa-save"></i> Registrar Factura
                             </button>
                         </div>

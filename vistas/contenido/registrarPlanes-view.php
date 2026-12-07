@@ -17,27 +17,42 @@
         </ol>
     </div>
 
-    <div class="card mb-4 planes-form-card" id="cardFormularioPlan">
-        <div class="planes-section-header">
-            <div class="planes-section-title">
-                <div class="planes-section-icon"><i class="fas fa-edit"></i></div>
-                <div>
-                    <h5 id="form-title">Registrar Nuevo Plan</h5>
-                    <p>Defina el nombre, estado y cantidades/configuraciones permitidas por el plan.</p>
+    <div class="modal fade planes-editor-modal" id="cardFormularioPlan" data-backdrop="static" tabindex="-1"
+         aria-labelledby="form-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content planes-aux-modal">
+            <div class="modal-header planes-aux-modal-header">
+                <div class="planes-aux-modal-heading">
+                    <span class="planes-aux-modal-icon"><i class="fas fa-layer-group" aria-hidden="true"></i></span>
+                    <div>
+                        <h5 class="modal-title" id="form-title">Registrar Nuevo Plan</h5>
+                        <p>Administre los datos y las capacidades del plan.</p>
+                    </div>
                 </div>
+                <button type="button" class="close planes-aux-close" data-dismiss="modal" aria-label="Cerrar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
-        </div>
-
-        <div class="card-body">
-            <form id="formulario_plan">
+            <div class="modal-body planes-aux-modal-body">
+            <form id="formulario_plan" data-reset-nativo="1">
+                <?php $editarComercial = !IZZY_PUBLIC_DEMO && (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) === DB_MAIN; ?>
+                <h6 class="planes-editor-heading"><i class="fas fa-file-alt" aria-hidden="true"></i> Información del plan</h6>
                 <div class="form-row align-items-end">
-                    <div class="form-group col-lg-5 col-md-6 mb-3">
-                        <label for="nombre_plan">Nombre del Plan</label>
+                    <?php if ($editarComercial): ?>
+                    <div class="form-group col-lg-4 col-md-6 mb-2">
+                        <label class="required" for="familia_plan"><i class="fas fa-layer-group" aria-hidden="true"></i> Producto comercial</label>
+                        <select class="form-control" name="producto" id="familia_plan" data-no-empty-option="1" required>
+                            <option value="empresarial">IZZY Empresarial</option><option value="pos">IZZY POS</option>
+                        </select>
+                    </div>
+                    <?php endif; ?>
+                    <div class="form-group col-lg-5 col-md-6 mb-2">
+                        <label class="required" for="nombre_plan"><i class="fas fa-pen" aria-hidden="true"></i> Nombre del plan</label>
                         <input type="text" class="form-control" id="nombre_plan" name="nombre_plan" required maxlength="40" autofocus>
                     </div>
 
-                    <div class="form-group col-lg-3 col-md-6 mb-3">
-                        <label for="estado_plan">Estado</label>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label for="estado_plan"><i class="fas fa-power-off" aria-hidden="true"></i> Estado</label>
                         <div class="d-flex align-items-center planes-switch-line">
                             <label class="switch mb-0 mr-2">
                                 <input type="checkbox" id="estado_plan" name="estado_plan" value="1" checked>
@@ -47,39 +62,94 @@
                         </div>
                     </div>
 
-                    <div class="form-group col-lg-4 col-md-12 mb-3 text-right">
-                        <button type="button" id="btn-cancelar-edicion" class="btn btn-secondary" style="display:none;">
-                            <i class="fas fa-times-circle mr-1"></i> Cancelar edición
-                        </button>
-                    </div>
                 </div>
 
                 <div class="planes-config-block">
                     <div class="planes-config-heading">
                         <div>
-                            <h6>Configuraciones adicionales</h6>
+                            <h6 class="planes-editor-heading"><i class="fas fa-sliders-h" aria-hidden="true"></i> Configuraciones del plan</h6>
                             <p>Defina las cantidades permitidas para cada característica del plan.</p>
                         </div>
 
-                        <button type="button" class="btn btn-info" id="agregar-configuracion">
-                            <i class="fas fa-plus mr-1"></i> Agregar configuración
+                        <button type="button" class="btn btn-primary" id="administrar-limites" aria-haspopup="dialog" aria-controls="editor-limites">
+                            <i class="fas fa-cog"></i> Administrar configuraciones (<span id="total-limites">0</span>)
                         </button>
                     </div>
 
-                    <div id="configuraciones-container"></div>
-                </div>
-
-                <div class="planes-form-footer">
-                    <button type="submit" class="btn btn-primary" id="btn-submit">
-                        <i class="fas fa-save mr-1"></i> Registrar Plan
-                    </button>
+                    <div id="configuraciones-container" tabindex="0" aria-label="Resumen de configuraciones"></div><input type="hidden" name="configuraciones_json" value="{}">
                 </div>
 
                 <input type="hidden" name="plan_id" id="plan_id" value="">
+                <?php if ($editarComercial):
+                    require_once __DIR__.'/../../core/planes/IzzyPlanComercial.php'; ?>
+                <fieldset id="plan-comercial" class="planes-config-block mt-2" aria-labelledby="plan-comercial-titulo"
+                      data-endpoint="<?= htmlspecialchars(SERVERURL.'core/planes/comercial.php', ENT_QUOTES, 'UTF-8') ?>">
+                    <legend class="h6 planes-editor-heading" id="plan-comercial-titulo"><i class="fas fa-tags" aria-hidden="true"></i> Información comercial</legend>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['token_sd'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    <div role="status" aria-live="polite" class="planes-editor-status"></div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6 mb-2">
+                            <label for="precio_plan"><i class="fas fa-tag" aria-hidden="true"></i> Precio</label>
+                            <div class="input-group">
+                                <div class="input-group-prepend"><span class="input-group-text" title="Lempiras">L</span></div>
+                                <input class="form-control" id="precio_plan" name="precio" type="number" min="0" max="999999999999.99" step="0.01" value="0.00" required>
+                            </div>
+                        </div>
+                        <label class="col-md-6"><i class="fas fa-calendar"  aria-hidden="true"></i>Periodicidad
+                            <select class="form-control" name="periodicidad" data-no-empty-option="1">
+                                <?php foreach (IzzyPlanComercial::PERIODOS as $clave=>$nombre): ?><option value="<?= $clave ?>"><?= $nombre ?></option><?php endforeach; ?>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="d-block mb-0"><i class="fas fa-align-left" aria-hidden="true"></i> Descripción <input name="descripcion" class="form-control" maxlength="255"></label>
+                    <details class="planes-editor-capacidades" data-seccion-capacidades hidden>
+                        <summary><i class="fas fa-sliders-h" aria-hidden="true"></i> Capacidades de IZZY POS</summary>
+                        <fieldset data-capacidades disabled aria-label="Capacidades de IZZY POS">
+                        <?php foreach (IzzyPlanComercial::CAPACIDADES as $clave=>$nombre): ?>
+                            <label class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="capacidades[]" value="<?= $clave ?>"><?= $nombre ?></label>
+                        <?php endforeach; ?>
+                        </fieldset>
+                    </details>
+                </fieldset>
+                <?php endif; ?>
             </form>
+            <dialog id="editor-limites" aria-labelledby="titulo-limites">
+                <header><i class="fas fa-sliders-h"></i><div><h5 id="titulo-limites">Configuraciones del plan</h5>
+                    <small id="nombre-limites"></small></div>
+                    <button type="button" class="btn btn-secondary" data-descartar aria-label="Cerrar sin aplicar"><i class="fas fa-times"></i></button>
+                </header>
+                <div class="limites-cuerpo">
+                    <form id="fila-limite" autocomplete="off">
+                        <label>Configuración<select class="form-control" id="clave-limite" required autofocus></select></label>
+                        <label>Cantidad<input class="form-control" id="valor-limite" type="number" min="0" max="2147483647" step="1" required></label>
+                        <div><button class="btn btn-info" type="submit"></button>
+                        <button type="button" class="btn btn-secondary" id="cancelar-fila" hidden><i class="fas fa-undo"></i> Descartar fila</button></div>
+                    </form>
+                    <div class="limites-lista" tabindex="0" aria-label="Configuraciones del borrador">
+                        <table><thead><tr><th>Configuración</th><th>Cantidad</th><th>Acciones</th></tr></thead><tbody></tbody></table>
+                    </div>
+                    <small role="status"></small>
+                    <div popover="auto" id="acciones-limite">
+                        <button type="button" class="btn btn-primary" data-editar><i class="fas fa-pen"></i> Editar</button>
+                        <button type="button" class="btn btn-danger" data-quitar><i class="fas fa-trash-alt"></i> Quitar</button>
+                    </div>
+                </div>
+                <footer><button type="button" class="btn btn-secondary" data-descartar><i class="fas fa-times"></i> Cancelar</button>
+                    <button type="button" class="btn btn-primary" id="aplicar-limites"><i class="fas fa-check"></i> Aplicar cambios</button>
+                </footer>
+            </dialog>
+            </div>
+            <div class="modal-footer planes-aux-modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                    <i class="fas fa-times" aria-hidden="true"></i><span>Cancelar</span>
+                </button>
+                <button type="submit" class="btn btn-primary" id="btn-submit" form="formulario_plan">
+                    <i class="fas fa-save" aria-hidden="true"></i><span>Registrar plan</span>
+                </button>
+            </div>
+        </div>
         </div>
     </div>
-
 
     <div class="card mb-4 planes-section-card">
         <div class="planes-section-header">
@@ -103,6 +173,14 @@
         <div class="planes-section-body" id="planesFiltrosContenido">
             <form id="formFiltrosPlanes">
                 <div class="row align-items-end">
+                    <div class="form-group col-md-4">
+                        <label for="filtroProductoPlanes" class="small mb-1"><i class="fas fa-layer-group mr-2" aria-hidden="true"></i>Producto comercial</label>
+                        <select id="filtroProductoPlanes" class="form-control izzy-select2">
+                            <option value="">Todos los productos</option>
+                            <option value="empresarial">IZZY Empresarial</option>
+                            <option value="pos">IZZY POS</option>
+                        </select>
+                    </div>
                     <div class="col-xl-4 col-md-6 mb-3">
                         <label for="filtroEstadoPlanes" class="small mb-1">
                             <i class="fas fa-toggle-on mr-1"></i> Estado
@@ -345,8 +423,12 @@
             </div>
 
             <div class="modal-body planes-aux-modal-body">
+                <div class="planes-config-context" id="planes-config-context"></div>
                 <div class="planes-aux-toolbar">
                     <div class="planes-aux-actions">
+                        <button type="button" id="planes-aux-agregar-config" class="btn btn-primary table_actualizar ocultar">
+                            <i class="fas fa-plus" aria-hidden="true"></i> Agregar configuración
+                        </button>
                         <button type="button"
                                 class="btn btn-success"
                                 data-planes-aux-excel="configuraciones">

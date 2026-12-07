@@ -19,7 +19,7 @@
 
         <div class="izzy-footer-version">
             <i class="fas fa-code-branch" aria-hidden="true"></i>
-            <span class="version" id="version"></span>
+            <span class="version" id="version">Versión: <?= htmlspecialchars(APP_VERSION, ENT_QUOTES, 'UTF-8') ?></span>
         </div>
     </div>
 </div>

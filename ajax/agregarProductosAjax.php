@@ -2,6 +2,13 @@
 //agregarProductosAjax.php
 $peticionAjax = true;
 require_once "../core/configGenerales.php";
+require_once __DIR__.'/../core/productosFormulario.php';
+$estadoFormulario = izzyAutorizarFormularioProducto(true, 0);
+if ($estadoFormulario !== 200) {
+    http_response_code($estadoFormulario);
+    exit('Acceso no autorizado al producto.');
+}
+
 //var_dump($_POST);
 
 // 1. Validar campos obligatorios PRIMERO

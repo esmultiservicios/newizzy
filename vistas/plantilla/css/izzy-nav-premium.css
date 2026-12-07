@@ -24,6 +24,7 @@
 .izzy-topbar :is(.izzy-top-more,.izzy-top-tools,.navbar-nav-user) {flex:0 0 auto;margin:0;}
 .izzy-topbar .navbar-nav-user > li {position:static;}
 .izzy-topbar .navbar-nav-user {display:flex;align-items:center;gap:clamp(.3rem,.8vw,.8rem);list-style:none;padding:0;}
+.sb-nav-fixed .izzy-topbar .navbar-nav-user {margin-inline-start:auto}
 .izzy-top-control {
     display:inline-flex;align-items:center;justify-content:center;gap:.45rem;flex:0 0 auto;
     min-width:38px;height:38px;padding:0 .55rem;color:var(--top-ink);
@@ -143,3 +144,27 @@
 .izzy-help-topic { border: 1px solid #e4ebf4; border-radius: 10px; padding: 15px; margin-bottom: 10px; background: #fff; }
 .izzy-help-topic strong { display: block; color: #153b70; margin-bottom: 6px; }
 .izzy-help-topic p { margin: 0; color: #52657b; font-size: 13px; }
+
+/* La ruta conserva sus permisos; solo cambia su presentacion en escritorio. */
+@media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+    a.link[href$="/facturaMovil/"] {
+        --izzy-nav-presentable: 0;
+        display: none !important;
+    }
+}
+
+/* Controles de utilidad compartidos por Empresarial y POS. */
+.sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control {
+    min-width:38px;height:38px;color:#fff!important;background:#0d486e!important;border-color:#0d486e!important;
+    transition:background-color 180ms ease,border-color 180ms ease,box-shadow 180ms ease;
+}
+.sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control > i{color:inherit}
+.sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control:is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]):not(:disabled) {
+    color:#fff!important;background:#075c8e!important;border-color:#075c8e!important;box-shadow:0 2px 7px #0d233b30
+}
+.sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control:disabled {
+    opacity:1;color:#dae7ef!important;background:#455f74!important;border-color:#455f74!important
+}
+@media(prefers-reduced-motion:reduce){
+    .sb-nav-fixed .izzy-topbar :is(#izzy-persistent-fullscreen,#izzy-nav-search-button,#notification-bell).izzy-top-control{transition:none}
+}

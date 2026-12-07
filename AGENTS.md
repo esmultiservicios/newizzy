@@ -1,8 +1,17 @@
 # IZZY
 
+## Ejecución por fases y criterios de aceptación
+
+- Trabaja únicamente en el objetivo activo del prompt: Goal (objetivo), Context (archivos relevantes), Constraints (restricciones) y Done when (pruebas de finalización). Consulta Continuidad.md para conocer el estado, no para ejecutar automáticamente todos sus pendientes.
+- Identifica los archivos y dependencias estrictamente necesarios; preserva cambios previos y el punto de recuperación. No hagas auditorías generales ni refactorizaciones fuera del alcance.
+- Completa cada requisito del alcance activo, corrige fallos solucionables y detente cuando pasen las pruebas específicas. Si existe un bloqueo real, indica evidencia, impacto y prueba faltante; no declares éxito completo sin verificarlo.
+- Cuando corresponda CRUD, valida creación, lectura, edición y eliminación o desactivación, reglas de negocio, persistencia, permisos y errores. Reutiliza componentes existentes.
+- Revisa el diff y ejecuta pruebas de regresión relevantes al cambio. Actualiza Continuidad.md con el resultado de la fase, pruebas ejecutadas y pendientes, sin borrar el historial ni reabrir tareas cerradas.
+- Los diseños aprobados son especificaciones visuales obligatorias: respeta estructura, proporciones, paleta, tipografía, iconos, espaciados y componentes. No los reinterpretes. Compara en navegador a tamaño real e itera sobre diferencias dentro del alcance; valida estados vacíos, con datos, interacción y responsive cuando apliquen. No inventes datos para imitar la referencia.
+
 ## Interfaz y formularios
 
-- Reutiliza la paleta institucional, Bootstrap, los componentes de IZZY y su biblioteca de iconos. Cada acción lleva un icono semántico. Los botones de solo icono necesitan un nombre accesible y un tooltip. Evita botones blancos y estados que oculten iconos o texto. Conserva el foco visible.
+- Reutiliza la paleta institucional, Bootstrap, los componentes de IZZY y su biblioteca de iconos. Cada acción lleva un icono semántico. Los botones de solo icono necesitan un nombre accesible y un tooltip. No uses botones blancos, degradados ni hover blanco; evita estados que oculten iconos o texto. Conserva el foco visible.
 - En los modales, usa un encabezado con icono, título, subtítulo y X, un cuerpo con desplazamiento interno y un pie estable con las acciones alineadas a la derecha. Elige dimensiones estables y adaptables al contenido y al dispositivo. Comprueba estados de carga, validación, error y cambio de sección.
 - Impide cerrar al pulsar fuera. Permite Escape, X, Cancelar y Cerrar en los diálogos que admiten cancelación. Confirma el descarte de cambios no guardados. Al abrir un formulario, enfoca el primer campo visible, editable y habilitado en escritorio. Evita forzar el teclado en pantallas táctiles.
 - Conserva los valores en errores, consultas y actualizaciones parciales. Limpia datos únicamente cuando el usuario lo pida o al completar o cerrar definitivamente un formulario de seguridad. Evita reconstruir campos que conservan el foco o la entrada del usuario.
@@ -11,10 +20,12 @@
 ## Implementación y entrega
 
 - Sigue la arquitectura actual y conserva los identificadores, las acciones documentadas y las políticas de seguridad existentes. Centraliza comportamientos compartidos y limita los cambios a módulos relacionados.
-- Toda modificación estructural se versiona en DB_Cambios.sql y, cuando aplica a clientes, se incorpora al esquema final de plantilla/plantilla_izzy.sql. Mantén las estructuras exclusivas de DB_MAIN en los bloques centrales del SQL oficial.
-- Prueba la actualización de una base aislada y el alta con la plantilla. Compara tablas, columnas, motores, índices, restricciones y valores predeterminados con el diagnóstico estructural. Documenta diferencias intencionales. Aplica exclusivamente los bloques pendientes al esquema autorizado y preserva datos, permisos y configuraciones particulares.
+- Cuando el cambio afecte al esquema, prueba la actualización de una base aislada y el alta con la plantilla. Compara tablas, columnas, motores, índices, restricciones y valores predeterminados con el diagnóstico estructural. Documenta diferencias intencionales. Aplica exclusivamente los bloques pendientes al esquema autorizado y preserva datos, permisos y configuraciones particulares.
+- Mantén la estructura completa de nuevas instalaciones en `plantilla/plantilla_izzy.sql` y las modificaciones de actualización en `DB_Cambios.sql`. Asegura que las migraciones puedan volver a ejecutarse sin pérdida de datos. Sincroniza el esquema de cliente y mantén las estructuras centrales exclusivamente en DB_MAIN. Verifica la equivalencia estructural y el funcionamiento de un alta nueva y de una instalación actualizada.
+- Usa datos sintéticos exclusivamente en entornos aislados de prueba. Conserva en el código y SQL oficial solo los catálogos y registros iniciales indispensables. Excluye productos, recetas, promociones, combos, mesas, clientes, usuarios y transacciones sintéticos de los scripts de instalación y las migraciones. Excluye también las credenciales y los archivos temporales. Preserva los datos reales durante todas las pruebas.
 - Verifica sintaxis y comportamiento con los estados normales y de error. Cuando sea posible, comprueba la interfaz en escritorio, tablet y móvil, incluido el teclado, el desplazamiento y el cierre. Declara las pruebas que no se pudieron ejecutar.
-- Entrega un único ZIP comprimido con los cambios y proporciona título y descripción del commit con emojis.
+- Entrega los cambios directamente en el proyecto local, sin generar ZIP ni archivos para descargar. Evita el commit, push y despliegue automáticos.
+- Conserva el servicio IIS para los reportes que lo utilizan. Mantén sus rutas, formatos y parámetros de envío.
 
 - Comprueba el color original de los iconos en reposo, foco, selección y hover. Permite que los títulos ocupen varias líneas. Mide los diálogos antes y después de cambiar su contenido, desde 360 px hasta escritorio. Verifica el marcado y los estilos que carga la vista real.
 
@@ -65,3 +76,62 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 - Prepara los datos y Select2 antes de presentar Mi perfil. Al actualizar Seguridad de la cuenta desde un diálogo hijo, conserva el historial paginado, el foco y el desplazamiento. Actualiza los indicadores en el mismo modal.
 - Reutiliza IzzyWebSession para iniciar, expirar y rotar las sesiones web. El tráfico periódico no sustituye la interacción del usuario. Los identificadores rotados permanecen marcados para rechazar su uso sin invalidar la cookie nueva.
 - Conserva un solo controlador del menú, actualiza sus controles cuando terminen los permisos y reutiliza el mismo DOM para los dos niveles. Persiste exclusivamente la preferencia visual de escritorio y tablet. En móvil el drawer se inicia cerrado.
+- Mantén el contexto operativo y los permisos de POS en enlaces y vistas reutilizadas. La navegación parcial debe conservar URL e historial, cancelar solicitudes obsoletas y declarar qué vistas pueden actualizarse sin reinicializar los componentes compartidos. Conserva la navegación tradicional de las vistas que dependen del ciclo de vida de la página completa.
+- Aplica los diseños aprobados según los criterios de aceptación visual de este archivo. Los indicadores, fotografías, estados y comparativos se obtienen de registros autorizados. Si el modelo no registra un dato, presenta el estado vacío correspondiente.
+
+## Navegación y verificación de IZZY POS
+
+- Mantén el footer institucional visible en la parte inferior del viewport en Empresarial y POS. Reserva el espacio real del navbar y el footer mediante el layout compartido. El contenido desplaza en su propia región y su último elemento debe quedar completamente visible. Valida las vistas con poca información, las tablas y formularios extensos y el modo de pantalla completa en escritorio, tablet y móvil.
+- Usa el controlador compartido de navegación y el mismo ciclo de montaje y desmontaje para todas las vistas compatibles. Mantén el navbar, el menú y el footer fuera del fragmento y protege los formularios y las operaciones en curso. Documenta la dependencia concreta de cada ruta que requiera un documento completo.
+
+- Verifica la ruta y el nivel del permiso en el servidor. Una rama visual puede agrupar acciones de un menú. Oculta grupos vacíos después de resolver los permisos de sus hijos.
+- En las vistas con navegación parcial, monta y desmonta los manejadores por vista, cancela lecturas obsoletas, protege escrituras y cambios pendientes y conserva el contexto autorizado al usar Atrás y Adelante. Comparte el mismo contenido entre acceso directo y parcial.
+- Para Select2 comprueba el valor enviado y la etiqueta visible al editar, duplicar y reabrir. Evita que un reinicio diferido borre valores cargados.
+- Compara cada referencia con la pantalla real de Laragon. Registra por separado las pruebas de operaciones, permisos, concurrencia, adaptación y aceptación visual. Medir el ancho del documento por sí solo no acredita la aceptación visual.
+
+## Rendimiento y ciclo de navegación
+
+- Mide tiempos y solicitudes antes y después de optimizar. Reutiliza las lecturas idempotentes del mismo contexto y carga los módulos que el usuario abre. Usa lectura asíncrona y evita iniciar consultas o temporizadores de vistas ausentes.
+- Acota al ciclo de cada vista los eventos, las tablas, los modales, los observadores y temporizadores. Cancela únicamente lecturas obsoletas y comprueba que una respuesta pertenezca a la vista vigente antes de aplicarla. Mantén visibles y utilizables las barras durante la carga y limita el indicador al contenido.
+- Protege borradores, confirmaciones, cobros y escrituras con una sola operación activa. Mantén el bloqueo de salida hasta conocer el resultado y conserva la autorización y validación del servidor. Prueba navegación consecutiva, respuestas fuera de orden y operaciones fiscales en bases aisladas.
+- Documenta la dependencia que justifica cada carga completa. Usa el controlador y el pie institucional compartidos y conserva filtros, historial, permisos e identidad del entorno.
+
+## Interacción visual compartida
+
+- En IZZY POS y Empresarial, mantener texto, iconos y acciones visibles y con contraste durante hover, foco, estado activo y deshabilitado. Conservar la opacidad y geometría del contenido. Evitar fondos blancos en controles, bordes oscuros añadidos y cambios que desplacen elementos vecinos.
+- Centralizar los estados en el componente compartido. Usar transiciones de 150–220 ms, sombra discreta y, cuando corresponda, elevación por transform. Desactivar la animación y el desplazamiento con prefers-reduced-motion y evitar hover persistente en pantallas táctiles. Verificar con estilos computados y con el navegador real.
+
+## Versionamiento y correcciones integrales
+
+- La versión vigente de IZZY es 7.0.11. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
+- Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
+
+## Rutas POS y alineación de filtros
+
+- Filtra las rutas exclusivas de POS al construir la navegación operativa de Empresarial. Conserva esas entradas en el catálogo administrativo de planes y permisos. Resuelve Volver a Empresarial con permisos efectivos y rutas autorizadas de Empresarial. Excluye el acceso de cambio de entorno del resaltado de la vista activa.
+- Registra las rutas de interfaz POS en `core/IzzyRutasPos.php`. Genera enlaces con el ayudante de ruta operativa y mantén las URL canónicas bajo `/pos/`. Conserva los parámetros funcionales y las entradas anteriores. Usa las rutas institucionales al salir de POS.
+- Determina el contexto y verifica el permiso de la vista en el servidor antes de renderizar. La ruta canónica nunca concede acceso por sí misma. Mantén las API, los reportes IIS y las entradas públicas de dispositivos en sus contratos vigentes.
+- Usa `izzy-filtros-alineados` para filas nuevas y `izzy-form-filtros` para formularios con filas Bootstrap. Comparte en `izzy-shell.css` la altura de inputs, Select2, fechas y botones. Alinea los bordes inferiores, conserva los Input Groups y deja que los controles se distribuyan en varias filas cuando falte espacio.
+
+## Punto de venta y menú digital QR
+
+- Comparte la sesión operativa de Mesas, Catálogo y Comanda al expandir el catálogo y restaurarlo. Usa un solo campo para buscar y escanear. Conserva la categoría, la página y el pedido mientras la persona cambia de vista. Mantén acciones y totales móviles dentro del espacio útil del shell, encima del footer.
+- Vincula los accesos de menú digital con la empresa y el ámbito del código. Mantén generación y revocación bajo autorización administrativa. Protege el punto público con revalidación de mesa, disponibilidad y precios y una clave idempotente por solicitud. Registra la recepción en el borrador operativo dentro de la misma transacción que marca el pedido recibido. Conserva la numeración fiscal y el cobro dentro del flujo autorizado.
+
+## Validación visual y primera carga de acciones
+
+- Prepara la estructura del modal antes de abrirlo. Mantén el navbar y el footer debajo del mismo backdrop durante todo el ciclo, incluidos los diálogos encadenados. En listados, coloca filtros arriba, resultados o estados debajo, y contador, paginación y acciones en el footer. Publica el estado vacío únicamente al confirmar una respuesta válida.
+
+- Abre y cierra los diálogos a través del gestor institucional con geometría estable desde el primer fotograma. Evita `.fade`, animaciones de entrada y salida y reglas de tamaño heredadas que compitan con el contenedor compartido. Prepara Select2 en el modal propietario y espera los datos de formularios editables antes de mostrarlos. En diálogos de consulta, usa estados internos de carga, vacío y error.
+- Inicializa en el HTML cada acción dependiente de permisos o de datos aún pendientes como oculta o deshabilitada según su papel. Conserva medidas, icono, texto y continuidad del foco. Actualiza el estado desde los permisos efectivos y las respuestas válidas de caja, CAI, mesa o documento. Reutiliza izzyEstadoAccion en Facturación y Punto de venta. Evita retrasos artificiales, estados ficticios o reconstruir botones ante cada consulta.
+- Comprueba el primer fotograma y la estabilización en recarga directa, navegación parcial y red lenta. Comprueba también fallos de consulta, una operación autorizada y el regreso al estado inicial. Compara escritorio, tablet y celular con capturas de Laragon tomadas a escala equivalente con contenido suficiente.
+- Usa el diálogo institucional de productos y la misma acción de guardado desde ambos espacios. Conserva Select2 en el modal propietario y monta los menús de acciones que necesiten salir del área desplazable con el portal compartido. Comprueba que el backdrop cubra campos, paginadores, dropdowns e iconos del contenido anterior.
+- Distingue en el menú QR consulta, código inactivo y vista previa cargada. Presenta abrir, descargar e imprimir después de confirmar que el código se puede mostrar. Nunca presentes una imagen vacía como un código válido.
+
+## Especificaciones visuales de Punto de venta
+
+- Reutiliza las variables de `vistas/plantilla/css/izzy-pos-visual.css` en POS, sus diálogos compartidos y Menú digital. Usa 42 px en los controles principales, 32–36 px en los compactos, 44 px como mínimo para objetivos táctiles, radio de 8 px en botones y 12 px en tarjetas, separación de 8 px entre botones y 12 px entre tarjetas, e iconos semánticos de 16–20 px.
+- Aplica sólidos con primario #0078E7, institucional #102B40, éxito #078447, morado #7542C8, advertencia #E99A12, peligro #DC3545, fondo #F2F6FC y bordes #DCE5EF. Alinea el contador fiscal con las demás acciones y usa azul institucional sólido en Volver a Empresarial. Mantén el icono y texto visibles con reposo, hover y foco.
+- Conserva búsqueda y escáner en el mismo Input Group. En Comanda coloca el grupo de cantidad dentro de la celda y verifica cinco renglones visibles en escritorio. Mantén una acción independiente para cada tarjeta de mesa y comprueba que seleccionar mesa lleve al catálogo en móvil.
+- Mide con `getBoundingClientRect()` y `getComputedStyle()` los controles renderizados. Compara capturas individuales de 1920 × 1080, 1440 × 900, 1024 × 768 y 390 × 844, y del cliente QR. Verifica Pedidos del menú digital a aproximadamente 1000 px y 80vh, y el formulario compartido de producto a aproximadamente 1200 px, con Select2 de estación y desplazamiento dentro del modal.

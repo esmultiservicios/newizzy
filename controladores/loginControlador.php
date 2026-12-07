@@ -1,5 +1,6 @@
 <?php
 // loginControlador.php
+require_once __DIR__.'/../core/IzzyRutasPos.php';
 
 if($peticionAjax){		
     require_once "../modelos/loginModel.php";	
@@ -291,6 +292,11 @@ class loginControlador extends loginModel{
                                     $url = SERVERURL . "dashboard/";
                                 }
                             }
+                        }
+
+                        require_once __DIR__.'/../core/planes/IzzyProductoEmpresa.php';
+                        if (IzzyProductoEmpresa::sesion(new mainModel())['producto'] === 'pos') {
+                            $url = IzzyRutasPos::url('dashboard', ['inicio_pos'=>1]);
                         }
 
                         $datos = [

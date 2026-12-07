@@ -18,7 +18,7 @@
 
   <section class="rv-section-card" id="rcFiltrosSection">
     <div class="rv-section-header"><div><h5><i class="fas fa-filter mr-1"></i> Filtros de cotizaciones</h5><small>Refine el reporte por tipo de documento y período.</small></div><button type="button" class="btn rv-toggle-section" data-target="#rcFiltrosBody"><i class="fas fa-chevron-up mr-1"></i><span>Ocultar</span></button></div>
-    <div class="rv-section-body" id="rcFiltrosBody"><form id="form_main_cotizaciones">
+    <div class="rv-section-body" id="rcFiltrosBody"><form id="form_main_cotizaciones" class="izzy-form-filtros">
                 <div class="row">
                     <div class="col-md-4 col-sm-6 mb-3">
                         <div class="form-group">

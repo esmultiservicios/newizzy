@@ -403,6 +403,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
             <div class="modal-body">
                 <form class="FormularioAjax" id="formUsers" action="" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
                     <input type="hidden" id="usuarios_id" name="usuarios_id">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['token_sd'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" id="server_customers_id" name="server_customers_id">
                     <input type="hidden" id="es_nuevo_colaborador" name="es_nuevo_colaborador" value="0">
                     
@@ -1852,15 +1853,20 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!-- MODAL PAGOS UNIFICADO -->
 
 
-<div class="modal fade" id="modal_pagos_unificado" tabindex="-1" role="dialog" aria-hidden="true">
+<?php $_SESSION['izzy_pago_mixto_csrf'] ??= bin2hex(random_bytes(32)); ?>
+<div class="modal fade" id="modal_pagos_unificado" data-izzy-modal-portal tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="izzy-pago-titulo"
+     data-pago-mixto-csrf="<?= htmlspecialchars($_SESSION['izzy_pago_mixto_csrf'], ENT_QUOTES, 'UTF-8') ?>">
   <div class="modal-dialog payment-modal modal-dialog-centered modal-dialog-scrollable" role="document">
     <div class="payment-content modal-content">
 
       <!-- Header -->
       <div class="payment-header">
-        <h4 class="mb-2 d-flex align-items-center">
-          <i class="far fa-credit-card mr-2"></i> Método de pago
+        <h4 id="izzy-pago-titulo" class="mb-2 d-flex align-items-center">
+          <i class="far fa-credit-card mr-2" aria-hidden="true"></i> Método de pago
         </h4>
+        <?php if (!empty($izzyVistaRestaurante)): ?>
+          <p class="mb-1">Selecciona y confirma cómo se pagará la cuenta.</p>
+        <?php endif; ?>
 
         <div class="payment-steps" id="paymentSteps" style="--progress-width: 33%;">
           <div class="step active" data-step="1"><div class="step-icon">1</div><div class="step-label">Elegir método</div></div>
@@ -1868,7 +1874,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
           <div class="step" data-step="3"><div class="step-icon">3</div><div class="step-label">Confirmar</div></div>
         </div>
 
-        <button type="button" class="payment-close" data-dismiss="modal" aria-label="Close">
+        <button type="button" class="payment-close" data-dismiss="modal" aria-label="Cerrar" title="Cerrar">
           <span aria-hidden="true"><i class="fas fa-times"></i></span>
         </button>
       </div>
@@ -2110,8 +2116,19 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 
             <!-- TRANSFERENCIA -->
             <section class="payment-details payment-step" id="payment_transfer" data-method="transfer">
+              <?php
+              $izzyLinkPagoDisponible = 0;
+              if (!empty($_SESSION['user_sd'])) {
+                  try {
+                      require_once dirname(__DIR__,3).'/core/services/IzzyMetodoLinkPago.php';
+                      $izzyLinkPagoDisponible = IzzyMetodoLinkPago::activo((new mainModel())->connection());
+                  } catch (Throwable $error) {
+                      error_log('IZZY: no se pudo consultar el método Link de pago. Código '.$error->getCode());
+                  }
+              }
+              ?>
               <div class="detail-header"><div class="method-display">
-                <i class="fas fa-exchange-alt"></i><span>Transferencia</span></div>
+                <i class="fas fa-exchange-alt"></i><span><?= $izzyLinkPagoDisponible ? 'Transferencia o Link de pago' : 'Transferencia' ?></span></div>
               </div>
 
               <form class="FormularioAjax" id="formTransferenciaBill" method="POST" data-form="save"
@@ -2131,6 +2148,15 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 				<input type="hidden" name="origen_pago" id="origen_pago_transferencia" value="0">
 				<input type="hidden" name="monto_efectivo" id="monto_efectivo_transferencia" placeholder="0.00">
 
+                <?php if ($izzyLinkPagoDisponible): ?>
+                <div class="payment-form-group">
+                  <label class="d-block mb-1 required" for="medio_transferencia"><i class="fas fa-link text-info mr-1" aria-hidden="true"></i> Medio confirmado</label>
+                  <select id="medio_transferencia" name="medio_transferencia" class="form-control izzy-select2" data-no-empty-option="1">
+                    <option value="transferencia">Transferencia bancaria</option>
+                    <option value="link">Link de pago</option>
+                  </select>
+                </div>
+                <?php endif; ?>
                 <div class="payment-form-group">
                   <label class="d-block mb-1">Banco</label>
                   <select id="bk_nm" name="bk_nm" class="form-control izzy-select2"
@@ -3702,12 +3728,16 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL CAJAS-->
 
 <!--INICIO MODAL APERTURA CAJA-->
-<div class="modal fade" id="modal_apertura_caja">
+<div class="modal fade izzy-standard-modal izzy-pos-dialog" id="modal_apertura_caja" data-izzy-modal-portal data-backdrop="static" tabindex="-1" aria-labelledby="titulo-modal-caja">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h4 class="modal-title"><i class="fas fa-cash-register mr-2"></i>Apertura de Caja</h4>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                <div class="rs-caja-heading">
+                    <i class="fas fa-cash-register" aria-hidden="true"></i>
+                    <div><h4 class="modal-title" id="titulo-modal-caja">Apertura de caja</h4>
+                    <p id="subtitulo-modal-caja" class="rs-caja-subtitle">Inicia la operación de tu punto de venta.</p></div>
+                </div>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar" title="Cerrar">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -3719,7 +3749,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <!-- Sección de Información de Apertura -->
                     <div class="card border-primary mb-4">
                         <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-info-circle mr-2"></i>Datos de Apertura</h5>
+                            <h5 class="mb-0"><i class="fas fa-info-circle mr-2" aria-hidden="true"></i><span id="datos-modal-caja">Datos de apertura</span></h5>
                         </div>
                         <div class="card-body">                            
                             <div class="form-row">
@@ -3753,14 +3783,33 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         </div>
                     </div>
 
+                    <div class="form-group rs-caja-observaciones" id="rs-caja-observaciones" hidden>
+                        <label for="observacion_apertura"><i class="fas fa-comment-alt mr-1" aria-hidden="true"></i> Observación <small>(opcional)</small></label>
+                        <textarea class="form-control" id="observacion_apertura" name="observacion_apertura" maxlength="220" rows="2" disabled></textarea>
+                    </div>
+                    <div class="form-row" id="rs-caja-arqueo" hidden>
+                        <div class="form-group col-md-5">
+                            <label for="rs-efectivo-contado" class="required"><i class="fas fa-money-bill-wave text-success mr-1" aria-hidden="true"></i> Efectivo contado</label>
+                            <div class="input-group">
+                                <div class="input-group-prepend"><span class="input-group-text">L</span></div>
+                                <input type="number" class="form-control" id="rs-efectivo-contado" name="efectivo_contado" min="0" max="999999999999.99" step="0.01" disabled>
+                            </div>
+                        </div>
+                        <div class="form-group col-md-7">
+                            <label for="rs-observacion-cierre"><i class="fas fa-comment-alt text-info mr-1" aria-hidden="true"></i> Observación de cierre</label>
+                            <textarea class="form-control" id="rs-observacion-cierre" name="observacion_cierre" rows="2" maxlength="220" disabled></textarea>
+                        </div>
+                        <output class="col-12 mb-2 text-muted" id="rs-resumen-arqueo" for="rs-efectivo-contado" aria-live="polite"></output>
+                    </div>
+
                     <div class="RespuestaAjax"></div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-danger" data-dismiss="modal">
+                <button class="btn btn-secondary" type="button" data-dismiss="modal">
                     <i class="fas fa-times fa-lg mr-1"></i> Cancelar
                 </button>
-                <button class="btn btn-success" type="submit" style="display: none;" id="open_caja" form="formAperturaCaja">
+                <button class="btn btn-primary" type="submit" style="display: none;" id="open_caja" form="formAperturaCaja">
                     <i class="fas fa-lock-open fa-lg mr-1"></i> Aperturar Caja
                 </button>
                 <button class="btn btn-success" type="submit" style="display: none;" id="close_caja" form="formAperturaCaja">
@@ -3773,18 +3822,22 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL APERTURA CAJA-->
 
 <!--INICIO MODAL PRODUCTOS-->
-<div class="modal fade" id="modal_registrar_productos">
+<div class="modal fade izzy-producto-dialog" id="modal_registrar_productos" data-backdrop="static" data-izzy-modal-portal data-izzy-modal-form tabindex="-1" aria-labelledby="izzy-producto-titulo">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h4 class="modal-title"><i class="fas fa-boxes mr-2"></i>Registro de Productos</h4>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                <div><h4 id="izzy-producto-titulo" class="modal-title"><i class="fas fa-boxes mr-2" aria-hidden="true"></i>Registro de productos</h4><p class="mb-0">Completa la información comercial, el inventario y los impuestos.</p></div>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar" title="Cerrar">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
                 <form class="FormularioAjax" id="formProductos" action="" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
                     <input type="hidden" id="productos_id" name="productos_id" class="form-control">
+                    <input type="hidden" name="producto_contexto" value="">
+                    <?php $_SESSION['izzy_producto_csrf'] ??= bin2hex(random_bytes(32)); ?>
+                    <input type="hidden" name="producto_csrf" value="<?= htmlspecialchars($_SESSION['izzy_producto_csrf'],ENT_QUOTES,'UTF-8') ?>">
+
 
                     <!-- Sección de Información Básica -->
                     <div class="card border-primary mb-4">
@@ -3832,16 +3885,13 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                 </div>
                             </div>
 
-                            <!-- NUEVO CAMPO: Descripción -->
-                            <div class="form-row">
-                                <div class="col-md-12 mb-3">
+                            <div class="form-row align-items-start">
+                                <div class="col-md-7 mb-2">
                                     <label for="descripcion"><i class="fas fa-align-left mr-1"></i>Descripción</label>
                                     <textarea class="form-control" id="descripcion" name="descripcion" rows="2" maxlength="200" placeholder="Descripción breve del producto"></textarea>
                                     <small class="form-text text-muted">Máx. 200 caracteres</small>
                                 </div>
-                            </div>
-                            
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-5 mb-2">
                                 <!-- sin for="imagen_producto" -->
                                 <label><i class="fas fa-image mr-1"></i>Imagen del Producto</label>
 
@@ -3868,6 +3918,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                 <small class="form-text text-muted">
                                     Imagen representativa del producto (formatos: JPG, PNG, GIF • Máx. 2MB)
                                 </small>
+                            </div>
                             </div>
 
                         </div>
@@ -3915,6 +3966,22 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     <select id="medida" name="medida" required class="form-control izzy-select2" title="Seleccione medida" data-placeholder="Seleccione medida">
                                     </select>
                                     <small class="form-text text-muted">Unidad de medida del producto</small>
+                                </div>
+                                <div class="col-md-6 mb-2 d-flex align-items-center">
+                                    <div class="custom-control custom-switch">
+                                        <input type="checkbox" class="custom-control-input" id="producto_restaurante" name="producto_restaurante" value="1">
+                                        <label class="custom-control-label" for="producto_restaurante">
+                                            <i class="fas fa-utensils mr-1" aria-hidden="true"></i>Producto para Restaurante
+                                        </label>
+                                        <small class="form-text text-muted">Si está activo, aparecerá en el módulo restaurante</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-2" data-producto-estacion hidden>
+                                    <label for="producto_estacion"><i class="fas fa-utensils mr-1" aria-hidden="true"></i> Estación de preparación</label>
+                                    <select id="producto_estacion" name="producto_estacion" class="form-control izzy-select2" data-placeholder="Seleccione una estación" aria-describedby="producto-estacion-ayuda">
+                                        <option value="">Seleccione una estación</option><option value="ninguna">Sin estación</option><option value="cocina">Cocina</option><option value="barra">Barra</option>
+                                    </select>
+                                    <small id="producto-estacion-ayuda" class="form-text text-muted">La estación organiza la preparación. La categoría organiza el catálogo.</small>
                                 </div>
                             </div>
                         </div>
@@ -4010,6 +4077,14 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             </div>
                         </div>
 
+                        <div class="col-6 mb-3" data-producto-existencias hidden>
+                            <label for="producto_inventario_inicial">Inventario inicial</label>
+                            <input id="producto_inventario_inicial" name="producto_inventario_inicial" class="form-control izzy-producto-control" type="number" min="0" step="0.000001" disabled>
+                        </div>
+                        <div class="col-6 mb-3" data-producto-existencias hidden>
+                            <label for="producto_vencimiento">Vencimiento del lote (opcional)</label>
+                            <input id="producto_vencimiento" name="producto_vencimiento" class="form-control izzy-producto-control" type="date" min="<?= date('Y-m-d') ?>" disabled>
+                        </div>
                         <!-- Calcular ISV en factura -->
                         <div class="col-md-6 mb-3">
                             <div class="custom-control custom-switch">
@@ -4032,21 +4107,9 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                             </div>
                         </div>
 
-                        <!-- NUEVOS CAMPOS -->
-
-                        <!-- Producto visible en módulo restaurante -->
-                        <div class="col-md-6 mb-3">
-                            <div class="custom-control custom-switch">
-                            <input type="checkbox" class="custom-control-input" id="producto_restaurante" name="producto_restaurante" value="1">
-                            <label class="custom-control-label" for="producto_restaurante">
-                                <i class="fas fa-utensils mr-1"></i>Producto para Restaurante
-                            </label>
-                            <small class="form-text text-muted">Si está activo, aparecerá en el módulo restaurante</small>
-                            </div>
-                        </div>
-
                        <!-- ISV tipo 1 (valor tomado de tabla isv_id=1) -->
-                        <div class="col-md-6 mb-3">
+                        <div class="w-100" aria-hidden="true"></div>
+                        <div class="col-6 mb-3 izzy-producto-impuesto">
                             <div class="custom-control custom-switch">
                                 <input type="checkbox" class="custom-control-input" id="producto_isv1" name="producto_isv1" value="1" checked>
 
@@ -4062,7 +4125,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         </div>
 
                         <!-- ISV tipo 2 (valor tomado de tabla isv_id=2) -->
-                        <div class="col-md-6 mb-3">
+                        <div class="col-6 mb-3 izzy-producto-impuesto">
                             <div class="custom-control custom-switch">
                                 <input type="checkbox" class="custom-control-input" id="producto_isv2" name="producto_isv2" value="1">
 
@@ -4205,15 +4268,15 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 </dialog>
 
 <!-- Visor de imágenes genérico (Bootstrap 4.6) -->
-<div class="modal fade image-viewer-modal" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="imageViewerTitle">
-  <div class="modal-dialog modal-dialog-centered modal-xl" role="document">
+<div class="modal fade image-viewer-modal" data-izzy-modal-portal data-backdrop="static" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="imageViewerTitle">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
     <div class="modal-content">
 
       <div class="modal-header">
-        <h5 class="modal-title mb-0" id="imageViewerTitle">
+        <div><h5 class="modal-title mb-0" id="imageViewerTitle">
           <i class="fas fa-image mr-2"></i>
           <span class="iv-title">Vista de imagen</span>
-        </h5>
+        </h5><p class="iv-detail mb-0">Vista ampliada del producto</p></div>
 
         <!-- Botón cerrar (BS4) -->
         <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
@@ -4222,18 +4285,21 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
       </div>
 
       <div class="modal-body">
-        <img class="iv-img" src="" alt="Imagen" />
+        <img class="iv-img" alt="Imagen" hidden />
+        <div class="izzy-listado-estado" data-iv-estado role="status" hidden></div>
       </div>
 
       <div class="modal-footer">
+        <button class="btn iv-reducir" type="button" data-iv-zoom="-1" title="Reducir imagen" disabled><i class="fas fa-search-minus" aria-hidden="true"></i> Reducir</button>
+        <button class="btn btn-primary" type="button" data-iv-zoom="1" title="Ampliar imagen" disabled><i class="fas fa-search-plus" aria-hidden="true"></i> Ampliar</button>
         <a class="btn btn-dark btn-action iv-open" target="_blank" rel="noopener">
             <i class="fas fa-external-link-alt"></i> Abrir en pestaña
         </a>
         <a class="btn btn-success btn-action iv-download" download>
             <i class="fas fa-download"></i> Descargar
         </a>
-        <button type="button" class="btn btn-secondary iv-close" data-dismiss="modal">
-            Cerrar
+        <button type="button" class="btn btn-danger iv-close" data-dismiss="modal">
+            <i class="fas fa-times" aria-hidden="true"></i> Cerrar
         </button>
         </div>
 
@@ -4963,6 +5029,17 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     <select class="form-control izzy-select2" id="plan" name="plan" data-izzy-rich-select="plan" required title="Seleccione Plan" data-placeholder="Seleccione Plan">
                                     </select>
                                     <small class="form-text text-muted">Plan de servicio</small>
+                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['token_sd'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                    <div id="alta-pos-configuracion" class="mt-2" hidden>
+                                        <label for="alta-pos-modalidad"><i class="fas fa-sliders-h mr-2" aria-hidden="true"></i>Modalidad POS</label>
+                                        <select class="form-control izzy-select2" id="alta-pos-modalidad" name="modalidad" data-izzy-rich-select="modalidad" disabled>
+                                            <option value="">Seleccione una modalidad</option>
+                                            <?php require_once __DIR__.'/../../../core/planes/IzzyProductoEmpresa.php';
+                                            foreach (IzzyProductoEmpresa::MODALIDADES as $codigo=>$texto): ?>
+                                                <option value="<?= $codigo ?>"><?= $texto ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
                                 </div>
                                 <div class="col-md-4 mb-3">
                                     <fieldset><legend class="col-form-label pt-0"><i class="fas fa-check-circle mr-1"></i>Validar facturación</legend>
@@ -6143,7 +6220,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!-- =========================================================
      MODAL GLOBAL ÚNICO: VISTA PREVIA DE DOCUMENTOS
 ========================================================= -->
-<div class="modal fade" id="modalPreviewDocumento" tabindex="-1" role="dialog" aria-labelledby="modalPreviewDocumentoLabel" aria-hidden="true">
+<div class="modal fade" id="modalPreviewDocumento" data-izzy-modal-portal tabindex="-1" role="dialog" aria-labelledby="modalPreviewDocumentoLabel" aria-hidden="true">
   <div class="modal-dialog modal-documento-preview-dialog" role="document">
     <div class="modal-content modal-documento-preview-content">
 
@@ -6200,15 +6277,18 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!-- FIN MODAL REUTILIZABLE VISUALIZACION DE DOCUMENTOS -->
 
 <!-- MODAL PÚBLICO: AUTENTICACIÓN ADMINISTRATIVA -->
-<div class="modal fade" id="modalAutenticacionAdminSistema" tabindex="-1" role="dialog" aria-labelledby="modalAutenticacionAdminSistemaLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
+<div class="modal fade izzy-pos-dialog" id="modalAutenticacionAdminSistema" data-izzy-modal-portal tabindex="-1" role="dialog" aria-labelledby="modalAutenticacionAdminSistemaLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
 
             <form id="formAutenticacionAdminSistema" autocomplete="off">
-                <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title" id="modalAutenticacionAdminSistemaLabel">
-                        <i class="fas fa-user-shield mr-1"></i> Validación administrativa
-                    </h5>
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title" id="modalAutenticacionAdminSistemaLabel">
+                            <i class="fas fa-user-shield mr-1" aria-hidden="true"></i> Validación administrativa
+                        </h5>
+                        <p class="mb-0">Confirma tu autorización para continuar.</p>
+                    </div>
 
                     <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
                         <span aria-hidden="true">&times;</span>
@@ -8118,9 +8198,43 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <p>Protege el acceso web con Google Authenticator, Microsoft Authenticator u otra app compatible.</p>
                     </aside><section class="account-security-controls"><div id="izzyTwoFactorPersonalPassword"><div class="form-group" id="izzyTwoFactorPasswordGroup"><label for="izzyTwoFactorPassword">Tu contraseña actual</label><div class="input-group account-secret"><input id="izzyTwoFactorPassword" class="form-control" name="password" type="password" autocomplete="current-password"><div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-password-for="izzyTwoFactorPassword" aria-pressed="false" aria-label="Mostrar u ocultar contraseña" title="Mostrar u ocultar contraseña"><i class="fas fa-eye" aria-hidden="true"></i></button></div></div><small class="form-text text-muted">F2 muestra u oculta la contraseña mientras escribes.</small></div></div>
                     <div class="form-group" id="izzyTwoFactorSetup" hidden>
-                        <p>Escanea el código QR en tu aplicación. También puedes ingresar la clave manualmente.</p>
-                        <img id="izzyTwoFactorQr" width="180" height="180" alt="Código QR del autenticador">
-                        <code id="izzyTwoFactorKey" class="d-block text-break"></code>
+                        <fieldset class="account-authenticator-options">
+                            <legend>Selecciona tu aplicación autenticadora</legend>
+                            <div class="account-authenticator-grid">
+                                <label class="account-authenticator-option">
+                                    <input type="radio" name="izzy_authenticator_app" value="google" checked>
+                                    <img src="<?= SERVERURL ?>vistas/plantilla/img/google-authenticator.png" width="48" height="48" alt="">
+                                    <span><strong>Google Authenticator</strong><small>Android y iOS</small></span>
+                                </label>
+                                <label class="account-authenticator-option">
+                                    <input type="radio" name="izzy_authenticator_app" value="microsoft">
+                                    <img src="<?= SERVERURL ?>vistas/plantilla/img/microsoft-authenticator.png" width="48" height="48" alt="">
+                                    <span><strong>Microsoft Authenticator</strong><small>Android y iOS</small></span>
+                                </label>
+                            </div>
+                        </fieldset>
+                        <div class="account-enrollment-qr">
+                            <div>
+                                <h5>Configura tu autenticador</h5>
+                                <ol>
+                                    <li>Abre la aplicación en tu teléfono.</li>
+                                    <li class="account-guide-google">Pulsa Agregar y elige «Escanear código QR».</li>
+                                    <li class="account-guide-microsoft">Pulsa Agregar cuenta, elige «Otra cuenta» y escanea el QR.</li>
+                                    <li>Ingresa el código de seis dígitos que muestra la aplicación.</li>
+                                </ol>
+                            </div>
+                            <img id="izzyTwoFactorQr" width="180" height="180" alt="Código QR para vincular tu autenticador">
+                        </div>
+                        <div class="account-enrollment-key mt-3">
+                            <strong>Clave de configuración manual</strong>
+                            <div class="account-enrollment-value">
+                                <i class="fas fa-key" aria-hidden="true"></i>
+                                <code id="izzyTwoFactorKey" class="text-break"></code>
+                                <button type="button" id="izzyTwoFactorCopyKey" class="btn btn-secondary btn-sm">
+                                    <i class="fas fa-copy" aria-hidden="true"></i><span>Copiar</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                     <div class="form-group" id="izzyTwoFactorCodeGroup" hidden><label for="izzyTwoFactorCode">Código de 6 dígitos</label><input id="izzyTwoFactorCode" class="form-control" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
                     <button type="button" class="btn btn-primary" id="izzyTwoFactorAction" disabled><i class="fas fa-shield-alt mr-1" aria-hidden="true"></i><span>Configurar autenticador</span></button>

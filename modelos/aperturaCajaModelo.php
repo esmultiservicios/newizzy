@@ -297,6 +297,17 @@ class aperturaCajaModelo extends mainModel{
     protected function cerrar_caja_modelo($datos){
         $apertura_id = isset($datos['apertura_id']) ? (int)$datos['apertura_id'] : 0;
 
+        if ($apertura_id > 0 && ($datos['efectivo_contado'] ?? null) !== null) {
+            $db = $this->connection();
+            $db->execute_query(
+                'UPDATE apertura SET factura_inicial=?,factura_final=?,neto=?,estado=?,efectivo_contado=?,observacion_cierre=?
+                 WHERE apertura_id=? AND empresa_id=? AND estado=1',
+                [$datos['factura_inicial'],$datos['factura_final'],$datos['neto'],$datos['estado'],$datos['efectivo_contado'],
+                    $datos['observacion_cierre'],$apertura_id,$datos['empresa_id']]
+            );
+            return $db->affected_rows === 1;
+        }
+
         if($apertura_id > 0){
             $update = "
                 UPDATE apertura

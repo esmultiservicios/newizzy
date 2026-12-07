@@ -1,6 +1,5 @@
 <link rel="stylesheet" href="<?php echo SERVERURL; ?>vistas/plantilla/css/cotizacion_modales.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/cotizacion_modales.css') ?: time(); ?>">
 <link rel="stylesheet" href="<?php echo SERVERURL; ?>vistas/plantilla/css/cotizacion.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/cotizacion.css') ?: time(); ?>">
-<body id="view_quote">
     <div class="container-fluid">
         <div class="card mb-4 izzy-quote-main-card">
             <div class="card-header izzy-quote-main-header izzy-plan-quota-heading"><span>
@@ -9,7 +8,7 @@
                 <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
             </div>
             <div class="card-body izzy-quote-main-body">
-                <form class="FormularioAjax" id="quoteForm" action="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8');?>ajax/addCotizacionAjax.php"
+                <form class="FormularioAjax" id="quoteForm" data-izzy-guard action="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8');?>ajax/addCotizacionAjax.php"
                     method="POST" data-form="save" autocomplete="off" enctype="multipart/form-data">
                     <div class="form-group row customer-bill-box-left">
                         <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
@@ -395,8 +394,6 @@
             </div>
         </div>
     </div>
-<script src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/cotizacion_ui_premium.js?v=<?php echo @filemtime(__DIR__ . '/../../ajax/js/cotizacion_ui_premium.js') ?: time(); ?>"></script>
-</body>
 
 <?php
 	require_once "./core/mainModel.php";
@@ -404,3 +401,4 @@
 	$insMainModel = new mainModel();				
 	$insMainModel->guardar_historial_accesos("Ingreso al modulo Facturas");
 ?>
+<template data-izzy-pie-vista><?php require __DIR__.'/../plantilla/modulos/cotizacion.php'; ?></template>

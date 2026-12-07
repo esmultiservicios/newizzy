@@ -1170,6 +1170,10 @@ function privilegiosAccesoToggle(tipo, itemId, asignadoActual) {
         data: data
     })
     .done(function (response) {
+        if (!response || response.estado !== true) {
+            privilegiosNotificar('error', 'Privilegios', response?.message || 'No se pudo actualizar el acceso.');
+            return;
+        }
         privilegiosNotificar(
             response && response.type ? response.type : 'success',
             response && response.title ? response.title : 'Actualizado',

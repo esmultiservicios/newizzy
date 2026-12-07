@@ -49,7 +49,7 @@
       </button>
     </div>
     <div class="rv-section-body" id="rvFiltrosBody">
-      <form id="form_main_ventas">
+      <form id="form_main_ventas" class="izzy-form-filtros">
         <div class="row">
           <!-- Tipo Factura -->
           <div class="col-md-3 col-sm-6 mb-3">
@@ -128,15 +128,7 @@
                 <div class="input-group-prepend">
                   <span class="input-group-text"><i class="fas fa-calendar-alt"></i></span>
                 </div>
-                <input type="date" class="form-control" id="fechai" name="fechai" value="<?php 
-                  $fecha = date ("Y-m-d");
-                  $año = date("Y", strtotime($fecha));
-                  $mes = date("m", strtotime($fecha));
-                  $dia = date("d", mktime(0,0,0, $mes+1, 0, $año));
-                  $dia1 = date('d', mktime(0,0,0, $mes, 1, $año));
-                  $fecha_inicial = date("Y-m-d", strtotime($año.'-'.$mes.'-'.$dia1));
-                  echo $fecha_inicial;
-                ?>">
+                <input type="date" class="form-control" id="fechai" name="fechai" value="<?= ($_GET['periodo'] ?? '') === 'hoy' ? date('Y-m-d') : date('Y-m-01') ?>">
               </div>
             </div>
           </div>

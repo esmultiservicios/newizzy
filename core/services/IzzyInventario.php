@@ -1,0 +1,175 @@
+<?php
+
+final class IzzyInventario
+{
+    private const ESCALA = 1000000;
+
+    public function __construct(private mysqli $db, private int $empresa)
+    {
+    }
+
+    public static function unidades(mixed $valor): int
+    {
+        if (!is_string($valor) && !is_int($valor) && !is_float($valor)) {
+            throw new DomainException('Cantidad inválida.');
+        }
+        if (is_float($valor)) {
+            $valor = rtrim(rtrim(sprintf('%.6F', $valor), '0'), '.');
+        }
+        if (!preg_match('/^(-?)([0-9]{1,12})(?:\.([0-9]{1,6}))?$/D', (string)$valor, $partes)) {
+            throw new DomainException('Usa cantidades con hasta seis decimales.');
+        }
+        $cantidad = (int)$partes[2] * self::ESCALA + (int)str_pad($partes[3] ?? '', 6, '0');
+        return $partes[1] === '-' ? -$cantidad : $cantidad;
+    }
+
+    public static function decimal(int $cantidad): string
+    {
+        $magnitud = abs($cantidad);
+        return ($cantidad < 0 ? '-' : '') . intdiv($magnitud, self::ESCALA) . '.'
+            . str_pad((string)($magnitud % self::ESCALA), 6, '0', STR_PAD_LEFT);
+    }
+
+    public function bloquearProductos(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
+        if (!$ids) {
+            throw new DomainException('Selecciona un producto.');
+        }
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $filas = $this->db->execute_query(
+            "SELECT productos_id,nombre,almacen_id,medida_id,precio_compra,tipo_producto_id
+             FROM productos WHERE empresa_id=? AND estado=1 AND productos_id IN ($marcas)
+             ORDER BY productos_id FOR UPDATE",
+            [$this->empresa, ...$ids]
+        )->fetch_all(MYSQLI_ASSOC);
+        if (count($filas) !== count($ids)) {
+            throw new DomainException('Un producto no está activo o no pertenece a esta empresa.');
+        }
+        return array_column($filas, null, 'productos_id');
+    }
+
+    public function almacen(int $id): array
+    {
+        $fila = $this->db->execute_query(
+            'SELECT nombre,facturar_cero FROM almacen WHERE almacen_id=? AND empresa_id=? AND estado=1',
+            [$id, $this->empresa]
+        )->fetch_assoc();
+        if (!$fila) {
+            throw new DomainException('El almacén no está activo o no pertenece a esta empresa.');
+        }
+        return $fila;
+    }
+
+    public function saldo(int $producto, int $almacen, bool $sinLote = false, bool $lecturaActual = false): int
+    {
+        $sql = 'SELECT COALESCE(SUM(cantidad_entrada-cantidad_salida),0) FROM movimientos
+                WHERE empresa_id=? AND productos_id=? AND almacen_id=?';
+        $valor = $this->db->execute_query($sql . ($sinLote ? ' AND lote_id=0' : '') . ($lecturaActual ? ' FOR UPDATE' : ''),
+            [$this->empresa, $producto, $almacen])->fetch_row()[0];
+        return self::unidades($valor);
+    }
+
+    public function saldoVendible(int $producto, int $almacen): int
+    {
+        $valor = $this->db->execute_query(
+            "SELECT COALESCE(SUM(cantidad),0) FROM lotes
+             WHERE empresa_id=? AND productos_id=? AND almacen_id=? AND estado='Activo' AND cantidad>0
+               AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())",
+            [$this->empresa, $producto, $almacen]
+        )->fetch_row()[0];
+        return $this->saldo($producto, $almacen, true) + self::unidades($valor);
+    }
+
+    /** Ejecutar dentro de la transacción que bloqueó el producto. */
+    public function retirar(
+        int $producto, int $almacen, int $cantidad, string $documento, string $comentario,
+        int $cliente = 0, bool $admitirNegativo = false
+    ): array {
+        if ($cantidad <= 0) {
+            throw new DomainException('La cantidad debe ser mayor a cero.');
+        }
+
+        $sinLote = $this->saldo($producto, $almacen, true, true);
+        $lotes = $this->db->execute_query(
+            "SELECT lote_id,numero_lote,cantidad,fecha_vencimiento FROM lotes
+             WHERE empresa_id=? AND productos_id=? AND almacen_id=? AND estado='Activo' AND cantidad>0
+               AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())
+             ORDER BY fecha_vencimiento IS NULL,fecha_vencimiento,fecha_ingreso,lote_id FOR UPDATE",
+            [$this->empresa, $producto, $almacen]
+        )->fetch_all(MYSQLI_ASSOC);
+
+        $disponible = $sinLote;
+        foreach ($lotes as $lote) {
+            $disponible += self::unidades($lote['cantidad']);
+        }
+        if (!$admitirNegativo && $cantidad > $disponible) {
+            throw new DomainException('Existencia vendible insuficiente. Disponible: ' . self::decimal(max(0, $disponible)) . '.');
+        }
+
+        $saldo = $this->saldo($producto, $almacen, false, true);
+        $restante = $cantidad;
+        $detalle = [];
+        foreach ($lotes as $lote) {
+            if ($restante === 0) break;
+            $existencia = self::unidades($lote['cantidad']);
+            $utilizado = min($existencia, $restante);
+            $final = $existencia - $utilizado;
+            $loteId = (int)$lote['lote_id'];
+            $this->db->execute_query('UPDATE lotes SET cantidad=?,estado=? WHERE lote_id=?',
+                [self::decimal($final), $final === 0 ? 'Inactivo' : 'Activo', $loteId]);
+            $saldo -= $utilizado;
+            $restante -= $utilizado;
+            $this->movimiento($producto, $almacen, $loteId, 0, $utilizado, $saldo, $cliente, $documento, $comentario);
+            $detalle[] = ['lote_id'=>$loteId, 'numero_lote'=>$lote['numero_lote'], 'vencimiento'=>$lote['fecha_vencimiento'],
+                'usado'=>(float)self::decimal($utilizado), 'unidades'=>$utilizado,
+                'almacen_id'=>$almacen, 'saldo_final'=>(float)self::decimal($saldo)];
+        }
+        if ($restante > 0) {
+            $saldo -= $restante;
+            $this->movimiento($producto, $almacen, 0, 0, $restante, $saldo, $cliente, $documento, $comentario);
+            $detalle[] = ['lote_id'=>0, 'numero_lote'=>'', 'vencimiento'=>null, 'usado'=>(float)self::decimal($restante),
+                'unidades'=>$restante, 'almacen_id'=>$almacen, 'saldo_final'=>(float)self::decimal($saldo)];
+        }
+        return ['detalle'=>$detalle, 'saldo_final'=>(float)self::decimal($saldo)];
+    }
+
+    /** Ejecutar dentro de la transacción que bloqueó el producto. */
+    public function ingresar(
+        int $producto, int $almacen, int $cantidad, string $documento, string $comentario,
+        ?string $numeroLote = null, ?string $vencimiento = null
+    ): array {
+        if ($cantidad <= 0) {
+            throw new DomainException('La cantidad debe ser mayor a cero.');
+        }
+
+        $lote = 0;
+        if ($numeroLote !== null) {
+            $this->db->execute_query(
+                "INSERT INTO lotes (numero_lote,productos_id,cantidad,fecha_vencimiento,fecha_ingreso,almacen_id,empresa_id,estado)
+                 VALUES (?,?,?,?,NOW(),?,?,'Activo')",
+                [$numeroLote, $producto, self::decimal($cantidad), $vencimiento, $almacen, $this->empresa]
+            );
+            $lote = (int)$this->db->insert_id;
+        }
+
+        $saldo = $this->saldo($producto, $almacen, false, true) + $cantidad;
+        $this->movimiento($producto, $almacen, $lote, $cantidad, 0, $saldo, 0, $documento, $comentario);
+        return ['movimiento_id'=>(int)$this->db->insert_id, 'lote_id'=>$lote, 'saldo'=>(float)self::decimal($saldo)];
+    }
+
+    private function movimiento(
+        int $producto, int $almacen, int $lote, int $entrada, int $salida, int $saldo, int $cliente,
+        string $documento, string $comentario
+    ): void {
+        $this->db->execute_query(
+            'INSERT INTO movimientos (productos_id,documento,cantidad_entrada,cantidad_salida,saldo,empresa_id,
+                 fecha_registro,clientes_id,comentario,almacen_id,lote_id)
+             VALUES (?,?,?,?,?,?,NOW(),?,?,?,?)',
+            [$producto, $documento, self::decimal($entrada), self::decimal($salida), self::decimal($saldo),
+                $this->empresa, $cliente, $comentario, $almacen, $lote]
+        );
+    }
+}
+

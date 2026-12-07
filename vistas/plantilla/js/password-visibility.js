@@ -6,11 +6,18 @@
     function setVisibility(button, show) {
         const input = document.getElementById(button.dataset.passwordFor);
         if (!input || input.disabled) return;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const direction = input.selectionDirection;
         input.type = show ? 'text' : 'password';
+        if (start !== null && end !== null) input.setSelectionRange(start, end, direction);
         button.setAttribute('aria-pressed', String(show));
         const icon = button.querySelector('.fa-eye, .fa-eye-slash');
         icon?.classList.toggle('fa-eye', !show);
         icon?.classList.toggle('fa-eye-slash', show);
+        const label = show ? 'Ocultar contraseña' : 'Mostrar contraseña';
+        button.setAttribute('aria-label', label);
+        button.title = label + ' (F2 en el campo)';
     }
 
     function setup() {

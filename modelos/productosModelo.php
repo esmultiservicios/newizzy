@@ -3,26 +3,56 @@
 require_once __DIR__ . '/../core/mainModel.php';
 
 class productosModelo extends mainModel{
+    private function estacionProducto(mysqli $db, array $datos): array
+    {
+        $estacion = $datos['estacion'] ?? null;
+        if ($estacion === null) return [];
+        if (!$db->query("SHOW COLUMNS FROM productos LIKE 'estacion'")->num_rows) {
+            if ($estacion === 'ninguna') return [];
+            throw new DomainException('Actualiza el esquema de Restaurante antes de asignar la estación.');
+        }
+        return ['estacion'=>$estacion];
+    }
+
     protected function agregar_productos_modelo($datos){
-        $productos_id = mainModel::correlativo("productos_id", "productos");
-        $insert = "INSERT INTO productos 
-            (productos_id, barCode, almacen_id, medida_id, categoria_id, nombre, descripcion,
-            tipo_producto_id, precio_compra, porcentaje_venta, precio_venta, cantidad_mayoreo, precio_mayoreo,
-            cantidad_minima, cantidad_maxima, estado, isv_venta, isv_compra, colaborador_id,
-            file_name, empresa_id, fecha_registro, id_producto_superior, restaurante, isv1, isv2)
-            VALUES(
-            '$productos_id','".$datos['bar_code_product']."','".$datos['almacen_id']."',
-            '".$datos['medida_id']."','".$datos['categoria_id']."','".$datos['nombre']."','".$datos['descripcion']."',
-            '".$datos['tipo_producto']."','".$datos['precio_compra']."','".$datos['porcentaje_venta']."',
-            '".$datos['precio_venta']."','".$datos['cantidad_mayoreo']."','".$datos['precio_mayoreo']."','".$datos['cantidad_minima']."',
-            '".$datos['cantidad_maxima']."','".$datos['estado']."','".$datos['isv_venta']."','".$datos['isv_compra']."',
-            '".$datos['colaborador_id']."','".$datos['file']."','".$datos['empresa']."','".$datos['fecha_registro']."',
-            '".$datos['id_producto_superior']."','".$datos['restaurante']."','".$datos['isv1']."','".$datos['isv2']."')";
-        
-        $sql = mainModel::connection()->query($insert) or die(mainModel::connection()->error);
-        return $sql;            
-    }	
-    
+        $db = $this->connection();
+        $db->begin_transaction();
+        try {
+            $ultimo = $db->query('SELECT productos_id FROM productos ORDER BY productos_id DESC LIMIT 1 FOR UPDATE')->fetch_row();
+            $id = (int)($ultimo[0] ?? 0) + 1;
+            $campos = [
+                'productos_id'=>$id,'barCode'=>$datos['bar_code_product'],'almacen_id'=>$datos['almacen_id'],
+                'medida_id'=>$datos['medida_id'],'categoria_id'=>$datos['categoria_id'],'nombre'=>$datos['nombre'],
+                'descripcion'=>$datos['descripcion'],'tipo_producto_id'=>$datos['tipo_producto'],
+                'precio_compra'=>$datos['precio_compra'],'porcentaje_venta'=>$datos['porcentaje_venta'],
+                'precio_venta'=>$datos['precio_venta'],'cantidad_mayoreo'=>$datos['cantidad_mayoreo'],
+                'precio_mayoreo'=>$datos['precio_mayoreo'],'cantidad_minima'=>$datos['cantidad_minima'],
+                'cantidad_maxima'=>$datos['cantidad_maxima'],'estado'=>$datos['estado'],'isv_venta'=>$datos['isv_venta'],
+                'isv_compra'=>$datos['isv_compra'],'colaborador_id'=>$datos['colaborador_id'],'file_name'=>$datos['file'],
+                'empresa_id'=>$datos['empresa'],'fecha_registro'=>$datos['fecha_registro'],
+                'id_producto_superior'=>$datos['id_producto_superior'],'restaurante'=>$datos['restaurante'],
+                'isv1'=>$datos['isv1'],'isv2'=>$datos['isv2'],
+            ] + $this->estacionProducto($db,$datos);
+            $columnas=implode(',',array_keys($campos));
+            $marcas=implode(',',array_fill(0,count($campos),'?'));
+            $db->execute_query("INSERT INTO productos ($columnas) VALUES ($marcas)",array_values($campos));
+            if (($datos['inventario_inicial'] ?? 0) > 0) {
+                require_once __DIR__.'/../core/facturasRestaurante/facturasRestauranteModelo.php';
+                (new facturasRestauranteModelo())->registrarEntradaInventarioRestaurante([
+                    'productos_id'=>$id,'almacen_id'=>$datos['almacen_id'],'cantidad'=>$datos['inventario_inicial'],
+                    'fecha_vencimiento'=>$datos['vencimiento'],'comentario'=>'Inventario inicial al registrar producto',
+                ],$db);
+            }
+            $db->commit();
+            return $id;
+        } catch (Throwable $error) {
+            $db->rollback();
+            throw $error;
+        } finally {
+            $db->close();
+        }
+    }
+
     protected function agregar_movimientos_productos_modelo($datos){
         $movimientos_id = mainModel::correlativo("movimientos_id", "movimientos");
         $documento = "Entrada Productos ".$movimientos_id;
@@ -54,50 +84,16 @@ class productosModelo extends mainModel{
     }			
 
     protected function edit_productos_modelo($datos){
-        if($datos['cargarLogo'] === true) {
-            $update = "UPDATE productos
-            SET
-                nombre = '".$datos['nombre']."',
-                descripcion = '".$datos['descripcion']."',
-                precio_compra = '".$datos['precio_compra']."',
-                porcentaje_venta = '".$datos['porcentaje_venta']."',
-                precio_venta = '".$datos['precio_venta']."',
-                precio_mayoreo = '".$datos['precio_mayoreo']."',
-                cantidad_mayoreo = '".$datos['cantidad_mayoreo']."',
-                cantidad_minima = '".$datos['cantidad_minima']."',
-                cantidad_maxima = '".$datos['cantidad_maxima']."',
-                estado = '".$datos['estado']."',
-                isv_venta = '".$datos['isv_venta']."',
-                isv_compra = '".$datos['isv_compra']."',
-                restaurante = '".$datos['restaurante']."',
-                isv1 = '".$datos['isv1']."',
-                isv2 = '".$datos['isv2']."',
-                file_name = '".$datos['file']."'            
-            WHERE productos_id = '".$datos['productos_id']."'";				
-        }else{
-            $update = "UPDATE productos
-            SET
-                nombre = '".$datos['nombre']."',
-                descripcion = '".$datos['descripcion']."',
-                precio_compra = '".$datos['precio_compra']."',
-                porcentaje_venta = '".$datos['porcentaje_venta']."',
-                precio_venta = '".$datos['precio_venta']."',
-                precio_mayoreo = '".$datos['precio_mayoreo']."',
-                cantidad_mayoreo = '".$datos['cantidad_mayoreo']."',
-                cantidad_minima = '".$datos['cantidad_minima']."',
-                cantidad_maxima = '".$datos['cantidad_maxima']."',
-                estado = '".$datos['estado']."',
-                isv_venta = '".$datos['isv_venta']."',
-                isv_compra = '".$datos['isv_compra']."',
-                restaurante = '".$datos['restaurante']."',
-                isv1 = '".$datos['isv1']."',
-                isv2 = '".$datos['isv2']."'            
-            WHERE productos_id = '".$datos['productos_id']."'";				
-        }
-
-        $sql = mainModel::connection()->query($update) or die(mainModel::connection()->error);
-        
-        return $sql;			
+        $db=$this->connection();
+        $campos=array_intersect_key($datos,array_flip([
+            'nombre','descripcion','precio_compra','porcentaje_venta','precio_venta','precio_mayoreo',
+            'cantidad_mayoreo','cantidad_minima','cantidad_maxima','estado','isv_venta','isv_compra',
+            'restaurante','isv1','isv2','almacen_id','medida_id','categoria_id',
+        ])) + $this->estacionProducto($db,$datos);
+        if ($datos['cargarLogo']) $campos['file_name']=$datos['file'];
+        $asignaciones=implode(',',array_map(static fn($campo)=>"$campo=?",array_keys($campos)));
+        return $db->execute_query("UPDATE productos SET $asignaciones WHERE productos_id=? AND empresa_id=?",
+            [...array_values($campos),(int)$datos['productos_id'],(int)$_SESSION['empresa_id_sd']]);
     }
 
     protected function edit_bodega_productos_modelo($datos){

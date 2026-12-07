@@ -31,8 +31,11 @@ function cocinaAdminSesion(): array {
     }
 
     $empresaSesion=(int)($_SESSION['empresa_id_sd']??0);
-    if($empresaSesion<=0){
-        cocinaAdminOut(['status'=>false,'message'=>'No se pudo resolver la empresa activa de la sesión.'],403);
+    $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
+    $modelo = new mainModel();
+    if($empresaSesion<=0 || !in_array($rol,[1,2],true)
+        || !$modelo->getMenuAccesoLoginConsulta($rol,'facturasRestaurante')->num_rows){
+        cocinaAdminOut(['status'=>false,'message'=>'La sesión no administra las pantallas de esta empresa.'],403);
     }
 
     $context=trim((string)($_POST['context']??''));

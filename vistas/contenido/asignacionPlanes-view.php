@@ -24,33 +24,28 @@
         </ol>
     </div>
 
-    <!-- Gestión del plan -->
-    <div class="card mb-4 asignacion-card asignacion-form-card">
-        <div class="card-header asignacion-section-header">
-            <div class="asignacion-section-heading">
-                <div class="asignacion-section-icon">
-                    <i class="fas fa-user-tag"></i>
+    <div class="modal fade" id="modalAsignarPlan" tabindex="-1" aria-labelledby="tituloAsignarPlan" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="ap-assignment-heading">
+                    <i class="fas fa-user-check" aria-hidden="true"></i>
+                    <div><h5 class="modal-title" id="tituloAsignarPlan">Asignar plan</h5>
+                    <p>Configure el servicio contratado por la empresa.</p></div>
                 </div>
-                <div>
-                    <strong>Asignar Plan a Cliente</strong>
-                    <small class="d-block text-muted mt-1">
-                        Cambie el plan, usuarios extra y parámetros de acceso del cliente.
-                    </small>
-                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
             </div>
-        </div>
-
-        <div class="card-body">
+            <div class="modal-body">
             <form id="formAsignacionPlan" autocomplete="off">
                 <input type="hidden" id="server_customers_id" name="server_customers_id">
 
                 <div class="form-row">
-                    <div class="form-group col-xl-3 col-lg-4 col-md-6">
+                    <div class="form-group col-md-6">
                         <label for="cliente_id">
-                            <i class="fas fa-building mr-1"></i> Seleccionar Cliente
+                            <i class="fas fa-building mr-1"></i> Empresa cliente
                         </label>
                         <select class="form-control selectpicker"
-                                id="cliente_id"
+                                id="cliente_id" data-izzy-rich-select="empresa"
                                 name="cliente_id"
                                 data-live-search="true"
                                 data-width="100%"
@@ -60,12 +55,12 @@
                         <small class="form-text text-muted">Cliente al que se aplicará el cambio de plan.</small>
                     </div>
 
-                    <div class="form-group col-xl-3 col-lg-4 col-md-6">
+                    <div class="form-group col-md-6">
                         <label for="planes_id">
-                            <i class="fas fa-layer-group mr-1"></i> Seleccionar Plan
+                            <i class="fas fa-layer-group mr-1"></i> Plan contratado
                         </label>
                         <select class="form-control selectpicker"
-                                id="planes_id"
+                                id="planes_id" data-izzy-rich-select="plan-comercial"
                                 name="planes_id"
                                 data-live-search="true"
                                 data-width="100%"
@@ -73,9 +68,20 @@
                                 required>
                         </select>
                         <small class="form-text text-muted">Plan que quedará activo para el cliente.</small>
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['token_sd'] ?? '',ENT_QUOTES,'UTF-8') ?>">
+                        <div id="ap-modalidad-pos" hidden class="mt-2">
+                            <label for="ap-modalidad">Modalidad de IZZY POS</label>
+                            <select class="form-control" name="modalidad" id="ap-modalidad" data-izzy-rich-select="modalidad" disabled>
+                                <option value="">Conservar modalidad existente</option>
+                                <?php require_once __DIR__.'/../../core/planes/IzzyProductoEmpresa.php';
+                                foreach (IzzyProductoEmpresa::MODALIDADES as $clave=>$nombre): ?>
+                                    <option value="<?= $clave ?>"><?= $nombre ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="form-group col-xl-2 col-lg-4 col-md-6">
+                    <div class="form-group col-sm-6 col-lg-3">
                         <label for="user_extra">
                             <i class="fas fa-user-plus mr-1"></i> Usuarios Extras
                         </label>
@@ -89,58 +95,60 @@
                         <small class="form-text text-muted">Usuarios adicionales al plan.</small>
                     </div>
 
-                    <div class="form-group col-xl-2 col-lg-4 col-md-6">
-                        <label for="validar">
-                            <i class="fas fa-shield-alt mr-1"></i> Validar
-                        </label>
-                        <select class="form-control selectpicker"
-                                id="validar"
-                                name="validar"
-                                data-width="100%"
-                                required>
-                            <option value="1">Sí</option>
-                            <option value="2">No</option>
-                        </select>
+                    <div class="form-group col-sm-6 col-lg-3">
+                        <label for="switch-validar"><i class="fas fa-shield-alt mr-2" aria-hidden="true"></i>Validar</label>
+                        <div class="ap-plan-toggle">
+                            <label class="switch mb-0">
+                                <input id="switch-validar" type="checkbox" role="switch" data-ap-toggle="validar"
+                                       data-on="1" data-off="2" aria-label="Validar" checked>
+                                <span class="slider round" aria-hidden="true"></span>
+                            </label>
+                            <span id="etiqueta-validar">Sí</span>
+                        </div>
+                        <input type="hidden" id="validar" name="validar" value="1">
                         <small class="form-text text-muted">Control de validación del cliente.</small>
                     </div>
 
-                    <div class="form-group col-xl-2 col-lg-4 col-md-6">
-                        <label for="estado">
-                            <i class="fas fa-toggle-on mr-1"></i> Estado
-                        </label>
-                        <select class="form-control selectpicker"
-                                id="estado"
-                                name="estado"
-                                data-width="100%"
-                                required>
-                            <option value="1">Activo</option>
-                            <option value="0">Inactivo</option>
-                        </select>
+                    <div class="form-group col-sm-6 col-lg-3">
+                        <label for="switch-estado"><i class="fas fa-toggle-on mr-2" aria-hidden="true"></i>Estado</label>
+                        <div class="ap-plan-toggle">
+                            <label class="switch mb-0">
+                                <input id="switch-estado" type="checkbox" role="switch" data-ap-toggle="estado"
+                                       data-on="1" data-off="0" aria-label="Estado" checked>
+                                <span class="slider round" aria-hidden="true"></span>
+                            </label>
+                            <span id="etiqueta-estado">Activo</span>
+                        </div>
+                        <input type="hidden" id="estado" name="estado" value="1">
                         <small class="form-text text-muted">Estado de la asignación.</small>
                     </div>
 
-                    <div class="form-group col-xl-3 col-lg-4 col-md-6">
-                        <label for="sistema_id">
+                    <div class="form-group col-sm-6 col-lg-3">
+                        <label for="ap-sistema-lectura">
                             <i class="fas fa-cubes mr-1"></i> Sistema
                         </label>
-                        <select class="form-control selectpicker"
-                                id="sistema_id"
-                                name="sistema_id"
-                                data-width="100%"
-                                disabled>
-                        </select>
+                        <input id="ap-sistema-lectura" type="text" class="form-control" readonly>
+                        <select id="sistema_id" hidden disabled aria-hidden="true"></select>
                         <small class="form-text text-muted">Sistema asignado (solo lectura).</small>
                     </div>
                 </div>
 
-                <div class="asignacion-form-actions">
-                    <button type="submit"
-                            class="btn btn-primary"
-                            id="btn-asignar-plan">
-                        <i class="fas fa-sync-alt mr-1"></i> Actualizar Plan
-                    </button>
+                <div class="ap-assignment-preview" aria-live="polite" hidden id="ap-producto-plantilla">
+                    <i class="fas fa-th-large" aria-hidden="true"></i>
+                    <div><span>Plantilla resultante</span><strong id="ap-plantilla-nombre"></strong></div>
+                    <div id="ap-accesos-plan" hidden><strong>Módulos del plan</strong><ul id="ap-lista-accesos" class="mb-0"></ul>
+                        <p id="ap-capacidades-plan" class="mb-0" hidden></p>
+                        <small>El usuario conserva los permisos asignados a su perfil.</small></div>
                 </div>
             </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i><span>Cancelar</span></button>
+                <button type="submit" form="formAsignacionPlan" class="btn btn-primary" id="btn-asignar-plan">
+                    <i class="fas fa-save" aria-hidden="true"></i><span>Guardar asignación</span>
+                </button>
+            </div>
+        </div>
         </div>
     </div>
 
@@ -342,6 +350,10 @@
         <div class="card-body">
             <div class="asignacion-toolbar">
                 <div class="asignacion-toolbar-actions">
+                    <button type="button" class="btn btn-primary table_actualizar ocultar" id="ap-abrir-asignacion">
+                        <i class="fas fa-user-check mr-2" aria-hidden="true"></i>Asignar plan
+                    </button>
+
                     <button type="button"
                             class="btn btn-primary table_actualizar ocultar"
                             id="btn_actualizar_asignaciones">

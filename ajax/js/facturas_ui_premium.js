@@ -201,11 +201,12 @@
         if (!tabla || !window.MutationObserver) return;
 
         var observer = new MutationObserver(function () {
-            window.setTimeout(function () {
+            ambito.timeout(function () {
                 actualizarWatermarkDetalle();
             }, 0);
         });
 
+        ambito.limpiar(() => observer.disconnect());
         observer.observe(tabla, {
             childList: true,
             subtree: false
@@ -333,7 +334,7 @@
             .off('blur.izzyMoneySafe', '#invoiceItem input[id^="price_"], #invoiceItem input[id^="discount_"]')
             .on('blur.izzyMoneySafe', '#invoiceItem input[id^="price_"], #invoiceItem input[id^="discount_"]', function () {
                 var $input = $(this);
-                window.setTimeout(function () {
+                ambito.timeout(function () {
                     mostrarFormatoMoneda($input);
                     refrescarFormatoMonedas();
                 }, 0);
@@ -341,7 +342,7 @@
 
         /* Las filas y valores cambian dinámicamente. Se refresca únicamente
            la capa visual; nunca se toca el valor numérico real. */
-        window.setInterval(function () {
+        ambito.intervalo(function () {
             if (vistaFacturasActiva()) {
                 refrescarFormatoMonedas();
             }
@@ -375,10 +376,10 @@
         $(document)
             .off('input.izzyDetalleVacio change.izzyDetalleVacio', '#invoiceItem input')
             .on('input.izzyDetalleVacio change.izzyDetalleVacio', '#invoiceItem input', function () {
-                window.setTimeout(actualizarWatermarkDetalle, 0);
+                ambito.timeout(actualizarWatermarkDetalle, 0);
             });
 
-        window.setTimeout(function () {
+        ambito.timeout(function () {
             aplicarTipoRecordado();
             limpiarFormatoMonedaDuplicado();
             moverFechaDolarAJuntoBotones();
@@ -410,7 +411,7 @@
         $(document)
             .off('click.izzyGuardarContadoRecordado', '#btn-tipo-contado')
             .on('click.izzyGuardarContadoRecordado', '#btn-tipo-contado', function () {
-                window.setTimeout(function () {
+                ambito.timeout(function () {
                     guardarPreferenciaTipo('contado');
                 }, 0);
             });
@@ -427,10 +428,10 @@
             .off('click.izzyQuitarFocusBoton', '#view_bill .btn')
             .on('click.izzyQuitarFocusBoton', '#view_bill .btn', function () {
                 var boton = this;
-                window.setTimeout(function () {
+                ambito.timeout(function () {
                     try { boton.blur(); } catch (e) {}
                 }, 0);
             });
     });
 
-})(window, document, window.jQuery);
+})(window, document, ambito.$);

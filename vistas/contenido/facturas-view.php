@@ -1,6 +1,5 @@
 <link rel="stylesheet" href="<?php echo SERVERURL; ?>vistas/plantilla/css/nota_credito.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/nota_credito.css') ?: time(); ?>">
 <link rel="stylesheet" href="<?php echo SERVERURL; ?>vistas/plantilla/css/facturas.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/facturas.css') ?: time(); ?>">
-<body id="view_bill">
     <div class="container-fluid">
         <div class="card mb-4">
             <div class="card-header izzy-plan-quota-heading"><span>
@@ -9,7 +8,7 @@
                 <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
             </div>
             <div class="card-body">
-                <form class="FormularioAjax" id="invoice-form" method="POST" action="" data-form="" autocomplete="off" enctype="multipart/form-data">
+                <form class="FormularioAjax" id="invoice-form" data-izzy-guard method="POST" action="" data-form="" autocomplete="off" enctype="multipart/form-data">
                     
                     <div class="form-group row customer-bill-box-left">
                         <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
@@ -61,11 +60,15 @@
                                         <i class="fas fa-question-circle fa-lg"></i> [F1] Ayuda
                                     </button>
 
+                                    <button class="btn btn-secondary mr-2" type="button" data-toggle="modal" data-target="#izzy-pantalla-cliente">
+                                        <i class="fas fa-display mr-1" aria-hidden="true"></i> Pantalla de cliente
+                                    </button>
+
                                     <!-- Guardar Factura -->
                                     <button
                                         class="btn btn-secondary mr-2"
                                         type="submit"
-                                        id="guardar_factura"
+                                        id="guardar_factura" disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -78,7 +81,7 @@
                                     <button
                                         class="btn btn-success mr-2"
                                         type="submit"
-                                        id="reg_factura"
+                                        id="reg_factura" disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -91,7 +94,7 @@
                                     <button
                                         class="btn btn-secondary mr-2"
                                         type="button"
-                                        id="add_cliente"
+                                        id="add_cliente" disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -105,7 +108,7 @@
                                     <button
                                         class="btn btn-secondary mr-2"
                                         type="button"
-                                        id="add_vendedor"
+                                        id="add_vendedor" disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -119,7 +122,7 @@
                                     <button
                                         class="btn btn-secondary mr-2"
                                         type="button"
-                                        id="btn_apertura"
+                                        id="btn_apertura" hidden disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -133,7 +136,7 @@
                                     <button
                                         class="btn btn-secondary mr-2"
                                         type="button"
-                                        id="btn_cierre"
+                                        id="btn_cierre" hidden disabled
                                         data-toggle="tooltip"
                                         data-placement="top"
                                         data-html="true"
@@ -154,7 +157,7 @@
                                         <button
                                             class="btn btn-warning mr-2"
                                             type="button"
-                                            id="btn_retiro_caja">
+                                            id="btn_retiro_caja" disabled>
                                             <div class="sb-nav-link-icon"></div>
                                             <i class="fas fa-money-bill-wave fa-lg"></i> Retirar Caja
                                         </button>
@@ -232,13 +235,13 @@
                                     <?php endif; ?>
 
                                     <!-- Botón de Exoneración -->
-                                    <button type="button" id="btn_exoneracion" class="btn btn-info" data-toggle="modal" data-target="#exoneracionModal">
+                                    <button type="button" id="btn_exoneracion" disabled class="btn btn-info" data-toggle="modal" data-target="#exoneracionModal">
                                         <i class="fas fa-file-invoice"></i> Datos de Exoneración
                                     </button>
 
                                     <button
                                         type="button"
-                                        id="btn_ver_caja_factura"
+                                        id="btn_ver_caja_factura" disabled
                                         class="btn btn-dark"
                                         data-toggle="tooltip"
                                         data-placement="top"
@@ -386,7 +389,7 @@
                                 <!-- Agregar fila -->
                                 <button
                                     class="btn btn-secondary ml-3 bill-bottom-add"
-                                    id="addRows"
+                                    id="addRows" disabled
                                     type="button"
                                     data-toggle="tooltip"
                                     data-placement="top"
@@ -399,7 +402,7 @@
                                 <!-- Quitar fila -->
                                 <button
                                     class="btn btn-secondary delete bill-bottom-remove"
-                                    id="removeRows"
+                                    id="removeRows" disabled
                                     type="button"
                                     data-toggle="tooltip"
                                     data-placement="top"
@@ -413,7 +416,7 @@
                                 <?php if ($_SESSION['planes_id_sistema'] != 1): ?>
                                     <button
                                         class="btn btn-secondary bill-bottom-remove cotizacion"
-                                        id="addQuotetoBill"
+                                        id="addQuotetoBill" disabled
                                         type="button"
                                         data-toggle="tooltip"
                                         data-placement="top"
@@ -445,7 +448,7 @@
                                     <!-- Cuentas por cobrar (CxC) -->
                                     <button
                                         class="btn btn-secondary bill-bottom-remove cobrarClientes"
-                                        id="addPayCustomers"
+                                        id="addPayCustomers" disabled
                                         type="button"
                                         data-toggle="tooltip"
                                         data-placement="top"
@@ -460,7 +463,7 @@
                                 <!-- Borradores -->
                                 <button
                                     class="btn btn-secondary bill-bottom-remove"
-                                    id="addDraft"
+                                    id="addDraft" disabled
                                     type="button"
                                     data-toggle="tooltip"
                                     data-placement="top"
@@ -699,10 +702,12 @@
 <?php
 // FASE 3: Nota de Crédito compartida. Luego Restaurante puede reutilizar estos mismos archivos.
 require_once './vistas/contenido/modals/notaCredito-modals.php';
-require_once __DIR__ . '/../../ajax/js/notaCredito.php';
+if (!$izzyPantallaCompartida) {
+    $izzyPantallaDinamica = true;
+    require __DIR__.'/modals/pantallaCliente.php';
+}
 ?>
-
-</body>
+<template data-izzy-pie-vista><?php require __DIR__.'/../plantilla/modulos/facturas.php'; ?></template>
 
 <?php
 require_once './core/mainModel.php';

@@ -8,7 +8,7 @@ require_once dirname(__DIR__).'/core/izzyEnvironment.php';
 function blocks(): array
 {
     $sql = file_get_contents(dirname(__DIR__).'/DB_Cambios.sql');
-    preg_match_all('/^-- IZZY BLOQUE INICIO ([a-z-]+)\R(.*?)^-- IZZY BLOQUE FIN \1\s*$/ms', $sql, $matches, PREG_SET_ORDER);
+    preg_match_all('/^-- IZZY BLOQUE INICIO ([a-z-]+)(?: \([^\r\n]+\))?\R(.*?)^-- IZZY BLOQUE FIN \1\s*$/ms', $sql, $matches, PREG_SET_ORDER);
     return array_column($matches, 2, 1);
 }
 
@@ -100,15 +100,20 @@ try {
     $compare = $options['comparar'] ?? null;
     $apply = $options['aplicar'] ?? null;
     $blocks = blocks();
-    if (count($blocks)!==3) throw new RuntimeException();
+    $bloquesCentrales = ['central-api','central-seguridad','central-comercial','central-cocina','central-pantalla-cliente','central-pantalla-vinculacion'];
+    if (array_diff([...$bloquesCentrales,'credenciales'],array_keys($blocks))) throw new RuntimeException();
+    $soloCliente = ['pos-promociones-imagen','pos-promociones-vigencia','pos-inventario-indices','pos-combos-vigencia','pos-mesas-salon'];
     foreach ([$selected,$compare] as $name) {
         if ($name !== null && (!is_string($name) || !in_array($name,$inventory,true))) throw new RuntimeException();
     }
     if ($apply !== null) {
+        $alcanzaBase = is_string($apply) && ($apply==='credenciales'
+            || ($selected===$main && str_starts_with($apply,'central-'))
+            || ($selected!==$main && in_array($apply,$soloCliente,true)));
         if (!is_string($selected) || !is_string($apply) || !isset($blocks[$apply])
             || ($options['confirmar-base'] ?? null)!==$selected
             || ($target==='produccion' && ($options['confirmar-principal'] ?? null)!==$main)
-            || ($apply!=='credenciales' && $selected!==$main) || $compare!==null
+            || !$alcanzaBase || $compare!==null
             || ($target!=='local' && getenv('IZZY_ENV_FILE'))
             || ($target==='local' && !preg_match('/^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/D',$env['SERVER']))) {
             throw new RuntimeException();
@@ -130,7 +135,7 @@ try {
         $meta = metadata($db,$name);
         $issues = credentialIssues($meta);
         if ($name===$main) {
-            $central = array_merge(tablesIn($blocks['central-api']),tablesIn($blocks['central-seguridad']));
+            $central = array_merge(...array_map(static fn($id) => tablesIn($blocks[$id]), $bloquesCentrales));
             foreach (array_diff($central,array_column($meta['tablas'],'TABLE_NAME')) as $missing) $issues[]="falta $missing";
             $columns = [];
             foreach ($meta['columnas'] as $column) $columns[$column['TABLE_NAME']][$column['COLUMN_NAME']] = $column;
@@ -149,6 +154,10 @@ try {
                 if (!isset($columns[$table])) continue;
                 foreach ($expected as $column) if (!isset($columns[$table][$column])) $issues[] = "falta $table.$column";
             }
+        } elseif (in_array('promociones', array_column($meta['tablas'],'TABLE_NAME'), true)) {
+            $imagen = array_filter($meta['columnas'], static fn(array $c): bool =>
+                $c['TABLE_NAME']==='promociones' && $c['COLUMN_NAME']==='imagen' && $c['COLUMN_TYPE']==='mediumblob');
+            if (!$imagen) $issues[] = 'falta promociones.imagen del bloque pos-promociones-imagen';
         }
         $pending = $pending || (bool)$issues;
         echo "$name [".($name===$main ? 'DB_MAIN' : 'cliente').'] '.($issues ? implode(', ',$issues) : 'requisitos detectados').PHP_EOL;

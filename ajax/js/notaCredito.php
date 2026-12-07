@@ -1,4 +1,4 @@
-<script>
+<?php if (empty($izzyScriptExterno)): ?><script><?php endif; ?>
 // Ubicación: Ajax/js/notaCredito.php
 (function iniciarNotaCreditoIZZY() {
     'use strict';
@@ -8,11 +8,12 @@
         return;
     }
 
-    if (window.__IZZY_NOTA_CREDITO_INICIALIZADA__) {
+    const ciclo = typeof ambito === 'undefined' ? null : ambito;
+    if (!ciclo && window.__IZZY_NOTA_CREDITO_INICIALIZADA__) {
         return;
     }
 
-    window.__IZZY_NOTA_CREDITO_INICIALIZADA__ = true;
+    if (!ciclo) window.__IZZY_NOTA_CREDITO_INICIALIZADA__ = true;
 
     (function ($) {
 
@@ -128,16 +129,19 @@
 
     // Impedir cambios accidentales con la rueda del mouse en montos de NC.
     // Las flechas propias del control y la escritura siguen habilitadas.
-    if (!window.__izzyNcBloqueoRueda) {
-        window.__izzyNcBloqueoRueda = true;
-        document.addEventListener('wheel', function (evento) {
+    if (ciclo || !window.__izzyNcBloqueoRueda) {
+        if (!ciclo) window.__izzyNcBloqueoRueda = true;
+        const rueda = function (evento) {
             var campo = evento.target;
             if (!campo || !campo.matches ||
                 !campo.matches('#modalNotaCredito input[type="number"], #nc_detalle_listado .izzy-nc-base-input')) {
                 return;
             }
             evento.preventDefault();
-        }, { capture: true, passive: false });
+        };
+        const opciones = {capture:true, passive:false};
+        if (ciclo) ciclo.escuchar(document, 'wheel', rueda, opciones);
+        else document.addEventListener('wheel', rueda, opciones);
     }
 
     $('#nc_detalle_listado')
@@ -676,6 +680,6 @@
             actualizarEstadoBotonEmitir();
         });
     }
-    })(window.jQuery);
+    })(ciclo?.$ || window.jQuery);
 })();
-</script>
+<?php if (empty($izzyScriptExterno)): ?></script><?php endif; ?>

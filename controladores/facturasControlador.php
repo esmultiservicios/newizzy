@@ -33,32 +33,13 @@ class facturasControlador extends facturasModelo {
                 $conexion->begin_transaction();
             }
 
-            // Bloquear secuencia activa del documento
-            $sqlSec = "SELECT secuencia_facturacion_id, prefijo, siguiente, rango_inicial, rango_final, incremento, relleno, fecha_activacion, fecha_limite
-                       FROM secuencia_facturacion
-                       WHERE empresa_id = ? AND documento_id = ? AND activo = 1
-                       LIMIT 1 FOR UPDATE";
-            $stmtSec = $conexion->prepare($sqlSec);
-            if(!$stmtSec){
-                if($conexionLocal) $conexion->rollback();
-                return ['error'=>true, 'mensaje'=>'Error al preparar secuencia: '.$conexion->error];
-            }
-
-            $stmtSec->bind_param("ii", $empresa_id, $documento_id);
-            $stmtSec->execute();
-            $resSec = $stmtSec->get_result();
-
-            if(!$resSec || $resSec->num_rows === 0){
-                $stmtSec->close();
-                if($conexionLocal) $conexion->rollback();
+            $sec = self::secuenciaFiscalActiva($conexion, (int)$empresa_id, (int)$documento_id, true);
+            if (!$sec) {
+                if ($conexionLocal) $conexion->rollback();
                 return ['error'=>true, 'mensaje'=>'No se encontró secuencia activa'];
             }
 
-            $sec = $resSec->fetch_assoc();
-            $stmtSec->close();
-
-            // Regla fiscal compartida por facturas manuales y recurrentes.
-            $hoyFiscal = (new DateTimeImmutable('now', new DateTimeZone('America/Tegucigalpa')))->format('Y-m-d');
+            $hoyFiscal = self::fechaFiscalActual()->format('Y-m-d');
             if ($hoyFiscal < $sec['fecha_activacion'] || $hoyFiscal > $sec['fecha_limite']) {
                 if ($conexionLocal) $conexion->rollback();
                 return ['error'=>true, 'mensaje'=>'Secuencia fiscal fuera de su período autorizado (activación/vencimiento).'];
@@ -598,41 +579,11 @@ class facturasControlador extends facturasModelo {
             ];
         }
 
-        $isv_venta = (int)($producto['isv_venta'] ?? 0);
-        $isv1 = (int)($producto['isv1'] ?? 0);
-        $isv2 = (int)($producto['isv2'] ?? 0);
-
-        if($isv_venta !== 1){
-            return [
-                'isv_valor' => 0,
-                'isv_valor1' => 0
-            ];
-        }
-
-        $base = ($price * $quantity) - $discount;
-
-        if($base < 0){
-            $base = 0;
-        }
-
-        $valorISV1 = 0;
-        $valorISV2 = 0;
-
-        $porcentajeISV1 = $this->obtenerPorcentajeISVDesdeBD(1, 15);
-        $porcentajeISV2 = $this->obtenerPorcentajeISVDesdeBD(2, 18);
-
-        // Prioridad: si el producto tiene ISV2, se calcula en isv_valor1.
-        // Si grava pero no trae isv1/isv2, se usa ISV id=1 por defecto.
-        if($isv2 === 1){
-            $valorISV2 = round($base * ($porcentajeISV2 / 100), 2);
-        }else if($isv1 === 1 || ($isv1 === 0 && $isv2 === 0)){
-            $valorISV1 = round($base * ($porcentajeISV1 / 100), 2);
-        }
-
-        return [
-            'isv_valor' => $valorISV1,
-            'isv_valor1' => $valorISV2
-        ];
+        return self::calcularImpuestosVenta(
+            $producto, ($price * $quantity) - $discount,
+            $this->obtenerPorcentajeISVDesdeBD(1, 15),
+            $this->obtenerPorcentajeISVDesdeBD(2, 18)
+        );
     }
 
     /* ===========================
@@ -1278,7 +1229,7 @@ class facturasControlador extends facturasModelo {
     /* ===========================
      * CXC
      * =========================== */
-    protected function guardarCuentaPorCobrar($clientes_id,$facturas_id,$fecha,$total,$estado,$tipo_factura,$usuario,$fecha_registro,$empresa_id){
+    protected function guardarCuentaPorCobrar($clientes_id,$facturas_id,$fecha,$total,$estado,$tipo_factura,$usuario,$fecha_registro,$empresa_id, ?mysqli $conexion = null){
         $datos = [
             "clientes_id"    => $clientes_id,
             "facturas_id"    => $facturas_id,
@@ -1291,10 +1242,11 @@ class facturasControlador extends facturasModelo {
             "tipo_factura"   => $tipo_factura
         ];
 
-        $val = facturasModelo::validar_cobrarClientes_modelo($facturas_id);
+        $val = $conexion ? $conexion->execute_query('SELECT cobrar_clientes_id FROM cobrar_clientes WHERE facturas_id=?',[$facturas_id])
+            : facturasModelo::validar_cobrarClientes_modelo($facturas_id);
 
         if($val->num_rows == 0){
-            $ok = facturasModelo::agregar_cuenta_por_cobrar_clientes($datos);
+            $ok = facturasModelo::agregar_cuenta_por_cobrar_clientes($datos,$conexion);
 
             if(!$ok){
                 error_log("Error CxC factura: ".$facturas_id);
@@ -1342,7 +1294,7 @@ class facturasControlador extends facturasModelo {
     * CADENA JS POST-GUARDADO CENTRALIZADA
     * =========================== */
     protected function armarFuncionesPostGuardado($facturas_id, $tipo_documento, $tipo_factura, $total_factura = 0, $cliente_nombre = "", $funcion_pagos = ""){
-        $base = "limpiarTablaFactura();getCajero();getConsumidorFinal();getEstadoFactura();cleanFooterValueBill();resetRow();";
+        $base = "limpiarTablaFactura();getCajero();getConsumidorFinal();validarAperturaCajaUsuario();cleanFooterValueBill();resetRow();";
         $resetTipo = "setTipoFactura(\"contado\");";
 
         $total_factura = number_format((float)$total_factura, 2, '.', '');
@@ -1406,6 +1358,99 @@ class facturasControlador extends facturasModelo {
     /* ===========================
      * AGREGAR FACTURAS
      * =========================== */
+    private function requiereEmisionDesdeBorrador(int $factura, int $empresa): bool
+    {
+        if (!$factura) return false;
+        $db = $this->connection();
+        try {
+            $tablas = $db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('pos_venta_receta','pos_venta_promocion')")->fetch_all(MYSQLI_ASSOC);
+            foreach ($tablas as $fila) {
+                $tabla = $fila['TABLE_NAME'];
+                if ($db->execute_query("SELECT 1 FROM $tabla WHERE factura_id=? AND empresa_id=? LIMIT 1",
+                    [$factura,$empresa])->num_rows) return true;
+            }
+            return false;
+        } finally {
+            $db->close();
+        }
+    }
+
+    private function emitirCuentaPreparada(array $datos, int $usuario): array
+    {
+        $db = $this->connection();
+        $factura = $datos['facturas_id'];
+        $empresa = $datos['empresa'];
+        $this->conexionVentaReceta = $db;
+        try {
+            $db->begin_transaction();
+            $borrador = $db->execute_query('SELECT estado,number,secuencia_facturacion_id,importe FROM facturas WHERE facturas_id=? AND empresa_id=? FOR UPDATE',
+                [$factura,$empresa])->fetch_assoc();
+            if (!$borrador) throw new DomainException('La cuenta de Restaurante no está disponible.');
+            if ((int)$borrador['number'] > 0 && in_array((int)$borrador['estado'],[1,2,3],true)) {
+                $db->commit();
+                return ['numero'=>(int)$borrador['number'],'total'=>(float)$borrador['importe']];
+            }
+            if ((int)$borrador['estado'] !== 1) throw new DomainException('La cuenta ya no está abierta.');
+
+            $lineas = $db->execute_query(
+                'SELECT d.facturas_detalle_id,d.productos_id,d.cantidad,d.precio,d.medida,d.descuento,d.isv_valor,d.isv_valor1,p.almacen_id,
+                    v.linea,v.consumida
+                 FROM facturas_detalles d JOIN productos p ON p.productos_id=d.productos_id AND p.empresa_id=?
+                 LEFT JOIN pos_venta_receta v ON v.empresa_id=p.empresa_id AND v.factura_id=d.facturas_id AND v.detalle_id=d.facturas_detalle_id
+                 WHERE d.facturas_id=? ORDER BY d.productos_id,d.facturas_detalle_id',[$empresa,$factura]
+            )->fetch_all(MYSQLI_ASSOC);
+            if (!$lineas) throw new DomainException('La cuenta no tiene un detalle disponible.');
+            $faltan = [];
+            $composiciones = [];
+            if ($db->query("SHOW TABLES LIKE 'pos_venta_combo'")->num_rows) {
+                $composiciones = array_column($db->execute_query(
+                    'SELECT detalle_id,composicion FROM pos_venta_combo WHERE empresa_id=? AND factura_id=? FOR UPDATE',
+                    [$empresa,$factura])->fetch_all(MYSQLI_ASSOC),'composicion','detalle_id');
+            }
+            require_once __DIR__.'/../core/services/IzzyCombosVenta.php';
+            $servicioCombo = new IzzyCombosVenta($db,$empresa,$usuario);
+            $monto = 0;
+            foreach ($lineas as $linea) {
+                $monto += (float)$linea['precio']*(float)$linea['cantidad'] - (float)$linea['descuento']
+                    + (float)$linea['isv_valor'] + (float)$linea['isv_valor1'];
+                if ($linea['linea']) {
+                    $cantidad = IzzyInventario::unidades($linea['cantidad']) - IzzyInventario::unidades($linea['consumida']);
+                    if ($cantidad > 0) $faltan[] = ['linea'=>$linea['linea'],'cantidad'=>IzzyInventario::decimal($cantidad)];
+                } elseif (isset($composiciones[$linea['facturas_detalle_id']])) {
+                    $combo = json_decode($composiciones[$linea['facturas_detalle_id']],true,64,JSON_THROW_ON_ERROR);
+                    $servicioCombo->consumir($factura,$combo['insumos'],(float)$linea['cantidad']);
+                } else {
+                    $this->procesarInventario($factura,$datos['clientes_id'],$linea['productos_id'],(float)$linea['cantidad'],
+                        $linea['almacen_id'],$empresa,$linea['medida']);
+                }
+            }
+            if ($faltan) (new IzzyRecetas($db,$empresa,$usuario))->consumirLineasVenta($factura,$faltan);
+
+            $secuencia = $this->obtenerNumeroFactura($empresa,1,$db);
+            if ($secuencia['error']) throw new DomainException($secuencia['mensaje']);
+            $monto = round($monto,2);
+            $datos['importe'] = $monto;
+            $datos['numero'] = $secuencia['data']['numero'];
+            $datos['secuencia_facturacion_id'] = $secuencia['data']['secuencia_facturacion_id'];
+            if (!$this->guardar_facturas_modelo($datos,$db)
+                || !$this->guardarCuentaPorCobrar($datos['clientes_id'],$factura,$datos['fecha'],$monto,1,$datos['tipo_factura'],
+                    $datos['usuario'],$datos['fecha_registro'],$empresa,$db)) {
+                throw new RuntimeException('No se pudo finalizar la emisión.');
+            }
+            $db->commit();
+            return ['numero'=>$datos['numero'],'total'=>$monto];
+        } catch (Throwable $error) {
+            $db->rollback();
+            if ($error instanceof DomainException) throw $error;
+            error_log('IZZY: fallo al emitir cuenta de Restaurante. Código '.$error->getCode());
+            throw new RuntimeException('No se pudo emitir la cuenta de Restaurante.');
+        } finally {
+            $this->conexionVentaReceta = null;
+            $db->close();
+        }
+    }
+
     public function agregar_facturas_controlador() {
         try {
             // 0) Sesión
@@ -1545,24 +1590,22 @@ class facturasControlador extends facturasModelo {
             $exoneracion_sag           = $_POST['exoneracion_sag'] ?? null;
             $exoneracion_orden_interno = $_POST['exoneracion_orden_interno'] ?? null;
 
-            // 6) ¿Viene desde borrador?
-            $facturas_id = empty($_POST['facturas_id']) ? null : $_POST['facturas_id'];
+            // Un borrador pertenece a la empresa de la sesión.
+            $idSolicitado = $_POST['facturas_id'] ?? 0;
+            $facturas_id = filter_var($idSolicitado === '' ? 0 : $idSolicitado, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]);
+            if ($facturas_id === false) throw new RuntimeException('Identificador de factura inválido.');
             $esBorradorPrevio = false;
             $numeroFactura = null;
 
-            if ($facturas_id) {
-                $rowF = mainModel::consultar_tabla(
-                    'facturas',
-                    ['estado','number','secuencia_facturacion_id'],
-                    "facturas_id = {$facturas_id}"
-                );
-
-                if (!empty($rowF)) {
-                    $estado_actual = (int)$rowF[0]['estado'];
-                    $esBorradorPrevio = ($estado_actual === 1);
-                }
+            if ($facturas_id > 0) {
+                $borrador = $this->ejecutar_consulta_simple_preparada(
+                    'SELECT estado FROM facturas WHERE facturas_id=? AND empresa_id=? LIMIT 1',
+                    'ii', [$facturas_id, (int)$datosBasicos['empresa_id']]
+                )->fetch_assoc();
+                if (!$borrador) throw new RuntimeException('La factura indicada no está disponible.');
+                $esBorradorPrevio = (int)$borrador['estado'] === 1;
             } else {
-                $facturas_id = mainModel::correlativo("facturas_id","facturas");
+                $facturas_id = mainModel::correlativo('facturas_id', 'facturas');
             }
 
             // 7) Apertura de caja
@@ -1588,27 +1631,33 @@ class facturasControlador extends facturasModelo {
             $empresa_id   = $_SESSION['empresa_id_sd'];
             $documento_id = ($tipo_documento === "1") ? "4" : "1";
 
-            $numeroFactura = $this->obtenerNumeroFactura(
-                $empresa_id,
-                $documento_id
-            );
+            $desdeBorrador = $this->requiereEmisionDesdeBorrador($facturas_id,(int)$empresa_id);
+            if ($desdeBorrador && $tipo_documento !== '0') {
+                throw new DomainException('Las cuentas guardadas de Restaurante se emiten como factura.');
+            }
+            if (!$desdeBorrador) {
+                $numeroFactura = $this->obtenerNumeroFactura(
+                    $empresa_id,
+                    $documento_id
+                );
 
-            if($numeroFactura['error']){
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => $numeroFactura['mensaje'],
-                    "type"  => "error"
-                ]);
+                if($numeroFactura['error']){
+                    return mainModel::showNotification([
+                        "title" => "Error",
+                        "text"  => $numeroFactura['mensaje'],
+                        "type"  => "error"
+                    ]);
+                }
             }
 
             // 9) Guardar encabezado con importe provisional
             $datosFactura = [
                 "facturas_id"               => $facturas_id,
                 "clientes_id"               => $clientes_id,
-                "secuencia_facturacion_id"  => $numeroFactura['data']['secuencia_facturacion_id'],
+                "secuencia_facturacion_id"  => $numeroFactura['data']['secuencia_facturacion_id'] ?? 0,
                 "apertura_id"               => $apertura_id,
                 "tipo_factura"              => $tipo_factura,
-                "numero"                    => $numeroFactura['data']['numero'],
+                "numero"                    => $numeroFactura['data']['numero'] ?? 0,
                 "colaboradores_id"          => $colaborador_id,
                 "importe"                   => 0,
                 "notas"                     => $notas,
@@ -1624,84 +1673,89 @@ class facturasControlador extends facturasModelo {
                 "exoneracion_orden_interno" => $exoneracion_orden_interno
             ];
 
-            $okHead = facturasModelo::guardar_facturas_modelo($datosFactura);
+            if ($desdeBorrador) {
+                $emision = $this->emitirCuentaPreparada($datosFactura,(int)($_SESSION['users_id_sd'] ?? $_SESSION['user_sd'] ?? 0));
+                $totales = ['total_despues_isv'=>$emision['total']];
+            } else {
+                $okHead = facturasModelo::guardar_facturas_modelo($datosFactura);
 
-            if(!$okHead){
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => "No hemos podido procesar su solicitud",
-                    "type"  => "error"
-                ]);
-            }
-
-            // 10) Detalle + totales + inventario según corresponda
-            $totales = $this->procesarDetalleFactura(
-                $facturas_id,
-                $clientes_id,
-                $fecha,
-                $fecha_registro,
-                $datosBasicos['empresa_id'],
-                $bajarInventario,
-                $tipo_documento
-            );
-
-            // 11) Actualizar importe real
-            $okImporte = facturasModelo::actualizar_factura_importe([
-                "facturas_id" => $facturas_id,
-                "importe"     => $totales['total_despues_isv']
-            ]);
-
-            if(!$okImporte){
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => "Error al actualizar el importe de la factura",
-                    "type"  => "error"
-                ]);
-            }
-
-            // 12) Si el documento es Proforma, registrar/actualizar también en facturas_proforma
-            if ($tipo_documento === "1") {
-                $okProforma = $this->guardarFacturaProformaRelacion(
-                    $facturas_id,
-                    $clientes_id,
-                    $numeroFactura['data']['secuencia_facturacion_id'],
-                    $numeroFactura['data']['numero'],
-                    $totales['total_despues_isv'],
-                    $datosBasicos['usuario'],
-                    $datosBasicos['empresa_id'],
-                    $fecha_registro
-                );
-
-                if(!$okProforma){
-                        return mainModel::showNotification([
+                if(!$okHead){
+                    return mainModel::showNotification([
                         "title" => "Error",
-                        "text"  => "Error al registrar la proforma en facturas_proforma",
+                        "text"  => "No hemos podido procesar su solicitud",
                         "type"  => "error"
                     ]);
                 }
-            }
 
-            // 13) CxC
-            $estado_cuenta = 1;
+                // 10) Detalle + totales + inventario según corresponda
+                $totales = $this->procesarDetalleFactura(
+                    $facturas_id,
+                    $clientes_id,
+                    $fecha,
+                    $fecha_registro,
+                    $datosBasicos['empresa_id'],
+                    $bajarInventario,
+                    $tipo_documento
+                );
 
-            $okCxC = $this->guardarCuentaPorCobrar(
-                $clientes_id,
-                $facturas_id,
-                $fecha,
-                $totales['total_despues_isv'],
-                $estado_cuenta,
-                $tipo_factura,
-                $datosBasicos['usuario'],
-                $fecha_registro,
-                $datosBasicos['empresa_id']
-            );
-
-            if(!$okCxC){
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => "Error al registrar la cuenta por cobrar",
-                    "type"  => "error"
+                // 11) Actualizar importe real
+                $okImporte = facturasModelo::actualizar_factura_importe([
+                    "facturas_id" => $facturas_id,
+                    "importe"     => $totales['total_despues_isv']
                 ]);
+
+                if(!$okImporte){
+                    return mainModel::showNotification([
+                        "title" => "Error",
+                        "text"  => "Error al actualizar el importe de la factura",
+                        "type"  => "error"
+                    ]);
+                }
+
+                // 12) Si el documento es Proforma, registrar/actualizar también en facturas_proforma
+                if ($tipo_documento === "1") {
+                    $okProforma = $this->guardarFacturaProformaRelacion(
+                        $facturas_id,
+                        $clientes_id,
+                        $numeroFactura['data']['secuencia_facturacion_id'],
+                        $numeroFactura['data']['numero'],
+                        $totales['total_despues_isv'],
+                        $datosBasicos['usuario'],
+                        $datosBasicos['empresa_id'],
+                        $fecha_registro
+                    );
+
+                    if(!$okProforma){
+                            return mainModel::showNotification([
+                            "title" => "Error",
+                            "text"  => "Error al registrar la proforma en facturas_proforma",
+                            "type"  => "error"
+                        ]);
+                    }
+                }
+
+                // 13) CxC
+                $estado_cuenta = 1;
+
+                $okCxC = $this->guardarCuentaPorCobrar(
+                    $clientes_id,
+                    $facturas_id,
+                    $fecha,
+                    $totales['total_despues_isv'],
+                    $estado_cuenta,
+                    $tipo_factura,
+                    $datosBasicos['usuario'],
+                    $fecha_registro,
+                    $datosBasicos['empresa_id']
+                );
+
+                if(!$okCxC){
+                    return mainModel::showNotification([
+                        "title" => "Error",
+                        "text"  => "Error al registrar la cuenta por cobrar",
+                        "type"  => "error"
+                    ]);
+                }
             }
 
             // 13) Historial
@@ -1997,7 +2051,7 @@ class facturasControlador extends facturasModelo {
 
             // 6.8) UI
             $tipo_txt = ($tipo_factura === 1 ? 'contado' : 'crédito');
-            $funcion = "limpiarTablaFactura();getCajero();getConsumidorFinal();getEstadoFactura();cleanFooterValueBill();resetRow();";
+            $funcion = "limpiarTablaFactura();getCajero();getConsumidorFinal();validarAperturaCajaUsuario();cleanFooterValueBill();resetRow();";
 
             return mainModel::showNotification([
                 "type"    => "success",

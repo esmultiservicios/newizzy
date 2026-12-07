@@ -1,10 +1,10 @@
 <link rel="stylesheet" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>vistas/plantilla/css/productos.css?v=<?php echo @filemtime(__DIR__ . '/../plantilla/css/productos.css') ?: time(); ?>">
 
-<div class="container-fluid productos-page">
+<div class="container-fluid productos-page"<?= $izzyNavegacionOperativa && (new mainModel())->puedeGestionarRestaurante('productos') ? ' data-pos-alta-producto' : '' ?>>
     <div class="breadcrumb-container">
         <ol class="breadcrumb-harmony">
             <li class="breadcrumb-item">
-                <a class="breadcrumb-link" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>dashboard/">
+                <a class="breadcrumb-link" href="<?= htmlspecialchars($izzyRutaOperativa('dashboard'),ENT_QUOTES,'UTF-8') ?>">
                     <i class="fas fa-home breadcrumb-icon"></i>
                     <span>Dashboard</span>
                 </a>
@@ -17,6 +17,12 @@
             <li class="izzy-plan-quota-item"><?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?></li>
         </ol>
     </div>
+    <?php if ($izzyNavegacionOperativa): ?>
+        <header class="pos-admin-heading"><i class="fas fa-boxes" aria-hidden="true"></i>
+            <div><h1>Productos y categorías</h1><p>Catálogo, existencias y precios de venta.</p></div>
+            <a class="btn btn-info ml-auto" href="<?= htmlspecialchars($izzyRutaOperativa('confCategoria'),ENT_QUOTES,'UTF-8') ?>"><i class="fas fa-folder-open" aria-hidden="true"></i> Categorías</a>
+        </header>
+    <?php endif; ?>
 
     <!-- FILTROS -->
     <section class="card productos-section-card mb-4" id="productosFiltrosSection">
@@ -179,7 +185,7 @@
 
                     <button type="button" id="btnNuevoProducto"
                             class="btn btn-primary table_crear ocultar">
-                        <i class="fas fa-plus mr-1"></i> Ingresar
+                        <i class="fas fa-plus mr-1"></i> Nuevo producto
                     </button>
 
                     <button type="button" id="btnExcelProductos"

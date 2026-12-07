@@ -31,8 +31,11 @@
  */
 require_once __DIR__.'/IzzyWebSession.php';
 require_once __DIR__.'/IzzyWebRegistry.php';
-IzzyWebSession::start();
-IzzyWebSession::enforce(time());
+$izzyLecturaSinSesion = defined('IZZY_SESSIONLESS_READ') && IZZY_SESSIONLESS_READ === true;
+if (!$izzyLecturaSinSesion) {
+    IzzyWebSession::start();
+    IzzyWebSession::enforce(time());
+}
 
 
 if (!isset($_SESSION['user_sd'])) {
@@ -218,7 +221,7 @@ function initConfig()
 {
     $GLOBALS['SISTEMA_PRUEBA'] = constant('SISTEMA_PRUEBA');
 
-    if (PHP_SAPI === 'cli') {
+    if (PHP_SAPI === 'cli' || (defined('IZZY_SESSIONLESS_READ') && IZZY_SESSIONLESS_READ === true)) {
         $GLOBALS['db'] = DB_MAIN;
         return;
     }

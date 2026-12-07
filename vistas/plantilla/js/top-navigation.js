@@ -29,7 +29,8 @@
 
     function allowed(link) {
         return link && !link.matches('.perm-hidden,.d-none,.ocultar,[hidden],[aria-disabled="true"]')
-            && link.style.display !== 'none';
+            && link.style.display !== 'none'
+            && getComputedStyle(link).getPropertyValue('--izzy-nav-presentable').trim() !== '0';
     }
 
     function panelOf(button) {
@@ -291,7 +292,13 @@
         layoutLinks();
     });
     new ResizeObserver(scheduleLayout).observe(strip);
-    window.addEventListener('resize', scheduleLayout);
+    window.addEventListener('resize', () => {
+        scheduleLayout();
+        if (openButton === search) {
+            catalog = buildCatalog();
+            paintSearch();
+        }
+    });
     document.fonts?.ready.then(scheduleLayout);
     more.disabled = search.disabled = !permissionsReady;
     layoutLinks();

@@ -9,13 +9,15 @@ require_once "../core/configGenerales.php";
  * ausencia = Inactivo (2).
  */
 $camposRequeridos = [
-    'colaboradores_id' => 'Colaborador',
     'privilegio_id' => 'Nivel de privilegio',
     'correo_usuario' => 'Correo electrónico',
     'empresa_usuario' => 'Empresa',
     'tipo_user' => 'Tipo de permisos'
 ];
 
+if (($_POST['es_nuevo_colaborador'] ?? '') !== '1') {
+    $camposRequeridos['colaboradores_id'] = 'Colaborador';
+}
 $faltantes = [];
 
 foreach ($camposRequeridos as $campo => $etiqueta) {

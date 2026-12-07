@@ -14,7 +14,7 @@
         </div>
         <div class="card-body purchase-main-body">
             <div class="table-responsive purchase-form-shell">
-                <form class="FormularioAjax" id="purchase-form"
+                <form class="FormularioAjax" id="purchase-form" data-izzy-guard
                     action="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/addComprasAjax.php"
                     method="POST" data-form="save" autocomplete="off" enctype="multipart/form-data">
 
@@ -404,4 +404,5 @@
     $insMainModel->guardar_historial_accesos("Ingreso al modulo Compras");
 ?>
 
-<script defer src="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>ajax/js/factura_compras_ui_premium.js?v=<?php echo @filemtime(__DIR__ . '/../../ajax/js/factura_compras_ui_premium.js') ?: time(); ?>"></script>
+
+<template data-izzy-pie-vista><?php require __DIR__.'/../plantilla/modulos/facturaCompras.php'; ?></template>

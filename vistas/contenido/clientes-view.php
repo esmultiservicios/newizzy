@@ -4,7 +4,7 @@
     <div class="breadcrumb-harmony-container">
         <ol class="breadcrumb-harmony">
             <li class="breadcrumb-item">
-                <a class="breadcrumb-link" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>dashboard/">
+                <a class="breadcrumb-link" href="<?= htmlspecialchars($izzyRutaOperativa('dashboard'),ENT_QUOTES,'UTF-8') ?>">
                     <i class="fas fa-home breadcrumb-icon"></i>
                     <span>Dashboard</span>
                 </a>
@@ -18,6 +18,11 @@
         </ol>
     </div>
 
+    <?php if ($izzyNavegacionOperativa): ?>
+    <div class="clientes-pos-layout"><div>
+    <header class="pos-admin-heading"><i class="fas fa-users"></i><div><h1>Clientes</h1>
+        <p>Consulta y administra los clientes del punto de venta.</p></div></header>
+    <?php endif; ?>
     <!-- Filtros -->
     <div class="card mb-4 clientes-section-card">
         <div class="clientes-section-header">
@@ -200,6 +205,9 @@
         </div>
     </div>
 
+    <?php if ($izzyNavegacionOperativa): ?>
+    </div><aside id="perfil-cliente-pos" aria-label="Información del cliente" hidden></aside></div>
+    <?php endif; ?>
     <?php
 	$insMainModel->guardar_historial_accesos("Ingreso al modulo Clientes");
 ?>

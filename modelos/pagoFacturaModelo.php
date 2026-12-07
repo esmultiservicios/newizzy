@@ -7,57 +7,68 @@ if ($peticionAjax) {
 }
 
 class pagoFacturaModelo extends mainModel {
+    private ?mysqli $transaccionPago = null;
+
+    private function conexionPago(): mysqli
+    {
+        return $this->transaccionPago ?? mainModel::staticConnection();
+    }
+
+    private function siguienteIdPago(string $campo, string $tabla): int
+    {
+        $fila = $this->conexionPago()->query(
+            "SELECT $campo FROM $tabla ORDER BY $campo DESC LIMIT 1 FOR UPDATE"
+        )->fetch_row();
+        return (int)($fila[0] ?? 0) + 1;
+    }
+
+    protected function facturaPerteneceAEmpresa(mysqli $conexion, int $factura, int $empresa, bool $bloquear = false): bool
+    {
+        $sql = 'SELECT facturas_id FROM facturas WHERE facturas_id=? AND empresa_id=?';
+        $stmt = $conexion->prepare($sql . ($bloquear ? ' FOR UPDATE' : ''));
+        $stmt->bind_param('ii', $factura, $empresa);
+        $stmt->execute();
+        $existe = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $existe;
+    }
+
 
     /* ==========================================================
        CRUD PAGO / DETALLE PAGO
        ========================================================== */
 
-    // Inserta en pagos
     protected function agregar_pago_factura_modelo($datos) {
-        $pagos_id = mainModel::correlativo("pagos_id", "pagos");
-
-        $insert = "INSERT INTO pagos (
-            pagos_id, facturas_id, tipo_pago, fecha, importe, efectivo, cambio, tarjeta,
-            usuario, estado, empresa_id, fecha_registro, contabilizado, referencia_ingreso_id
-        ) VALUES (
-            '$pagos_id',
-            '".$datos['facturas_id']."',
-            '".$datos['tipo_pago_id']."',
-            '".$datos['fecha']."',
-            '".$datos['importe']."',
-            '".$datos['efectivo']."',
-            '".$datos['cambio']."',
-            '".(isset($datos['tarjeta']) ? $datos['tarjeta'] : 0)."',
-            '".$datos['usuario']."',
-            '".$datos['estado']."',
-            '".$datos['empresa']."',
-            '".$datos['fecha_registro']."',
-            0,
-            NULL
-        )";
-
-        $ok = mainModel::staticConnection()->query($insert);
-        if (!$ok) throw new Exception("Error al insertar pago: ".mainModel::staticConnection()->error);
-
-        return $pagos_id;
+        $id = $this->siguienteIdPago('pagos_id', 'pagos');
+        $stmt = $this->conexionPago()->prepare(
+            'INSERT INTO pagos (pagos_id, facturas_id, tipo_pago, fecha, importe, efectivo, cambio, tarjeta,
+                usuario, estado, empresa_id, fecha_registro, contabilizado, referencia_ingreso_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)'
+        );
+        $valores = [$id, $datos['facturas_id'], $datos['tipo_pago_id'], $datos['fecha'], $datos['importe'],
+            $datos['efectivo'], $datos['cambio'], $datos['tarjeta'] ?? 0, $datos['usuario'], $datos['estado'],
+            $datos['empresa'], $datos['fecha_registro']];
+        $stmt->bind_param('iiisddddiiis', ...$valores);
+        if (!$stmt->execute()) {
+            throw new RuntimeException('No se pudo registrar el pago.');
+        }
+        $stmt->close();
+        return $id;
     }
 
     protected function agregar_pago_detalles_factura_modelo($datos) {
-        $pagos_detalles_id = mainModel::correlativo("pagos_detalles_id", "pagos_detalles");
-        $insert = "INSERT INTO pagos_detalles (
-            pagos_detalles_id, pagos_id, tipo_pago_id, banco_id, efectivo, descripcion1, descripcion2, descripcion3
-        ) VALUES (
-            '$pagos_detalles_id',
-            '".$datos['pagos_id']."',
-            '".$datos['tipo_pago_id']."',
-            '".$datos['banco_id']."',
-            '".$datos['efectivo']."',
-            '".$datos['descripcion1']."',
-            '".$datos['descripcion2']."',
-            '".$datos['descripcion3']."'
-        )";
-        $ok = mainModel::staticConnection()->query($insert);
-        if (!$ok) throw new Exception("Error al insertar detalle de pago: ".mainModel::staticConnection()->error);
+        $id = $this->siguienteIdPago('pagos_detalles_id', 'pagos_detalles');
+        $stmt = $this->conexionPago()->prepare(
+            'INSERT INTO pagos_detalles (pagos_detalles_id, pagos_id, tipo_pago_id, banco_id, efectivo,
+                descripcion1, descripcion2, descripcion3) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $valores = [$id, $datos['pagos_id'], $datos['tipo_pago_id'], $datos['banco_id'], $datos['efectivo'],
+            $datos['descripcion1'], $datos['descripcion2'], $datos['descripcion3']];
+        $stmt->bind_param('iiiidsss', ...$valores);
+        if (!$stmt->execute()) {
+            throw new RuntimeException('No se pudo registrar el detalle del pago.');
+        }
+        $stmt->close();
         return true;
     }
 
@@ -65,29 +76,29 @@ class pagoFacturaModelo extends mainModel {
         $update = "UPDATE pagos
             SET contabilizado = 1, referencia_ingreso_id = '$ingresos_id'
             WHERE pagos_id = '$pagos_id'";
-        $ok = mainModel::staticConnection()->query($update);
-        if (!$ok) throw new Exception("Error al marcar pago contabilizado: ".mainModel::staticConnection()->error);
+        $ok = $this->conexionPago()->query($update);
+        if (!$ok) throw new Exception("Error al marcar pago contabilizado: ".$this->conexionPago()->error);
         return true;
     }
 
     protected function cancelar_pago_modelo($pagos_id) {
         $update = "UPDATE pagos SET estado = 2 WHERE pagos_id = '$pagos_id'";
-        $ok = mainModel::staticConnection()->query($update);
-        if (!$ok) throw new Exception("Error al cancelar pago: ".mainModel::staticConnection()->error);
+        $ok = $this->conexionPago()->query($update);
+        if (!$ok) throw new Exception("Error al cancelar pago: ".$this->conexionPago()->error);
         return true;
     }
 
     protected function valid_pagos_factura($facturas_id) {
         $query = "SELECT pagos_id FROM pagos WHERE facturas_id = '$facturas_id' AND estado = 1";
-        $rs = mainModel::staticConnection()->query($query);
-        if ($rs === false) throw new Exception("Error en valid_pagos_factura: ".mainModel::staticConnection()->error);
+        $rs = $this->conexionPago()->query($query);
+        if ($rs === false) throw new Exception("Error en valid_pagos_factura: ".$this->conexionPago()->error);
         return $rs;
     }
 
     protected function consulta_cuenta_pago_modelo($tipo_pago_id) {
         $query = "SELECT cuentas_id FROM tipo_pago WHERE tipo_pago_id = '$tipo_pago_id'";
-        $rs = mainModel::staticConnection()->query($query);
-        if ($rs === false) throw new Exception("Error en consulta_cuenta_pago_modelo: ".mainModel::staticConnection()->error);
+        $rs = $this->conexionPago()->query($query);
+        if ($rs === false) throw new Exception("Error en consulta_cuenta_pago_modelo: ".$this->conexionPago()->error);
         return $rs;
     }
 
@@ -98,8 +109,8 @@ class pagoFacturaModelo extends mainModel {
                          estado, tipo_factura, usuario, empresa_id, fecha_registro
                   FROM cobrar_clientes
                   WHERE facturas_id = '$facturas_id'";
-        $rs = mainModel::staticConnection()->query($query);
-        if ($rs === false) throw new Exception("Error en consultar_factura_cuentas_por_cobrar: ".mainModel::staticConnection()->error);
+        $rs = $this->conexionPago()->query($query);
+        if ($rs === false) throw new Exception("Error en consultar_factura_cuentas_por_cobrar: ".$this->conexionPago()->error);
         return $rs;
     }    
 
@@ -109,15 +120,15 @@ class pagoFacturaModelo extends mainModel {
             $importe = ', saldo = '.sprintf('%.2f', round((float)$importe + 1e-9, 2));
         }
         $update = "UPDATE cobrar_clientes SET estado = '$estado' $importe WHERE facturas_id = '$facturas_id'";
-        $ok = mainModel::staticConnection()->query($update);
-        if (!$ok) throw new Exception("Error en update_status_factura_cuentas_por_cobrar: ".mainModel::staticConnection()->error);
+        $ok = $this->conexionPago()->query($update);
+        if (!$ok) throw new Exception("Error en update_status_factura_cuentas_por_cobrar: ".$this->conexionPago()->error);
         return true;
     }    
 
     protected function update_status_factura($facturas_id) {
         $update = "UPDATE facturas SET estado = 2 WHERE facturas_id = '$facturas_id'";
-        $ok = mainModel::staticConnection()->query($update);
-        if (!$ok) throw new Exception("Error en update_status_factura: ".mainModel::staticConnection()->error);
+        $ok = $this->conexionPago()->query($update);
+        if (!$ok) throw new Exception("Error en update_status_factura: ".$this->conexionPago()->error);
         return true;
     }
 
@@ -128,8 +139,8 @@ class pagoFacturaModelo extends mainModel {
                   JOIN secuencia_facturacion sf ON f.secuencia_facturacion_id = sf.secuencia_facturacion_id
                   WHERE f.facturas_id = '$facturas_id'
                   LIMIT 1";
-        $rs = mainModel::staticConnection()->query($query);
-        if ($rs === false) throw new Exception("Error en es_factura_proforma: ".mainModel::staticConnection()->error);
+        $rs = $this->conexionPago()->query($query);
+        if ($rs === false) throw new Exception("Error en es_factura_proforma: ".$this->conexionPago()->error);
 
         if ($rs->num_rows > 0) {
             $d = $rs->fetch_assoc();
@@ -152,7 +163,7 @@ class pagoFacturaModelo extends mainModel {
          no bloquear el cobro. Ese caso debe corregirse en facturación.
        ========================================================== */
     protected function actualizar_estado_facturas_proforma_pago($facturas_id, $estado = 1) {
-        $conexion = mainModel::staticConnection();
+        $conexion = $this->conexionPago();
         $facturas_id = (int)$facturas_id;
         $estado = (int)$estado;
 
@@ -218,7 +229,7 @@ class pagoFacturaModelo extends mainModel {
             return false;
         }
 
-        $cn = $conexion ?: mainModel::staticConnection();
+        $cn = $conexion ?: $this->conexionPago();
 
         if (!$cn) {
             return false;
@@ -259,7 +270,7 @@ class pagoFacturaModelo extends mainModel {
             $documento_id = (int)$documento_id;
 
             if($conexion === null) {
-                $conexion = mainModel::staticConnection();
+                $conexion = $this->conexionPago();
                 $conexionLocal = true;
                 $conexion->begin_transaction();
             }
@@ -423,14 +434,14 @@ class pagoFacturaModelo extends mainModel {
     }
 
     protected function tablaExiste($tabla, $conexion = null) {
-        $conexion = $conexion ?: mainModel::staticConnection();
+        $conexion = $conexion ?: $this->conexionPago();
         $tabla = $conexion->real_escape_string($tabla);
         $rs = $conexion->query("SHOW TABLES LIKE '$tabla'");
         return ($rs && $rs->num_rows > 0);
     }
 
     protected function columnaExiste($tabla, $columna, $conexion = null) {
-        $conexion = $conexion ?: mainModel::staticConnection();
+        $conexion = $conexion ?: $this->conexionPago();
         $tabla = $conexion->real_escape_string($tabla);
         $columna = $conexion->real_escape_string($columna);
         $rs = $conexion->query("SHOW COLUMNS FROM `$tabla` LIKE '$columna'");
@@ -443,7 +454,7 @@ class pagoFacturaModelo extends mainModel {
      * Si el registro no existe, conserva el comportamiento actual: no convertir.
      */
     protected function convertir_proforma_pagada_activo($conexion = null) {
-        $conexion = $conexion ?: mainModel::staticConnection();
+        $conexion = $conexion ?: $this->conexionPago();
 
         $stmt = $conexion->prepare("SELECT activar FROM config WHERE config_id = 7 LIMIT 1");
         if (!$stmt) {
@@ -475,7 +486,7 @@ class pagoFacturaModelo extends mainModel {
      * - facturas_detalle con solo isv_valor
      */
     protected function obtener_totales_factura($facturas_id) {
-        $conexion = mainModel::staticConnection();
+        $conexion = $this->conexionPago();
         $facturas_id = (int)$facturas_id;
 
         if ($facturas_id <= 0) {
@@ -639,7 +650,11 @@ class pagoFacturaModelo extends mainModel {
         $conexion = mainModel::staticConnection();
         $conexion->begin_transaction();
     
+        $this->transaccionPago = $conexion;
         try {
+            if (!$this->facturaPerteneceAEmpresa($conexion, (int)$datos['facturas_id'], (int)$datos['empresa'], true)) {
+                throw new DomainException('No se encontró la factura.');
+            }
             $esProforma = $this->es_factura_proforma($datos['facturas_id']);
     
             /* -----------------------------------------------------------
@@ -668,6 +683,14 @@ class pagoFacturaModelo extends mainModel {
                 throw new Exception("Ya existe un pago para esta factura. Habilite pagos múltiples si desea agregar otro pago.");
             }
     
+            if (!empty($datos['medios'])) {
+                $cuenta = $this->consultar_factura_cuentas_por_cobrar($datos['facturas_id'])->fetch_assoc();
+                if (!$cuenta || (int)$cuenta['estado'] !== 1 || (int)$cuenta['tipo_factura'] !== 1
+                    || (int)round((float)$cuenta['saldo'] * 100) !== (int)round($datos['importe'] * 100)) {
+                    throw new DomainException('El total de los medios debe coincidir con el saldo al contado.');
+                }
+            }
+
             /* -----------------------------------------------------------
              * Enrutamiento por tipo de factura
              * ----------------------------------------------------------- */
@@ -682,28 +705,33 @@ class pagoFacturaModelo extends mainModel {
             $conexion->commit();
             return $res;
     
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $conexion->rollback();
             return [
                 "status"  => false,
                 "title"   => "Error",
                 "message" => $e->getMessage()
             ];
+        } finally {
+            $this->transaccionPago = null;
         }
     }    
 
-    protected function procesar_pago_contado_transaccion($conexion, $datos, $esProforma) {
-        $conversion = [
-            'convertida' => false,
-            'numero_factura' => 0,
-            'secuencia_facturacion_id' => 0,
-            'factura_formateada' => ''
-        ];
-
-        // Insert pago
+    private function registrarMedioFactura(array $datos): int
+    {
+        if (isset($datos['referencia_link_pago'])) {
+            try {
+                $this->conexionPago()->execute_query(
+                    'INSERT INTO pos_link_pago_referencia (empresa_id,referencia,factura_id) VALUES (?,?,?)',
+                    [$datos['empresa'],$datos['referencia_link_pago'],$datos['facturas_id']]
+                );
+            } catch (mysqli_sql_exception $error) {
+                if ((int)$error->getCode() !== 1062) throw $error;
+                throw new DomainException('La referencia de Link de pago ya fue registrada.');
+            }
+        }
         $pagoId = $this->agregar_pago_factura_modelo($datos);
 
-        // Detalle
         $this->agregar_pago_detalles_factura_modelo([
             "pagos_id"=>$pagoId,
             "tipo_pago_id"=>$datos['tipo_pago_id'],
@@ -713,6 +741,22 @@ class pagoFacturaModelo extends mainModel {
             "descripcion2"=>$datos['referencia_pago2'],
             "descripcion3"=>$datos['referencia_pago3'],
         ]);
+
+        return $pagoId;
+    }
+
+    protected function procesar_pago_contado_transaccion($conexion, $datos, $esProforma) {
+        $conversion = [
+            'convertida' => false,
+            'numero_factura' => 0,
+            'secuencia_facturacion_id' => 0,
+            'factura_formateada' => ''
+        ];
+
+        $pagosIds = [];
+        foreach ($datos['medios'] ?? [$datos] as $medio) {
+            $pagosIds[] = $this->registrarMedioFactura($medio);
+        }
 
         // La secuencia normal solo se asigna abajo cuando la proforma queda pagada
         // y config_id = 7 está activado. Una factura normal ya trae su número.
@@ -738,7 +782,7 @@ class pagoFacturaModelo extends mainModel {
         $origen = isset($datos['origen_pago']) ? $datos['origen_pago'] : 'facturacion';
         if ($origen === 'cxc') {
             $ingreso_id = $this->registrar_contabilidad_pago($datos);
-            $this->marcar_pago_contabilizado($pagoId, $ingreso_id);
+            $this->marcar_pago_contabilizado($pagosIds[0], $ingreso_id);
         }
 
         $creditoFavorAplicado = round((float)($datos['credito_favor_aplicado'] ?? 0), 2);
@@ -796,19 +840,7 @@ class pagoFacturaModelo extends mainModel {
         // nuevo saldo redondeado (nunca negativo)
         $nuevoSaldo = max(0, round($saldo - $datos['importe'] + 1e-9, 2));
 
-        // Insert pago
-        $pagoId = $this->agregar_pago_factura_modelo($datos);
-
-        // Detalle
-        $this->agregar_pago_detalles_factura_modelo([
-            "pagos_id"=>$pagoId,
-            "tipo_pago_id"=>$datos['tipo_pago_id'],
-            "banco_id"=>$datos['banco_id'],
-            "efectivo"=>$datos['importe'],
-            "descripcion1"=>$datos['referencia_pago1'],
-            "descripcion2"=>$datos['referencia_pago2'],
-            "descripcion3"=>$datos['referencia_pago3'],
-        ]);
+        $pagoId = $this->registrarMedioFactura($datos);
 
         // Actualizar CxC y factura si queda saldada.
         // Si queda saldada, se cierra. La conversión depende únicamente de config_id = 7.
@@ -943,7 +975,7 @@ class pagoFacturaModelo extends mainModel {
         }
 
         // tipo_ingreso: 1=Ingresos Ventas
-        $ingresos_id = mainModel::correlativo("ingresos_id", "ingresos");
+        $ingresos_id = $this->siguienteIdPago("ingresos_id", "ingresos");
         $obs = ($datos['tipo_factura']==1 ? "Pago de factura al contado" : "Abono a factura al crédito");
 
         $insert = "INSERT INTO ingresos (
@@ -981,15 +1013,15 @@ class pagoFacturaModelo extends mainModel {
             '".$datos['colaboradores_id']."',
             '".date("Y-m-d H:i:s")."'
         )";
-        $ok = mainModel::staticConnection()->query($insert);
-        if (!$ok) throw new Exception("Error al registrar ingreso contable: ".mainModel::staticConnection()->error);
+        $ok = $this->conexionPago()->query($insert);
+        if (!$ok) throw new Exception("Error al registrar ingreso contable: ".$this->conexionPago()->error);
 
         // Movimiento en cuenta: sumar al saldo actual
         $qSaldo = "SELECT saldo FROM movimientos_cuentas 
                    WHERE cuentas_id = '".$cuenta['cuentas_id']."' 
                    ORDER BY movimientos_cuentas_id DESC LIMIT 1";
-        $r = mainModel::staticConnection()->query($qSaldo);
-        if ($r === false) throw new Exception("Error al consultar saldo: ".mainModel::staticConnection()->error);
+        $r = $this->conexionPago()->query($qSaldo);
+        if ($r === false) throw new Exception("Error al consultar saldo: ".$this->conexionPago()->error);
 
         $saldoActual = 0.0;
         if ($r->num_rows > 0) {
@@ -998,7 +1030,7 @@ class pagoFacturaModelo extends mainModel {
         }
         $nuevoSaldo = $saldoActual + floatval($ing_total);
 
-        $mov_id = mainModel::correlativo("movimientos_cuentas_id", "movimientos_cuentas");
+        $mov_id = $this->siguienteIdPago("movimientos_cuentas_id", "movimientos_cuentas");
         $insMov = "INSERT INTO movimientos_cuentas (
             movimientos_cuentas_id,
             cuentas_id,
@@ -1020,8 +1052,8 @@ class pagoFacturaModelo extends mainModel {
             '".$datos['colaboradores_id']."',
             '".date("Y-m-d H:i:s")."'
         )";
-        $ok2 = mainModel::staticConnection()->query($insMov);
-        if (!$ok2) throw new Exception("Error al registrar movimiento contable: ".mainModel::staticConnection()->error);
+        $ok2 = $this->conexionPago()->query($insMov);
+        if (!$ok2) throw new Exception("Error al registrar movimiento contable: ".$this->conexionPago()->error);
 
         return $ingresos_id;
     }

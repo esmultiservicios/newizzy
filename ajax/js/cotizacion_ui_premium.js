@@ -74,6 +74,7 @@
         var obs = new MutationObserver(function(){
           window.requestAnimationFrame(actualizarEmpty);
         });
+        ambito.limpiar(() => obs.disconnect());
         obs.observe(tbody, {
           childList:true,
           subtree:true,
@@ -86,7 +87,7 @@
 
     /* Algunos procesos del sistema cambian .val() sin emitir eventos.
        Este refresco solo controla visibilidad; no toca cálculos. */
-    window.setInterval(function(){
+    ambito.intervalo(function(){
       if(activa()) actualizarEmpty();
     }, 250);
   }
@@ -121,17 +122,18 @@
 
     if(window.MutationObserver && !$(select).data('izzy-vigencia-observer')){
       var obs = new MutationObserver(function(){
-        window.setTimeout(function(){
+        ambito.timeout(function(){
           iniciarSelect2Vigencia();
           $('#vigencia_quote').trigger('change.select2');
         }, 30);
       });
+      ambito.limpiar(() => obs.disconnect());
       obs.observe(select, {childList:true});
       $(select).data('izzy-vigencia-observer', true);
     }
 
-    window.setTimeout(iniciarSelect2Vigencia, 300);
-    window.setTimeout(iniciarSelect2Vigencia, 800);
+    ambito.timeout(iniciarSelect2Vigencia, 300);
+    ambito.timeout(iniciarSelect2Vigencia, 800);
   }
 
   function limpiarPrimeraFila(){
@@ -191,10 +193,10 @@
   }
 
   function instalarQuitarSeguro(){
-    if(window.__izzyQuoteRemoveSafeInstalled) return;
-    window.__izzyQuoteRemoveSafeInstalled = true;
+    if(ambito.quitarCotizacion) return;
+    ambito.quitarCotizacion = true;
 
-    document.addEventListener('click', function(ev){
+    ambito.escuchar(document, 'click', function(ev){
       var btn = ev.target && ev.target.closest ? ev.target.closest('#removeRowsQuote') : null;
       if(!btn) return;
 
@@ -404,7 +406,7 @@
     $modal
       .off('shown.bs.modal.izzyQuoteVendedores')
       .on('shown.bs.modal.izzyQuoteVendedores', function(){
-        window.setTimeout(function(){
+        ambito.timeout(function(){
           if(!$.fn.DataTable.isDataTable($table)){
             return;
           }
@@ -518,7 +520,7 @@
             });
 
         refrescar();
-        window.setInterval(refrescar, 500);
+        ambito.intervalo(refrescar, 500);
     }
 
 
@@ -583,7 +585,7 @@
         }
 
         actualizar();
-        window.setInterval(actualizar, 350);
+        ambito.intervalo(actualizar, 350);
     }
 
   function iniciarLayoutCotizacionInmediato(){
@@ -608,10 +610,10 @@
     filtrarModalSoloVendedores();
     prepararAyuda();
 
-    window.setTimeout(function(){
+    ambito.timeout(function(){
       actualizarEmpty();
       iniciarSelect2Vigencia();
       prepararAyuda();
     }, 350);
   });
-})(window, document, window.jQuery);
+})(window, document, ambito.$);

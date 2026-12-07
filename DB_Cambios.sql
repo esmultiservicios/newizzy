@@ -320,9 +320,10 @@ CREATE TABLE IF NOT EXISTS `notas_credito_inventario` (
 
 -- ============================================================================
 -- 2026-08-23 | RESTAURANTE / PANTALLA COCINA (DB_MAIN)
--- Solo actúa sobre restaurante_pantalla_dispositivos si la tabla ya existe.
+-- Las cinco tablas de vinculación e historial se instalan en DB_MAIN.
 -- ============================================================================
 
+-- IZZY BLOQUE INICIO central-cocina
 CREATE TABLE IF NOT EXISTS `restaurante_configuracion_historial` (
     `historial_id` BIGINT NOT NULL AUTO_INCREMENT,
     `server_customers_id` INT NOT NULL DEFAULT 0,
@@ -358,18 +359,70 @@ CREATE TABLE IF NOT EXISTS `restaurante_pantalla_accesos` (
 CREATE TABLE IF NOT EXISTS `restaurante_pantalla_pruebas` (
     `prueba_id` BIGINT NOT NULL AUTO_INCREMENT,
     `acceso_id` BIGINT NOT NULL,
+    `dispositivo_id` BIGINT NULL,
     `mensaje` VARCHAR(160) NOT NULL DEFAULT 'Prueba de conexión IZZY',
     `fecha_registro` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `fecha_expira` DATETIME NOT NULL,
     PRIMARY KEY (`prueba_id`),
-    KEY `idx_rest_pantalla_prueba` (`acceso_id`,`fecha_expira`)
+    KEY `idx_rest_pantalla_prueba` (`acceso_id`,`fecha_expira`),
+    KEY `idx_rest_pantalla_prueba_dispositivo` (`acceso_id`,`dispositivo_id`,`fecha_expira`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-CALL izzy_add_column(
-    'restaurante_pantalla_dispositivos',
-    'oculto_vista',
-    'TINYINT(1) NOT NULL DEFAULT 0 AFTER `activo`'
-);
+CREATE TABLE IF NOT EXISTS `restaurante_pantalla_dispositivos` (
+    `dispositivo_id` BIGINT NOT NULL AUTO_INCREMENT,
+    `acceso_id` BIGINT NOT NULL,
+    `dispositivo_hash` CHAR(64) NOT NULL,
+    `nombre` VARCHAR(100) NOT NULL,
+    `activo` TINYINT(1) NOT NULL DEFAULT 1,
+    `oculto_vista` TINYINT(1) NOT NULL DEFAULT 0,
+    `fecha_vinculacion` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `ultima_conexion` DATETIME NULL,
+    `fecha_actualizacion` DATETIME NULL,
+    `fecha_desvinculacion` DATETIME NULL,
+    PRIMARY KEY (`dispositivo_id`),
+    UNIQUE KEY `uq_rest_pantalla_dispositivo` (`acceso_id`,`dispositivo_hash`),
+    KEY `idx_rest_pantalla_disp_acceso` (`acceso_id`,`activo`),
+    KEY `idx_rest_pantalla_disp_ultima` (`ultima_conexion`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS `restaurante_pantalla_vinculos` (
+    `vinculo_id` BIGINT NOT NULL AUTO_INCREMENT,
+    `codigo` CHAR(6) NOT NULL,
+    `dispositivo_hash` CHAR(64) NOT NULL,
+    `acceso_id` BIGINT NULL,
+    `estado` VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+    `fecha_expira` DATETIME NOT NULL,
+    `fecha_registro` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `fecha_vinculacion` DATETIME NULL,
+    `fecha_consumo` DATETIME NULL,
+    PRIMARY KEY (`vinculo_id`),
+    UNIQUE KEY `uq_rest_pantalla_vinculo_codigo` (`codigo`),
+    KEY `idx_rest_pantalla_vinculo_disp` (`dispositivo_hash`,`estado`),
+    KEY `idx_rest_pantalla_vinculo_acceso` (`acceso_id`,`estado`),
+    KEY `idx_rest_pantalla_vinculo_expira` (`fecha_expira`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+SET @izzy_cocina_sql = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='restaurante_pantalla_dispositivos' AND COLUMN_NAME='oculto_vista'
+), 'SELECT 1', 'ALTER TABLE restaurante_pantalla_dispositivos ADD COLUMN oculto_vista TINYINT(1) NOT NULL DEFAULT 0 AFTER activo');
+PREPARE izzy_cocina_stmt FROM @izzy_cocina_sql;
+EXECUTE izzy_cocina_stmt;
+DEALLOCATE PREPARE izzy_cocina_stmt;
+
+SET @izzy_cocina_sql = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='restaurante_pantalla_pruebas' AND COLUMN_NAME='dispositivo_id'
+), 'SELECT 1', 'ALTER TABLE restaurante_pantalla_pruebas ADD COLUMN dispositivo_id BIGINT NULL AFTER acceso_id');
+PREPARE izzy_cocina_stmt FROM @izzy_cocina_sql;
+EXECUTE izzy_cocina_stmt;
+DEALLOCATE PREPARE izzy_cocina_stmt;
+
+SET @izzy_cocina_sql = IF(EXISTS (
+    SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='restaurante_pantalla_pruebas' AND INDEX_NAME='idx_rest_pantalla_prueba_dispositivo'
+), 'SELECT 1', 'ALTER TABLE restaurante_pantalla_pruebas ADD KEY idx_rest_pantalla_prueba_dispositivo(acceso_id,dispositivo_id,fecha_expira)');
+PREPARE izzy_cocina_stmt FROM @izzy_cocina_sql;
+EXECUTE izzy_cocina_stmt;
+DEALLOCATE PREPARE izzy_cocina_stmt;
+-- IZZY BLOQUE FIN central-cocina
 
 -- ============================================================================
 -- 2026-08-21 | FACTURACIÓN RECURRENTE
@@ -785,6 +838,116 @@ AND NOT EXISTS (SELECT 1 FROM `config` WHERE `config_id`=4);
 CALL izzy_add_column('facturas_detalles','isv_valor1','FLOAT(12,4) NOT NULL DEFAULT 0.0000 AFTER `isv_valor`');
 CALL izzy_change_engine('movimientos','InnoDB');
 
+-- IZZY BLOQUE INICIO inventario-decimal (clientes)
+CALL izzy_change_engine('lotes','InnoDB');
+SET @izzy_decimal_stock = IF(EXISTS (
+   SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+     AND TABLE_NAME='lotes' AND COLUMN_NAME IN ('cantidad') AND COLUMN_TYPE <> 'decimal(18,6)'
+), 'ALTER TABLE `lotes` MODIFY `cantidad` DECIMAL(18,6) NOT NULL', 'SELECT 1');
+PREPARE izzy_stock_stmt FROM @izzy_decimal_stock;
+EXECUTE izzy_stock_stmt;
+DEALLOCATE PREPARE izzy_stock_stmt;
+
+SET @izzy_decimal_stock = IF(EXISTS (
+   SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+     AND TABLE_NAME='movimientos' AND COLUMN_NAME IN ('cantidad_entrada', 'cantidad_salida', 'saldo') AND COLUMN_TYPE <> 'decimal(18,6)'
+), 'ALTER TABLE `movimientos` MODIFY `cantidad_entrada` DECIMAL(18,6) NOT NULL, MODIFY `cantidad_salida` DECIMAL(18,6) NOT NULL, MODIFY `saldo` DECIMAL(18,6) NOT NULL', 'SELECT 1');
+PREPARE izzy_stock_stmt FROM @izzy_decimal_stock;
+EXECUTE izzy_stock_stmt;
+DEALLOCATE PREPARE izzy_stock_stmt;
+SET @izzy_decimal_stock = IF(EXISTS (
+   SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+     AND TABLE_NAME='facturas_detalles' AND COLUMN_NAME='cantidad' AND COLUMN_TYPE <> 'decimal(18,6)'
+), 'ALTER TABLE `facturas_detalles` MODIFY `cantidad` DECIMAL(18,6) NOT NULL', 'SELECT 1');
+PREPARE izzy_stock_stmt FROM @izzy_decimal_stock;
+EXECUTE izzy_stock_stmt;
+DEALLOCATE PREPARE izzy_stock_stmt;
+-- IZZY BLOQUE FIN inventario-decimal
+
+-- ============================================================================
+
+-- IZZY BLOQUE INICIO recetas-produccion (clientes)
+CREATE TABLE IF NOT EXISTS pos_recetas (
+  receta_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  empresa_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  version INT UNSIGNED NOT NULL,
+  modo ENUM('preparacion','produccion') NOT NULL,
+  rendimiento DECIMAL(18,6) NOT NULL,
+  activa TINYINT NOT NULL DEFAULT 1,
+  usuario_id INT NOT NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (receta_id),
+  UNIQUE KEY uq_pos_receta_version (empresa_id,productos_id,version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CALL izzy_add_column('pos_recetas','activa','TINYINT NOT NULL DEFAULT 1 AFTER rendimiento');
+
+CREATE TABLE IF NOT EXISTS pos_receta_insumos (
+  insumo_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  productos_id INT NOT NULL,
+  subreceta_id BIGINT UNSIGNED DEFAULT NULL,
+  tipo ENUM('base','extra','sustitucion') NOT NULL,
+  sustituye_id INT NOT NULL DEFAULT 0,
+  removible TINYINT NOT NULL DEFAULT 0,
+  medida_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  medida_stock_id INT NOT NULL,
+  cantidad_stock DECIMAL(18,6) NOT NULL,
+  adicional DECIMAL(12,2) NOT NULL DEFAULT 0,
+  PRIMARY KEY (insumo_id),
+  UNIQUE KEY uq_pos_receta_insumo (receta_id,tipo,productos_id,sustituye_id),
+  CONSTRAINT fk_pos_receta_insumo FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id),
+  CONSTRAINT fk_pos_subreceta_insumo FOREIGN KEY (subreceta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CALL izzy_add_column('pos_receta_insumos','subreceta_id','BIGINT UNSIGNED DEFAULT NULL AFTER productos_id');
+CALL izzy_add_fk('pos_receta_insumos','fk_pos_subreceta_insumo','FOREIGN KEY (subreceta_id) REFERENCES pos_recetas (receta_id)');
+
+CREATE TABLE IF NOT EXISTS pos_produccion (
+  produccion_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  empresa_id INT NOT NULL,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  productos_id INT NOT NULL,
+  almacen_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  lotes_preparados DECIMAL(18,6) NOT NULL,
+  peso_inicial DECIMAL(18,6) DEFAULT NULL,
+  peso_final DECIMAL(18,6) DEFAULT NULL,
+  merma DECIMAL(18,6) DEFAULT NULL,
+  rendimiento DECIMAL(18,6) NOT NULL,
+  costo DECIMAL(18,6) NOT NULL DEFAULT 0,
+  lote_id INT DEFAULT NULL,
+  operacion CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  solicitud CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  historial LONGTEXT NOT NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (produccion_id),
+  UNIQUE KEY uq_pos_produccion_operacion (empresa_id,operacion),
+  KEY idx_pos_produccion_producto (empresa_id,productos_id,fecha_registro),
+  CONSTRAINT fk_pos_produccion_receta FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+CREATE TABLE IF NOT EXISTS pos_venta_receta (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  detalle_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  receta_id BIGINT UNSIGNED NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  consumida DECIMAL(18,6) NOT NULL DEFAULT 0,
+  precio DECIMAL(12,2) NOT NULL,
+  seleccion LONGTEXT NOT NULL,
+  insumos LONGTEXT NOT NULL,
+  instrucciones LONGTEXT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,linea),
+  KEY idx_pos_receta_detalle (detalle_id),
+  CONSTRAINT fk_pos_venta_receta FOREIGN KEY (receta_id) REFERENCES pos_recetas (receta_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN recetas-produccion
+
 -- ============================================================================
 -- 2025-09-12 | PROMOCIONES
 -- ============================================================================
@@ -836,39 +999,35 @@ CALL izzy_add_fk('promo_categorias','fk_pc_promo',
 );
 
 -- La vista se puede recrear sin duplicar objetos.
-CREATE OR REPLACE VIEW `v_promos_vigentes_producto` AS
-SELECT
-    pr.promo_id, pr.empresa_id, p.productos_id AS producto_id,
-    pr.tipo_descuento, pr.valor, pr.prioridad, pr.acumula_con_mayoreo
+-- IZZY BLOQUE INICIO pos-promociones-vigencia
+CREATE OR REPLACE SQL SECURITY INVOKER VIEW `v_promos_vigentes_producto` AS
+SELECT pr.promo_id, pr.empresa_id, p.productos_id AS producto_id,
+       pr.tipo_descuento, pr.valor, pr.prioridad, pr.acumula_con_mayoreo
 FROM promociones pr
-JOIN promo_productos pp ON pp.promo_id=pr.promo_id
-JOIN productos p ON p.productos_id=pp.producto_id
-WHERE pr.estado=1
-  AND NOW() BETWEEN pr.fecha_inicio AND pr.fecha_fin
-  AND (pr.hora_inicio IS NULL OR pr.hora_fin IS NULL OR TIME(NOW()) BETWEEN pr.hora_inicio AND pr.hora_fin)
-  AND (pr.dias_semana IS NULL OR FIND_IN_SET(LOWER(DAYNAME(NOW())),pr.dias_semana)>0)
-UNION ALL
-SELECT
-    pr.promo_id, pr.empresa_id, p.productos_id AS producto_id,
-    pr.tipo_descuento, pr.valor, pr.prioridad, pr.acumula_con_mayoreo
-FROM promociones pr
-JOIN promo_categorias pc ON pc.promo_id=pr.promo_id
-JOIN productos p ON p.categoria_id=pc.categoria_id
-WHERE pr.estado=1
-  AND NOW() BETWEEN pr.fecha_inicio AND pr.fecha_fin
-  AND (pr.hora_inicio IS NULL OR pr.hora_fin IS NULL OR TIME(NOW()) BETWEEN pr.hora_inicio AND pr.hora_fin)
-  AND (pr.dias_semana IS NULL OR FIND_IN_SET(LOWER(DAYNAME(NOW())),pr.dias_semana)>0)
-UNION ALL
-SELECT
-    pr.promo_id, pr.empresa_id, p.productos_id AS producto_id,
-    pr.tipo_descuento, pr.valor, pr.prioridad, pr.acumula_con_mayoreo
-FROM promociones pr
-JOIN productos p ON p.empresa_id=pr.empresa_id
-WHERE pr.estado=1
-  AND pr.aplica_a='TODOS'
-  AND NOW() BETWEEN pr.fecha_inicio AND pr.fecha_fin
-  AND (pr.hora_inicio IS NULL OR pr.hora_fin IS NULL OR TIME(NOW()) BETWEEN pr.hora_inicio AND pr.hora_fin)
-  AND (pr.dias_semana IS NULL OR FIND_IN_SET(LOWER(DAYNAME(NOW())),pr.dias_semana)>0);
+JOIN productos p ON p.empresa_id = pr.empresa_id AND p.estado = 1
+WHERE pr.estado = 1
+  AND DATE_SUB(DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR), INTERVAL IF(pr.hora_inicio > pr.hora_fin AND TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin, 1, 0) DAY)
+      BETWEEN pr.fecha_inicio AND pr.fecha_fin
+  AND (COALESCE(pr.dias_semana, '') = '' OR
+       FIND_IN_SET(ELT(WEEKDAY(DATE_SUB(DATE(UTC_TIMESTAMP() - INTERVAL 6 HOUR),
+           INTERVAL IF(pr.hora_inicio > pr.hora_fin AND TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin, 1, 0) DAY)) + 1,
+           'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'), pr.dias_semana) > 0)
+  AND CASE
+        WHEN pr.hora_inicio IS NULL THEN pr.hora_fin IS NULL OR TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin
+        WHEN pr.hora_fin IS NULL THEN TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) >= pr.hora_inicio
+        WHEN pr.hora_inicio <= pr.hora_fin THEN TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) BETWEEN pr.hora_inicio AND pr.hora_fin
+        ELSE TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) >= pr.hora_inicio OR TIME(UTC_TIMESTAMP() - INTERVAL 6 HOUR) <= pr.hora_fin
+      END
+  AND (
+      pr.aplica_a = 'TODOS'
+      OR (pr.aplica_a = 'PRODUCTO' AND EXISTS (
+          SELECT 1 FROM promo_productos pp WHERE pp.promo_id = pr.promo_id AND pp.producto_id = p.productos_id
+      ))
+      OR (pr.aplica_a = 'CATEGORIA' AND EXISTS (
+          SELECT 1 FROM promo_categorias pc WHERE pc.promo_id = pr.promo_id AND pc.categoria_id = p.categoria_id
+      ))
+  );
+-- IZZY BLOQUE FIN pos-promociones-vigencia
 
 -- ============================================================================
 -- 2025-09-11 / 2025-09-09 | RESTAURANTE / COMBOS
@@ -885,6 +1044,119 @@ CALL izzy_add_column(
 
 CALL izzy_change_engine('productos','InnoDB');
 CALL izzy_change_engine('categoria','InnoDB');
+
+CREATE TABLE IF NOT EXISTS `factura_comanda_items` (
+  `comanda_item_id` int NOT NULL AUTO_INCREMENT,
+  `factura_id` int NOT NULL,
+  `productos_id` int NOT NULL,
+  `cantidad` decimal(18,6) NOT NULL DEFAULT '0.000000',
+  `pos_linea` char(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `instrucciones` text COLLATE utf8mb4_general_ci DEFAULT NULL,
+  `estacion` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'cocina',
+  `estado` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'pendiente',
+  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha_actualizacion` datetime DEFAULT NULL,
+  PRIMARY KEY (`comanda_item_id`),
+  KEY `idx_fci_factura_estado` (`factura_id`,`estado`),
+  KEY `idx_fci_estacion_estado` (`estacion`,`estado`),
+  KEY `idx_fci_factura_producto` (`factura_id`,`productos_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CALL izzy_change_engine('factura_comanda','InnoDB');
+CALL izzy_change_engine('factura_comanda_items','InnoDB');
+CALL izzy_add_column('factura_comanda_items','pos_linea','CHAR(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL AFTER `cantidad`');
+CALL izzy_add_column('factura_comanda_items','instrucciones','TEXT COLLATE utf8mb4_general_ci DEFAULT NULL AFTER `pos_linea`');
+SET @izzy_decimal_comanda = IF(EXISTS (
+   SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+     AND TABLE_NAME='factura_comanda_items' AND COLUMN_NAME='cantidad' AND COLUMN_TYPE <> 'decimal(18,6)'
+), 'ALTER TABLE `factura_comanda_items` MODIFY `cantidad` DECIMAL(18,6) NOT NULL DEFAULT 0.000000', 'SELECT 1');
+PREPARE izzy_stock_stmt FROM @izzy_decimal_comanda;
+EXECUTE izzy_stock_stmt;
+DEALLOCATE PREPARE izzy_stock_stmt;
+
+
+SET @izzy_sql := IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+      AND TABLE_NAME='factura_comanda' AND COLUMN_NAME='id' AND EXTRA NOT LIKE '%auto_increment%'
+), 'ALTER TABLE factura_comanda MODIFY id int NOT NULL AUTO_INCREMENT', 'SELECT 1');
+PREPARE izzy_stmt FROM @izzy_sql; EXECUTE izzy_stmt; DEALLOCATE PREPARE izzy_stmt;
+
+SET @izzy_sql := IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+      AND TABLE_NAME='factura_comanda_items' AND COLUMN_NAME='comanda_item_id' AND EXTRA NOT LIKE '%auto_increment%'
+), 'ALTER TABLE factura_comanda_items MODIFY comanda_item_id int NOT NULL AUTO_INCREMENT', 'SELECT 1');
+PREPARE izzy_stmt FROM @izzy_sql; EXECUTE izzy_stmt; DEALLOCATE PREPARE izzy_stmt;
+
+
+CREATE TABLE IF NOT EXISTS `factura_restaurante_cuentas` (
+  `factura_id` int NOT NULL,
+  `mesa_id` int NOT NULL DEFAULT '0',
+  `servicio_tipo` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'llevar',
+  `estado` varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'abierta',
+  `usuario_id` int NOT NULL DEFAULT '0',
+  `empresa_id` int NOT NULL,
+  `fecha_registro` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `fecha_actualizacion` datetime DEFAULT NULL,
+  PRIMARY KEY (`factura_id`),
+  KEY `idx_frc_empresa_estado` (`empresa_id`,`estado`),
+  KEY `idx_frc_mesa_estado` (`mesa_id`,`estado`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CALL izzy_change_engine('facturas','InnoDB');
+CALL izzy_change_engine('facturas_detalles','InnoDB');
+
+-- IZZY BLOQUE INICIO ventas-promocionales (clientes)
+CREATE TABLE IF NOT EXISTS pos_venta_promocion (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  detalle_id INT NOT NULL,
+  promo_id INT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,detalle_id),
+  CONSTRAINT fk_pos_promocion_detalle FOREIGN KEY (detalle_id) REFERENCES facturas_detalles (facturas_detalle_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+-- IZZY BLOQUE FIN ventas-promocionales
+
+-- IZZY BLOQUE INICIO ventas-combos (clientes)
+CREATE TABLE IF NOT EXISTS pos_venta_combo (
+  empresa_id INT NOT NULL,
+  factura_id INT NOT NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  detalle_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  cantidad DECIMAL(18,6) NOT NULL,
+  despachada DECIMAL(18,6) NOT NULL DEFAULT 0,
+  precio DECIMAL(12,2) NOT NULL,
+  seleccion LONGTEXT NOT NULL,
+  composicion LONGTEXT NOT NULL,
+  PRIMARY KEY (empresa_id,factura_id,linea),
+  KEY idx_pos_combo_detalle (detalle_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN ventas-combos
+
+-- IZZY BLOQUE INICIO referencias-link-pago (clientes)
+CREATE TABLE IF NOT EXISTS pos_link_pago_referencia (
+  empresa_id INT NOT NULL,
+  referencia VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  factura_id INT NOT NULL,
+  registrado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (empresa_id,referencia)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN referencias-link-pago
+
+CALL izzy_change_engine('factura_restaurante_cuentas','InnoDB');
+CALL izzy_change_engine('mesas','InnoDB');
+CALL izzy_change_engine('mesas_reservas','InnoDB');
+CALL izzy_change_engine('pagos','InnoDB');
+CALL izzy_change_engine('pagos_detalles','InnoDB');
+CALL izzy_change_engine('ingresos','InnoDB');
+CALL izzy_change_engine('movimientos_cuentas','InnoDB');
+CALL izzy_change_engine('facturas_proforma','InnoDB');
+CALL izzy_change_engine('cobrar_clientes','InnoDB');
+
+-- v034 | Efectivo contado y observaciones de cierre. Aplicar en el esquema operativo.
+-- IZZY BLOQUE INICIO arqueo-pos (clientes)
+CALL izzy_add_column('apertura','efectivo_contado','DECIMAL(14,2) DEFAULT NULL AFTER neto');
+CALL izzy_add_column('apertura','observacion_cierre','VARCHAR(220) COLLATE utf8mb4_spanish_ci DEFAULT NULL AFTER efectivo_contado');
+-- IZZY BLOQUE FIN arqueo-pos
 
 CREATE TABLE IF NOT EXISTS `combos` (
   `combo_id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -1855,3 +2127,270 @@ ALTER TABLE correo ENGINE=InnoDB, MODIFY password TEXT COLLATE utf8mb4_spanish_c
     MODIFY client_id VARCHAR(512) COLLATE utf8mb4_spanish_ci NULL,
     MODIFY client_secret TEXT COLLATE utf8mb4_spanish_ci NULL;
 -- IZZY BLOQUE FIN credenciales
+
+-- IZZY BLOQUE INICIO central-comercial
+-- DB_MAIN: la ausencia de clasificacion conserva la experiencia Empresarial.
+SET @izzy_ddl = IF(EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+    AND TABLE_NAME='planes' AND ENGINE<>'InnoDB'), 'ALTER TABLE planes ENGINE=InnoDB', 'SELECT 1');
+PREPARE izzy_stmt FROM @izzy_ddl;
+EXECUTE izzy_stmt;
+DEALLOCATE PREPARE izzy_stmt;
+CREATE TABLE IF NOT EXISTS izzy_plan_comercial (
+    planes_id INT NOT NULL,
+    producto ENUM('empresarial','pos') NOT NULL DEFAULT 'empresarial',
+    descripcion VARCHAR(255) NOT NULL DEFAULT '',
+    precio DECIMAL(14,2) UNSIGNED NOT NULL DEFAULT 0,
+    periodicidad ENUM('mensual','trimestral','semestral','anual','unico') NOT NULL DEFAULT 'mensual',
+    PRIMARY KEY (planes_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_plan_capacidades (
+    planes_id INT NOT NULL,
+    capacidad ENUM('mesas','comandas','cuentas_abiertas','reservaciones','cocina','barra','recetas','produccion','personalizaciones','combos','promociones','ofertas','inventario') NOT NULL,
+    PRIMARY KEY (planes_id, capacidad),
+    CONSTRAINT fk_izzy_capacidad_plan FOREIGN KEY (planes_id) REFERENCES izzy_plan_comercial (planes_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_empresa_pos (
+    server_customers_id INT NOT NULL,
+    planes_id INT NOT NULL,
+    modalidad ENUM('restaurante_mesas','restaurante_sin_mesas','comida_rapida','mostrador','catalogo_visual','mixta') NOT NULL,
+    PRIMARY KEY (server_customers_id),
+    CONSTRAINT fk_izzy_empresa_pos_plan FOREIGN KEY (planes_id) REFERENCES izzy_plan_comercial (planes_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS izzy_historial_comercial (
+    cambio_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    server_customers_id INT NOT NULL,
+    usuario_id INT NOT NULL,
+    anterior JSON NOT NULL,
+    nuevo JSON NOT NULL,
+    registrado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (cambio_id),
+    KEY idx_izzy_historial_empresa (server_customers_id, cambio_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Sistema > Productos comerciales: solo en la base central.
+INSERT INTO submenu (menu_id,name,descripcion,icon,orden,fecha_registro,visible)
+SELECT m.menu_id,'productosComerciales','Productos comerciales','fas fa-layer-group',GREATEST(p.orden-1,0),NOW(),1
+FROM menu m INNER JOIN submenu p ON p.menu_id=m.menu_id AND p.name='registrarPlanes'
+WHERE m.name='sistema' AND NOT EXISTS (SELECT 1 FROM submenu WHERE name='productosComerciales')
+ORDER BY p.submenu_id LIMIT 1;
+
+INSERT INTO acceso_submenu (submenu_id,privilegio_id,estado,fecha_registro)
+SELECT nuevo.submenu_id,1,1,NOW()
+FROM submenu nuevo
+WHERE nuevo.name='productosComerciales'
+AND EXISTS (SELECT 1 FROM acceso_submenu a INNER JOIN submenu origen ON origen.submenu_id=a.submenu_id
+    WHERE origen.name='registrarPlanes' AND a.privilegio_id=1 AND a.estado=1)
+AND NOT EXISTS (SELECT 1 FROM acceso_submenu a WHERE a.submenu_id=nuevo.submenu_id AND a.privilegio_id=1);
+
+INSERT INTO submenu_plan (submenu_id,planes_id,estado)
+SELECT nuevo.submenu_id, permiso.planes_id, 1
+FROM submenu nuevo
+JOIN submenu anterior ON anterior.menu_id=nuevo.menu_id AND anterior.name='registrarPlanes'
+JOIN submenu_plan permiso ON permiso.submenu_id=anterior.submenu_id AND permiso.estado=1
+WHERE nuevo.name='productosComerciales'
+AND NOT EXISTS (SELECT 1 FROM submenu_plan presente WHERE presente.submenu_id=nuevo.submenu_id AND presente.planes_id=permiso.planes_id)
+GROUP BY nuevo.submenu_id, permiso.planes_id;
+
+UPDATE config_lista_blanca
+SET modulos=JSON_ARRAY_APPEND(modulos,'$','productosComerciales')
+WHERE nombre_config='configuracion_principal' AND JSON_VALID(modulos)=1
+AND JSON_CONTAINS(modulos,JSON_QUOTE('productosComerciales'))=0;
+-- IZZY BLOQUE FIN central-comercial
+
+-- v034 | Pantalla de cliente. Ejecutar exclusivamente en DB_MAIN.
+-- IZZY BLOQUE INICIO central-pantalla-cliente
+CREATE TABLE IF NOT EXISTS pos_pantalla_cliente (
+  base_cliente VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  empresa_id INT NOT NULL,
+  apertura_id INT NOT NULL,
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  vence DATETIME NOT NULL,
+  vista LONGTEXT DEFAULT NULL,
+  actualizada DATETIME(6) DEFAULT NULL,
+  PRIMARY KEY (base_cliente,empresa_id,apertura_id),
+  UNIQUE KEY uq_pos_pantalla_cliente_token (token_hash),
+  KEY idx_pos_pantalla_cliente_vence (vence)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+CREATE TABLE IF NOT EXISTS pos_pantalla_cliente_dispositivo (
+  dispositivo_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  base_cliente VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  empresa_id INT NOT NULL,
+  apertura_id INT NOT NULL,
+  secreto_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  tipo ENUM('monitor','remoto') NOT NULL,
+  nombre VARCHAR(100) DEFAULT NULL,
+  vinculado DATETIME DEFAULT NULL,
+  visto DATETIME DEFAULT NULL,
+  vence DATETIME NOT NULL,
+  PRIMARY KEY (dispositivo_id),
+  UNIQUE KEY uq_pos_pantalla_dispositivo_secreto (secreto_hash),
+  KEY ix_pos_pantalla_dispositivo_caja (base_cliente,empresa_id,apertura_id,vence),
+  KEY ix_pos_pantalla_dispositivo_vence (vence)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN central-pantalla-cliente
+
+-- IZZY BLOQUE INICIO central-pantalla-vinculacion
+SET @izzy_pantalla_nombre = IF(EXISTS (
+  SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+  AND TABLE_NAME='pos_pantalla_cliente_dispositivo' AND COLUMN_NAME='nombre'
+), 'SELECT 1', 'ALTER TABLE pos_pantalla_cliente_dispositivo ADD COLUMN nombre VARCHAR(100) DEFAULT NULL AFTER tipo');
+PREPARE izzy_pantalla_stmt FROM @izzy_pantalla_nombre;
+EXECUTE izzy_pantalla_stmt;
+DEALLOCATE PREPARE izzy_pantalla_stmt;
+CREATE TABLE IF NOT EXISTS pos_pantalla_cliente_vinculo (
+  codigo CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  secreto_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  vence DATETIME NOT NULL,
+  PRIMARY KEY (codigo),
+  UNIQUE KEY uq_pos_pantalla_vinculo_secreto (secreto_hash),
+  KEY ix_pos_pantalla_vinculo_vence (vence)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN central-pantalla-vinculacion
+
+-- v034 | Imagen de promoción. Ejecutar en cada esquema operativo de cliente.
+-- IZZY BLOQUE INICIO pos-promociones-imagen
+SET @izzy_pos_imagen = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='promociones' AND COLUMN_NAME='imagen'
+), 'SELECT 1', 'ALTER TABLE promociones ADD COLUMN imagen MEDIUMBLOB DEFAULT NULL AFTER descripcion');
+PREPARE izzy_pos_imagen_stmt FROM @izzy_pos_imagen;
+EXECUTE izzy_pos_imagen_stmt;
+DEALLOCATE PREPARE izzy_pos_imagen_stmt;
+-- IZZY BLOQUE FIN pos-promociones-imagen
+
+-- v034 | Índices para las lecturas transaccionales de existencias en el esquema del cliente.
+-- IZZY BLOQUE INICIO pos-inventario-indices
+SET @izzy_pos_indice = IF(EXISTS (
+    SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='lotes' AND INDEX_NAME='idx_lotes_disponibles'
+), 'SELECT 1', 'ALTER TABLE lotes ADD INDEX idx_lotes_disponibles (empresa_id,productos_id,almacen_id,estado,fecha_vencimiento)');
+PREPARE izzy_pos_indice_stmt FROM @izzy_pos_indice;
+EXECUTE izzy_pos_indice_stmt;
+DEALLOCATE PREPARE izzy_pos_indice_stmt;
+
+SET @izzy_pos_indice = IF(EXISTS (
+    SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='movimientos' AND INDEX_NAME='idx_movimientos_existencias'
+), 'SELECT 1', 'ALTER TABLE movimientos ADD INDEX idx_movimientos_existencias (empresa_id,productos_id,almacen_id,lote_id)');
+PREPARE izzy_pos_indice_stmt FROM @izzy_pos_indice;
+EXECUTE izzy_pos_indice_stmt;
+DEALLOCATE PREPARE izzy_pos_indice_stmt;
+-- IZZY BLOQUE FIN pos-inventario-indices
+
+-- IZZY BLOQUE INICIO pos-combos-vigencia
+SET @izzy_combo_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='combos' AND COLUMN_NAME='vigente_desde'),
+    'SELECT 1','ALTER TABLE combos ADD COLUMN vigente_desde date DEFAULT NULL');
+PREPARE izzy_combo_stmt FROM @izzy_combo_sql;
+EXECUTE izzy_combo_stmt;
+DEALLOCATE PREPARE izzy_combo_stmt;
+SET @izzy_combo_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='combos' AND COLUMN_NAME='vigente_hasta'),
+    'SELECT 1','ALTER TABLE combos ADD COLUMN vigente_hasta date DEFAULT NULL');
+PREPARE izzy_combo_stmt FROM @izzy_combo_sql;
+EXECUTE izzy_combo_stmt;
+DEALLOCATE PREPARE izzy_combo_stmt;
+SET @izzy_combo_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='combos' AND COLUMN_NAME='hora_desde'),
+    'SELECT 1','ALTER TABLE combos ADD COLUMN hora_desde time DEFAULT NULL');
+PREPARE izzy_combo_stmt FROM @izzy_combo_sql;
+EXECUTE izzy_combo_stmt;
+DEALLOCATE PREPARE izzy_combo_stmt;
+SET @izzy_combo_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='combos' AND COLUMN_NAME='hora_hasta'),
+    'SELECT 1','ALTER TABLE combos ADD COLUMN hora_hasta time DEFAULT NULL');
+PREPARE izzy_combo_stmt FROM @izzy_combo_sql;
+EXECUTE izzy_combo_stmt;
+DEALLOCATE PREPARE izzy_combo_stmt;
+-- IZZY BLOQUE FIN pos-combos-vigencia
+
+-- IZZY BLOQUE INICIO pos-mesas-salon
+SET @izzy_salon_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='mesas' AND COLUMN_NAME='ubicacion'
+    AND DATA_TYPE='enum' AND CHARACTER_MAXIMUM_LENGTH<=80),
+    'ALTER TABLE mesas MODIFY ubicacion VARCHAR(80) COLLATE utf8mb4_spanish_ci NOT NULL DEFAULT ''Interior''','SELECT 1');
+PREPARE izzy_salon_stmt FROM @izzy_salon_sql;
+EXECUTE izzy_salon_stmt;
+DEALLOCATE PREPARE izzy_salon_stmt;
+-- IZZY BLOQUE FIN pos-mesas-salon
+
+-- IZZY BLOQUE INICIO pos-catalogo-permisos
+-- Ejecutar en DB_MAIN y en cada esquema cliente con el catálogo institucional.
+-- Las claves reservadas son compartidas por la sincronización de planes.
+-- Si una clave ya está ocupada por otro módulo, el INSERT falla sin reemplazar filas.
+DROP TEMPORARY TABLE IF EXISTS izzy_pos_permisos_nuevos;
+CREATE TEMPORARY TABLE izzy_pos_permisos_nuevos (
+    nivel tinyint NOT NULL, id int NOT NULL, nombre varchar(40) NOT NULL,
+    titulo varchar(80) NOT NULL, icono varchar(80) NOT NULL, padre int NOT NULL,
+    PRIMARY KEY(nivel,id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+INSERT INTO izzy_pos_permisos_nuevos
+SELECT 1, d.id, d.nombre, d.titulo, d.icono, m.menu_id
+FROM (
+    SELECT 70401 id,'posMesas' nombre,'Mesas POS' titulo,'fas fa-chair' icono
+    UNION ALL SELECT 70402,'posComandas','Comandas POS','fas fa-clipboard-list'
+    UNION ALL SELECT 70403,'posProduccion','Recetas y producción POS','fas fa-industry'
+    UNION ALL SELECT 70404,'posConfiguracion','Configuración del módulo POS','fas fa-sliders-h'
+) d JOIN menu m ON m.name='facturasRestaurante'
+LEFT JOIN submenu s ON s.name=d.nombre
+WHERE s.submenu_id IS NULL;
+INSERT INTO izzy_pos_permisos_nuevos
+SELECT 2, d.id, d.nombre, d.titulo, d.icono, s.submenu_id
+FROM (
+    SELECT 70401 id,'posCombos' nombre,'Combos POS' titulo,'fas fa-layer-group' icono
+    UNION ALL SELECT 70402,'posPromociones','Promociones POS','fas fa-tags'
+) d JOIN submenu s ON s.name='productos'
+LEFT JOIN submenu1 n ON n.name=d.nombre
+WHERE n.submenu1_id IS NULL;
+
+INSERT INTO submenu(submenu_id,menu_id,name,descripcion,icon,orden,fecha_registro,visible)
+SELECT id,padre,nombre,titulo,icono,id-70400,NOW(),1 FROM izzy_pos_permisos_nuevos WHERE nivel=1;
+INSERT INTO submenu1(submenu1_id,submenu_id,name,descripcion,icon,orden,fecha_registro,visible)
+SELECT id,padre,nombre,titulo,icono,id-70400,NOW(),1 FROM izzy_pos_permisos_nuevos WHERE nivel=2;
+
+-- Herencia inicial para conservar el alcance previo. Las capacidades, roles de
+-- gestión y permisos del padre siguen vigentes. La reejecución no restaura revocaciones.
+INSERT INTO submenu_plan(submenu_id,planes_id,estado)
+SELECT n.id,p.planes_id,1 FROM izzy_pos_permisos_nuevos n
+JOIN menu_plan p ON p.menu_id=n.padre AND p.estado=1
+WHERE n.nivel=1 GROUP BY n.id,p.planes_id;
+INSERT INTO submenu1_plan(submenu1_id,planes_id,estado)
+SELECT n.id,p.planes_id,1 FROM izzy_pos_permisos_nuevos n
+JOIN submenu_plan p ON p.submenu_id=n.padre AND p.estado=1
+WHERE n.nivel=2 GROUP BY n.id,p.planes_id;
+INSERT INTO acceso_submenu(submenu_id,privilegio_id,estado,fecha_registro)
+SELECT n.id,p.privilegio_id,1,NOW() FROM izzy_pos_permisos_nuevos n
+JOIN acceso_menu p ON p.menu_id=n.padre AND p.estado=1
+WHERE n.nivel=1 GROUP BY n.id,p.privilegio_id;
+INSERT INTO acceso_submenu1(submenu1_id,privilegio_id,estado,fecha_registro)
+SELECT n.id,p.privilegio_id,1,NOW() FROM izzy_pos_permisos_nuevos n
+JOIN acceso_submenu p ON p.submenu_id=n.padre AND p.estado=1
+WHERE n.nivel=2 GROUP BY n.id,p.privilegio_id;
+DROP TEMPORARY TABLE izzy_pos_permisos_nuevos;
+-- IZZY BLOQUE FIN pos-catalogo-permisos
+
+-- BEGIN pos-menu-digital-qr (esquemas de empresa con Restaurante, incluido DB_MAIN si opera el módulo)
+CREATE TABLE IF NOT EXISTS pos_menu_qr (
+    empresa_id INT NOT NULL,
+    mesa_id INT NOT NULL DEFAULT 0,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_cifrado VARCHAR(180) CHARACTER SET ascii NOT NULL,
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (empresa_id, mesa_id),
+    UNIQUE KEY uq_pos_menu_qr_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS pos_menu_qr_pedidos (
+    pedido_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    empresa_id INT NOT NULL,
+    mesa_id INT NOT NULL,
+    solicitud CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    detalle LONGTEXT NOT NULL CHECK (JSON_VALID(detalle)),
+    observaciones VARCHAR(500) NOT NULL DEFAULT '',
+    factura_id INT DEFAULT NULL,
+    creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (pedido_id),
+    UNIQUE KEY uq_pos_menu_qr_solicitud (empresa_id, solicitud),
+    KEY ix_pos_menu_qr_recepcion (empresa_id, factura_id, creado),
+    KEY ix_pos_menu_qr_mesa (empresa_id, mesa_id, factura_id, creado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- END pos-menu-digital-qr

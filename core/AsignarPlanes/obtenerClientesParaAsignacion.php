@@ -5,6 +5,7 @@ $peticionAjax = true;
 
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/../mainModel.php';
+require_once __DIR__ . '/AsignarPlanesSyncHelper.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -21,6 +22,15 @@ if (method_exists($mainModel, 'validarSesion')) {
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
+}
+
+if (!AsignarPlanesSyncHelper::puedeAdministrarAsignaciones($mainModel)) {
+    http_response_code(403);
+    AsignarPlanesSyncHelper::responder([
+        'success' => false,
+        'data' => [],
+        'message' => 'Sin autorización para consultar asignaciones.'
+    ]);
 }
 
 function conectarPrincipalClientesAsignacion($mainModel) {

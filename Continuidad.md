@@ -316,3 +316,15 @@ Se verificaron cuatro entradas visibles bajo Restaurante y dos bajo Productos po
 - Se comprobó que los 16 diálogos heredados de Restaurante preparan su estructura antes de abrir. Pedidos digitales mostró carga bajo los filtros con red lenta, estado vacío tras la respuesta y datos con un pedido de prueba. Se comprobó la paginación del footer en el ciclo anterior con 21 pedidos.
 - En Registro/Editar producto se comprobó alineación de inventario y vencimiento, y de los dos ISV. En escritorio, tablet y móvil se reabrieron productos con Cocina, Barra y Sin estación y un producto ajeno a Restaurante. Se verificaron valores existentes de estación y los dos estados de ISV. Se comprobó Select2 con búsqueda y placeholder según el componente institucional incluido en el proyecto.
 - Se comprobó la cantidad fiscal, el indicador En comanda y la posición del perfil en el borde derecho en los tres tamaños. Las pruebas se realizaron en esquemas aislados. Sin cambios de esquema ni migración requerida.
+
+## 2026-12-07 · Selector de estación 7.0.12
+
+- Registro/Editar producto muestra un grupo de radios con tarjetas para Cocina, Barra y Sin estación cuando está habilitado Producto para Restaurante. Envía los valores de estación que ya guarda el sistema y conserva la categoría como Select2 independiente.
+- En Laragon aislado se dieron de alta cuatro productos desde Empresarial, uno por estación y uno ajeno a Restaurante. Se editaron las tres estaciones, se verificaron los nuevos valores en MySQL y se reabrieron desde POS a 1440, 1024 y 390 px. El producto ajeno a Restaurante mantuvo el selector oculto y no envió estación. Se retiraron los productos y sus entradas de historial de prueba.
+- No se cambió el enrutamiento de comandas ni el esquema SQL.
+
+## 2026-12-07 · Corrección de cambios sin guardar 7.0.13
+
+- Se reprodujo en Laragon el TypeError del selector de estación. El gestor consultaba por nombre después de serializar y recibía un RadioNodeList para los tres radios. Ahora filtra controles individuales antes de serializar sus valores.
+- En sesiones aisladas de Empresarial y POS se comprobó alta y edición de productos, cambio de estación, cancelación, descarte, guardado y reapertura. Se confirmó en MySQL la estación persistida y que al descartar se conserva el valor anterior. El formulario mantuvo el foco inicial y el Select2 de categoría.
+- Se comprobó el mismo gestor con radios, casillas de igual nombre, selección múltiple y controles de igual nombre con visibilidad distinta. En los recorridos corregidos no se registraron excepciones, promesas rechazadas ni errores de consola atribuibles a la prueba. No se requieren cambios SQL.

@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY 7.0.11
+## Sistema IZZY 7.0.13
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -9,6 +9,14 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.0.13
+
+El gestor de modales identifica los cambios sin guardar por control. Registro y edición de productos admiten el grupo de estación sin errores al abrir, guardar, descartar o reabrir el formulario.
+
+## Actualización 7.0.12
+
+El formulario compartido de productos muestra Cocina, Barra y Sin estación como tarjetas de selección al habilitar Producto para Restaurante. La categoría conserva su propio Select2. No se requiere migración SQL.
 
 ## Actualización 7.0.11
 

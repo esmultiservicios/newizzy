@@ -2676,7 +2676,7 @@ function izzyActualizarCamposRestauranteProducto() {
     const habilitado = form.elements.producto_restaurante.checked;
     const estacion = form.querySelector('[data-producto-estacion]');
     estacion.hidden = !habilitado;
-    form.elements.producto_estacion.disabled = !habilitado;
+    estacion.disabled = !habilitado;
     const entrada = habilitado && form.dataset.form === 'save';
     form.querySelectorAll('[data-producto-existencias]').forEach(campo => {
         campo.hidden = !entrada;
@@ -2708,9 +2708,8 @@ async function modal_productos(desdePos = false) {
     formulario.elements.producto_contexto.value = desdePos ? 'pos' : '';
     formulario.elements.productos_id.value = '';
     formulario.elements.producto_restaurante.checked = desdePos;
-    formulario.elements.producto_estacion.value = desdePos ? 'cocina' : '';
+    formulario.elements.producto_estacion.value = desdePos ? 'cocina' : 'ninguna';
     izzyActualizarCamposRestauranteProducto();
-    $(formulario.elements.producto_estacion).trigger('change.select2');
 
     $('#reg_producto').show();
     $('#edi_producto').hide();
@@ -17438,12 +17437,16 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
     const stack = [];
     const top = () => stack[stack.length - 1];
     const values = modal => JSON.stringify($(modal).find('form').map(function () {
-        return [$(this).serializeArray().filter(field => {
-            const control = this.elements.namedItem(field.name);
-            return control && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly
-                && (!modal.hasAttribute('data-izzy-modal-form') || control.getClientRects().length > 0)
-                && !(this.id === 'izzyRecoveryForm' && ['origin','customer','target'].includes(control.name));
-        })];
+        const soloVisibles = modal.hasAttribute('data-izzy-modal-form');
+        const recuperacion = this.id === 'izzyRecoveryForm';
+        // Filtra cada elemento antes de serializar. Un nombre puede representar varios controles.
+        const controles = Array.from(this.elements).filter(control =>
+            control.matches('input, select, textarea, keygen')
+            && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly
+            && (!soloVisibles || control.getClientRects().length > 0)
+            && !(recuperacion && ['origin','customer','target'].includes(control.name))
+        );
+        return [$(controles).serializeArray()];
     }).get());
     function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
 

@@ -3976,13 +3976,26 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                         <small class="form-text text-muted">Si está activo, aparecerá en el módulo restaurante</small>
                                     </div>
                                 </div>
-                                <div class="col-md-6 mb-2" data-producto-estacion hidden>
-                                    <label for="producto_estacion"><i class="fas fa-utensils mr-1" aria-hidden="true"></i> Estación de preparación</label>
-                                    <select id="producto_estacion" name="producto_estacion" class="form-control izzy-select2" data-placeholder="Seleccione una estación" aria-describedby="producto-estacion-ayuda">
-                                        <option value="">Seleccione una estación</option><option value="ninguna">Sin estación</option><option value="cocina">Cocina</option><option value="barra">Barra</option>
-                                    </select>
+                                <fieldset class="col-12 mb-2" data-producto-estacion aria-describedby="producto-estacion-ayuda" hidden disabled>
+                                    <legend class="h6 mb-2">Estación de preparación</legend>
+                                    <div class="izzy-selector-tarjetas">
+                                        <?php foreach ([
+                                            'cocina' => ['Cocina', 'fa-utensils', 'naranja'],
+                                            'barra' => ['Barra', 'fa-glass-martini-alt', 'morado'],
+                                            'ninguna' => ['Sin estación', 'fa-cube', 'azul'],
+                                        ] as $estacionValor => [$estacionEtiqueta, $estacionIcono, $estacionColor]): ?>
+                                            <label class="izzy-selector-tarjeta" data-color="<?= $estacionColor ?>">
+                                                <input class="sr-only" type="radio" name="producto_estacion" value="<?= $estacionValor ?>" <?= $estacionValor === 'ninguna' ? 'checked' : '' ?>>
+                                                <span class="izzy-selector-tarjeta-contenido">
+                                                    <i class="fas <?= $estacionIcono ?>" aria-hidden="true"></i>
+                                                    <span><?= $estacionEtiqueta ?></span>
+                                                    <span class="izzy-selector-tarjeta-marca" aria-hidden="true"></span>
+                                                </span>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    </div>
                                     <small id="producto-estacion-ayuda" class="form-text text-muted">La estación organiza la preparación. La categoría organiza el catálogo.</small>
-                                </div>
+                                </fieldset>
                             </div>
                         </div>
                     </div>

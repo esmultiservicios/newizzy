@@ -1641,7 +1641,8 @@ async function productosEditar(data, desdePos = false) {
       $('#div_cantidad_editar_producto').hide();
 
       setISVFromData(datos, data);
-      $('#formProductos #producto_estacion').val(datos[27] || 'ninguna').trigger('change.select2');
+      const estacion = document.getElementById('formProductos').elements.producto_estacion;
+      estacion.value = ['cocina', 'barra'].includes(datos[27]) ? datos[27] : 'ninguna';
       izzyActualizarCamposRestauranteProducto();
       if (desdePos) $('#formProductos').find('#medida,#almacen,#producto_categoria').prop('disabled',false).trigger('change.select2');
 

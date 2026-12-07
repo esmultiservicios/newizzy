@@ -103,7 +103,7 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.0.11. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.0.13. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
 
@@ -120,6 +120,8 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 - Vincula los accesos de menú digital con la empresa y el ámbito del código. Mantén generación y revocación bajo autorización administrativa. Protege el punto público con revalidación de mesa, disponibilidad y precios y una clave idempotente por solicitud. Registra la recepción en el borrador operativo dentro de la misma transacción que marca el pedido recibido. Conserva la numeración fiscal y el cobro dentro del flujo autorizado.
 
 ## Validación visual y primera carga de acciones
+
+- Durante las pruebas funcionales en navegador, registra los errores de consola, las excepciones JavaScript y las promesas rechazadas desde la carga hasta el cierre o la reapertura. Corrige los errores atribuibles al recorrido y repite la prueba. Las comprobaciones de sintaxis complementan la ejecución real en navegador.
 
 - Prepara la estructura del modal antes de abrirlo. Mantén el navbar y el footer debajo del mismo backdrop durante todo el ciclo, incluidos los diálogos encadenados. En listados, coloca filtros arriba, resultados o estados debajo, y contador, paginación y acciones en el footer. Publica el estado vacío únicamente al confirmar una respuesta válida.
 

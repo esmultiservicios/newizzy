@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY 7.0.15
+## Sistema IZZY 7.0.16
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -9,6 +9,10 @@ Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY tambié
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.0.16
+
+Punto de venta usa controles móviles de 44 px con icono y texto en una línea. Promociones y Favoritos están disponibles en el catálogo. En pantallas de poca altura, Filtros reúne los tipos de producto, las estaciones y las categorías. El paginador conserva el selector de productos por página.
 
 ## Actualización 7.0.15
 

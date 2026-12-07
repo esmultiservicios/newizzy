@@ -45,7 +45,7 @@ if ($restEditarReceta || $restPuedeProducir) {
       </div>
 
 
-      <div class="control-center">
+      <div class="control-center rs-mobile-controls">
         <button type="button" class="rs-pos-caja" id="btn-apertura-caja" disabled aria-busy="true" aria-haspopup="dialog" title="Consultando el estado de caja">
           <i class="fas fa-clock" aria-hidden="true"></i><span aria-live="polite">Caja…</span>
         </button>
@@ -110,7 +110,7 @@ if ($restEditarReceta || $restPuedeProducir) {
             <input type="search" id="buscar-mesa-rapido" placeholder="Buscar mesa..." autocomplete="off" aria-label="Buscar mesa">
           </div>
         </div>
-        <div class="rs-table-filters" role="group" aria-label="Filtrar mesas por estado">
+        <div class="rs-table-filters rs-mobile-controls" role="group" aria-label="Filtrar mesas por estado">
           <button type="button" data-mesa-filtro="" aria-pressed="true"><i class="fas fa-th-large" aria-hidden="true"></i><span>Todas</span></button>
           <button type="button" data-mesa-filtro="disponible" aria-pressed="false"><i class="fas fa-check-circle" aria-hidden="true"></i><span>Libres</span></button>
           <button type="button" data-mesa-filtro="ocupada" aria-pressed="false"><i class="fas fa-user-clock" aria-hidden="true"></i><span>Ocupadas</span></button>
@@ -118,7 +118,7 @@ if ($restEditarReceta || $restPuedeProducir) {
         </div>
         <div class="mesas-list" id="mesas-container">
         </div>
-        <div class="rs-mesas-footer">
+        <div class="rs-mesas-footer rs-mobile-controls">
           <nav id="rs-mesas-paginas" class="rs-catalogo-paginas" aria-label="Páginas de mesas" hidden>
             <button type="button" class="btn btn-sm" data-mesa-pagina="-1" aria-label="Página anterior de mesas" title="Página anterior"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
             <span id="rs-mesas-pagina-actual" class="rs-numeros-pagina"></span>
@@ -195,7 +195,7 @@ if ($restEditarReceta || $restPuedeProducir) {
           <div class="fh-row fh-row-bottom">
             <!-- selector de tipo de servicio -->
             <div class="factura-servicio" id="servicio-switch" title="Elige si es para llevar o en mesa">
-              <div class="segmented-control" aria-label="Tipo de servicio">
+              <div class="segmented-control rs-mobile-controls" aria-label="Tipo de servicio">
                 <input type="radio" name="servicioTipo" id="srv-llevar" value="llevar" checked>
                 <label for="srv-llevar" title="Cobro sin mesa. Cocina imprime con 'PARA LLEVAR' si aplica"><i class="fas fa-shopping-bag" aria-hidden="true"></i><span>Para llevar</span></label>
 
@@ -270,8 +270,8 @@ if ($restEditarReceta || $restPuedeProducir) {
             <div class="productos-header">
               <div class="rs-catalog-heading">
                 <h3><span class="rs-section-icon"><i class="fas fa-boxes" aria-hidden="true"></i></span> Catálogo <small id="rs-catalogo-mesa"></small></h3>
-                <div class="rs-view-control" role="group" aria-label="Vista del catálogo">
-                  <button type="button" id="rs-filtros-catalogo" aria-expanded="false" aria-controls="filtro-estacion categorias-tabs" aria-label="Filtros del catálogo" title="Filtros del catálogo"><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
+                <div class="rs-view-control rs-mobile-controls" role="group" aria-label="Vista del catálogo">
+                  <button type="button" id="rs-filtros-catalogo" aria-expanded="false" aria-controls="filtro-estacion categorias-tabs rs-catalogo-tipos" aria-label="Filtros del catálogo" title="Filtros del catálogo"><i class="fas fa-sliders-h" aria-hidden="true"></i><span class="rs-titulo-movil">Filtros</span></button>
                   <button type="button" data-catalogo-vista="cuadricula" aria-pressed="true" aria-label="Miniatura" title="Miniatura"><i class="fas fa-th-large" aria-hidden="true"></i></button>
                   <button type="button" data-catalogo-vista="lista" aria-pressed="false" aria-label="Detalle" title="Detalle"><i class="fas fa-list" aria-hidden="true"></i></button>
                   <button type="button" id="rs-expandir-catalogo" aria-pressed="false" aria-label="Expandir catálogo" title="Expandir catálogo"><i class="fas fa-expand" aria-hidden="true"></i></button>
@@ -296,7 +296,7 @@ if ($restEditarReceta || $restPuedeProducir) {
             <div class="rs-catalogo-filtros">
               <!-- Filtro por estación (Todas / Cocina / Barra) -->
               <div class="estacion-filter" id="filtro-estacion">
-                <div class="segmented-control">
+                <div class="segmented-control rs-mobile-controls">
                   <input type="radio" name="filEst" id="fil-est-todas" value="todas" checked>
                   <label for="fil-est-todas"><i class="fas fa-th-large" aria-hidden="true"></i><span>Todas</span></label>
                   <input type="radio" name="filEst" id="fil-est-cocina" value="cocina">
@@ -306,14 +306,14 @@ if ($restEditarReceta || $restPuedeProducir) {
                 </div>
               </div>
 
-              <div id="rs-catalogo-tipos" class="rs-view-control rs-catalogo-tipos" aria-label="Tipo de producto">
+              <div id="rs-catalogo-tipos" class="rs-view-control rs-catalogo-tipos rs-mobile-controls" role="group" aria-label="Tipo de producto">
                 <button type="button" data-catalogo-tipo="todos" aria-pressed="true"><i class="fas fa-th-large" aria-hidden="true"></i> Todos</button>
                 <button type="button" data-catalogo-tipo="productos" aria-pressed="false"><i class="fas fa-box" aria-hidden="true"></i> Productos</button>
                 <?php if (!$restEsPos || in_array('combos',$restCapacidades,true)): ?>
                 <button type="button" data-catalogo-tipo="combos" aria-pressed="false"><i class="fas fa-layer-group" aria-hidden="true"></i> Combos</button>
                 <?php endif; ?>
                 <?php if (!$restEsPos || array_intersect(['promociones','ofertas'],$restCapacidades)): ?>
-                <button type="button" data-catalogo-tipo="promociones" aria-pressed="false"><i class="fas fa-tags" aria-hidden="true"></i> Promociones</button>
+                <button type="button" data-catalogo-tipo="promociones" aria-label="Promociones" aria-pressed="false"><i class="fas fa-tags" aria-hidden="true"></i><span class="rs-titulo-desktop">Promociones</span><span class="rs-titulo-movil">Promos</span></button>
                 <?php endif; ?>
                 <button type="button" data-catalogo-tipo="favoritos" aria-pressed="false"><i class="fas fa-heart" aria-hidden="true"></i> Favoritos</button>
               </div>
@@ -331,11 +331,11 @@ if ($restEditarReceta || $restPuedeProducir) {
               </div>
             </div>
             <nav class="rs-catalogo-paginacion" id="rs-catalogo-paginacion" aria-label="Páginas del catálogo">
-              <span id="rs-catalogo-conteo" role="status" aria-live="polite"></span>
-              <label><span>Mostrar</span> <select id="rs-catalogo-limite" class="form-control form-control-sm izzy-select2" data-izzy-page-size aria-label="Productos por página">
+              <span id="rs-catalogo-conteo" role="status" aria-live="polite"><span class="rs-titulo-desktop"></span><span class="rs-titulo-movil"></span></span>
+              <label><span class="rs-catalogo-mostrar">Mostrar</span> <select id="rs-catalogo-limite" class="form-control form-control-sm izzy-select2" data-izzy-page-size aria-label="Productos por página">
                 <option value="6">6</option><option value="8" selected>8</option><option value="16">16</option><option value="32">32</option><option value="todos">Todos</option>
               </select></label>
-              <div class="rs-catalogo-paginas">
+              <div class="rs-catalogo-paginas rs-mobile-controls">
                 <button type="button" class="btn btn-secondary btn-sm" data-catalogo-pagina="-1" aria-label="Página anterior" title="Página anterior"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
                 <span id="rs-catalogo-pagina" class="rs-numeros-pagina"></span>
                 <button type="button" class="btn btn-secondary btn-sm" data-catalogo-pagina="1" aria-label="Página siguiente" title="Página siguiente"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
@@ -361,7 +361,7 @@ if ($restEditarReceta || $restPuedeProducir) {
       <div class="rs-mobile-caja-note">Puedes cambiar el cliente y, si está habilitado, la condición de factura antes de finalizar.</div>
       </section>
           <div class="comanda-panel" id="panel-comanda">
-            <div class="comanda-header">
+            <div class="comanda-header rs-mobile-controls">
               <div class="rs-comanda-encabezado">
                 <h3 id="titulo-panel-comanda"><i class="fas fa-clipboard-list"></i> Comanda</h3>
                 <span id="rs-comanda-contexto"></span>
@@ -407,7 +407,7 @@ if ($restEditarReceta || $restPuedeProducir) {
         </div> <!-- /factura-body -->
       </div> <!-- /main-content -->
     </div> <!-- /restaurante-content -->
-      <nav id="rs-mobile-bottom" class="rs-mobile-bottom" aria-label="Acciones del asistente">
+      <nav id="rs-mobile-bottom" class="rs-mobile-bottom rs-mobile-controls" aria-label="Acciones del asistente">
         <button type="button" id="rs-mobile-back" class="rs-mobile-action rs-mobile-action-back">
         <i class="fas fa-arrow-left"></i><span>Atrás</span>
       </button>
@@ -420,8 +420,8 @@ if ($restEditarReceta || $restPuedeProducir) {
         <span>Continuar</span><i class="fas fa-arrow-right"></i>
       </button>
       </nav>
-    <nav class="rs-pos-mobile-nav" aria-label="Accesos de Punto de venta">
-        <button type="button" data-rs-vista="<?= empty($izzySinMesas) ? 'servicio' : 'pedido' ?>"><i class="fas fa-shopping-cart" aria-hidden="true"></i> Punto de venta</button>
+    <nav class="rs-pos-mobile-nav rs-mobile-controls" aria-label="Accesos de Punto de venta">
+        <button type="button" aria-label="Punto de venta" data-rs-vista="<?= empty($izzySinMesas) ? 'servicio' : 'pedido' ?>"><i class="fas fa-shopping-cart" aria-hidden="true"></i> POS</button>
         <?php if ($restPermisos->puedeAbrirModuloPos('posComandas')): ?>
         <a href="<?= htmlspecialchars(IzzyRutasPos::url('posComandas'), ENT_QUOTES, 'UTF-8') ?>"><i class="fas fa-clipboard-list" aria-hidden="true"></i> Comandas</a>
         <?php endif; ?>
@@ -494,7 +494,7 @@ if ($restEditarReceta || $restPuedeProducir) {
             <dl id="caja-activa-movimientos-lista" class="rs-caja-activa-datos"></dl>
           </section>
         </div>
-        <footer class="modal-footer">
+        <footer class="modal-footer rs-mobile-controls">
           <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times" aria-hidden="true"></i><span>Cancelar</span></button>
           <button type="button" class="btn btn-primary" id="btn-movimientos-caja-activa" aria-controls="caja-activa-movimientos" aria-expanded="false" disabled><i class="fas fa-clipboard-list" aria-hidden="true"></i><span>Ver movimientos</span></button>
           <button type="button" class="btn btn-warning" id="btn-cierre-caja-activa"><i class="fas fa-lock" aria-hidden="true"></i><span>Cerrar caja</span></button>

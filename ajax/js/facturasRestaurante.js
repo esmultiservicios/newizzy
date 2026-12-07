@@ -1508,7 +1508,7 @@ function initHotkeys(){
       $value = $('#factura-disponibles');
     }
     $value.text(cfg.mainText);
-    $counter.find('.rs-facturas-movil').text('Facturas (' + count + ')');
+    $counter.find('.rs-facturas-movil').text('Facturas');
     $counter.find('summary').attr('aria-label', cfg.mainText + '. Consultar disponibilidad fiscal y vigencia del CAI');
 
     const detail = document.getElementById('rs-fiscal-info');
@@ -3359,8 +3359,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     catalogoPaginado.pagina = pagina;
     const primero = (pagina-1)*limite;
     const ultimo = Math.min(primero + limite,lista.length);
-    document.getElementById('rs-catalogo-conteo').textContent = lista.length
-      ? 'Mostrando ' + (primero+1) + '–' + ultimo + ' de ' + lista.length + ' productos' : 'Sin productos';
+    const conteo = document.getElementById('rs-catalogo-conteo');
+    const intervalo = lista.length ? (primero+1) + '–' + ultimo + ' de ' + lista.length : '';
+    conteo.querySelector('.rs-titulo-desktop').textContent = intervalo ? 'Mostrando ' + intervalo + ' productos' : 'Sin productos';
+    conteo.querySelector('.rs-titulo-movil').textContent = intervalo || 'Sin productos';
     mostrarPaginas(document.getElementById('rs-catalogo-pagina'), pagina, max);
     nav.querySelector('[data-catalogo-pagina="-1"]').disabled = pagina === 1;
     nav.querySelector('[data-catalogo-pagina="1"]').disabled = pagina === max;

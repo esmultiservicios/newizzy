@@ -104,7 +104,7 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.0.15. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.0.16. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
 
@@ -119,6 +119,8 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 - Comparte la sesión operativa de Mesas, Catálogo y Comanda al expandir el catálogo y restaurarlo. Usa un solo campo para buscar y escanear. Conserva la categoría, la página y el pedido mientras la persona cambia de vista. Mantén acciones y totales móviles dentro del espacio útil del shell, encima del footer.
 - En la comanda móvil, mantén foto, nombre, precio unitario, cantidad, subtotal y eliminar en una fila. Conserva el mismo control al actualizar la cantidad y verifica que el foco y el desplazamiento permanezcan estables. Deja los totales fuera del listado desplazable y pliega Observaciones conservando su valor. Comprueba las acciones de cocina, guardado y cobro según el estado de la cuenta y los permisos.
+- Reutiliza `rs-mobile-controls` en los grupos táctiles de Punto de venta. Mantén icono y texto en una línea y un alto táctil de 44 px. Cuando falte espacio, agrupa opciones bajo un control con etiqueta visible. Conserva Promociones, Favoritos, los demás tipos de producto, las estaciones, las categorías y el selector de tamaño de página.
+- Mide los controles y la primera fila del catálogo a 320, 360, 390, 412 y 430 px con altura útil de navegador. Comprueba los estados de caja y filtros, el pedido, el footer y la consola del navegador.
 - Reserva la geometría del control de caja antes de consultar. Comparte una lectura en curso y reutiliza su resultado solo durante su vigencia. Vuelve a consultar tras apertura o cierre, mantén bloqueadas las operaciones pendientes de confirmación y conserva las validaciones de servidor. Mide desde la navegación hasta la disponibilidad de los datos con las mismas condiciones de red en ambas muestras.
 - Vincula los accesos de menú digital con la empresa y el ámbito del código. Mantén generación y revocación bajo autorización administrativa. Protege el punto público con revalidación de mesa, disponibilidad y precios y una clave idempotente por solicitud. Registra la recepción en el borrador operativo dentro de la misma transacción que marca el pedido recibido. Conserva la numeración fiscal y el cobro dentro del flujo autorizado.
 

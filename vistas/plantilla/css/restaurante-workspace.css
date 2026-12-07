@@ -575,7 +575,7 @@ body.vista-facturacion-restaurante #modal_pagos_unificado .payment-header > p {
     .rs-visual-workspace .rs-workspace .rs-catalogo-paginacion #rs-catalogo-conteo {
         flex:1 0 auto; font-size:.72rem;
     }
-    .rs-visual-workspace .rs-workspace .rs-catalogo-paginacion label > span { display:none; }
+    .rs-visual-workspace .rs-workspace .rs-catalogo-paginacion .rs-catalogo-mostrar { display:none; }
     .rs-visual-workspace .rs-workspace .productos-grid:not(.rs-catalog-list) .producto-item {
         height:11rem !important; min-height:11rem !important;
     }
@@ -943,16 +943,15 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
         position:static !important;
         flex:none;
         z-index:auto !important;
-        min-height:51px !important;
-        padding-block:4px !important;
+        min-height:49px !important;
+        padding-block:2px !important;
         box-shadow:none !important;
     }
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .factura-body { padding-bottom:0 !important; }
     .rs-pos-mobile-nav { display:flex; flex:none; background:#f1f6fc; border-top:1px solid var(--rs-line); }
     .rs-pos-mobile-nav :is(button,a) {
-        flex:1 1 0; display:grid; justify-items:center; align-content:center; gap:.16rem; min-width:0;
-        min-height:42px; border:0; background:#f1f6fc; color:#234b72; padding:.15rem;
-        font-size:.68rem; font-weight:700; line-height:1.15; text-align:center;
+        flex:1 1 auto; border:0; background:#f1f6fc; color:#234b72;
+        font-weight:700; text-align:center;
     }
     .rs-pos-mobile-nav i { font-size:.95rem; color:var(--rs-blue); }
     .rs-pos-mobile-nav :is(button,a):is(:hover,[aria-pressed=true]) { background:#dceafb; color:#174971; }
@@ -981,31 +980,28 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid { o
     .rs-workspace .rs-view-control button {min-width:44px;min-height:44px}
     .rs-workspace #rs-catalogo-mesa {display:block;font-size:.72rem;color:#52677d}
     .rs-workspace .productos-panel:not(.rs-filtros-abiertos) [data-catalogo-vista] {display:none}
-    .rs-workspace .productos-panel:not(.rs-filtros-abiertos) #rs-catalogo-tipos :is([data-catalogo-tipo=promociones],[data-catalogo-tipo=favoritos]):not([aria-pressed=true]) {display:none}
     .rs-workspace .rs-catalogo-filtros {padding-block:.2rem}
     .rs-workspace .productos-header .productos-search {margin-block:0}
 }
 
 @media (max-width:380px) {
     body[data-rs-mobile-step=productos] .rs-workspace .rs-catalog-heading .rs-view-control {
-        flex:0 0 auto;flex-wrap:nowrap;gap:2px;
+        flex:0 1 auto;justify-content:flex-end;gap:2px;
     }
-    body[data-rs-mobile-step=productos] .rs-workspace .rs-catalog-heading h3 {
-        display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.3rem;
+    body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:not(.rs-filtros-abiertos) .rs-catalog-heading .rs-view-control {
+        flex:0 0 auto;flex-wrap:nowrap;
     }
-    body[data-rs-mobile-step=productos] .rs-workspace #rs-catalogo-mesa {grid-column:2}
+    body[data-rs-mobile-step=productos] .rs-workspace .rs-catalog-heading {gap:4px}
+    body[data-rs-mobile-step=productos] .rs-workspace .rs-catalog-heading h3 {gap:4px;min-width:0;flex-wrap:wrap}
+    body[data-rs-mobile-step=productos] .rs-workspace .rs-catalog-heading .rs-section-icon {width:26px;height:26px}
+    body[data-rs-mobile-step=productos] .rs-workspace #rs-catalogo-mesa {font-size:.65rem}
+    body[data-rs-mobile-step=productos] .rs-workspace .rs-filtros-abiertos .rs-catalog-heading {flex-wrap:wrap}
     body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:not(.rs-filtros-abiertos) .rs-catalogo-paginacion {
         flex-wrap:nowrap;justify-content:space-between;
     }
     body[data-rs-mobile-step=productos] .rs-workspace .rs-catalogo-paginacion #rs-catalogo-conteo {flex:1 1 0;min-width:0}
     .rs-workspace .rs-catalogo-paginas {max-width:70%;min-width:0}
     .rs-workspace .rs-catalogo-paginas #rs-catalogo-pagina {overflow-x:auto;min-width:0}
-}
-
-@media (max-width:599px) and (max-height:600px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
-    body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:not(.rs-filtros-abiertos) .rs-catalogo-filtros {
-        display:none;
-    }
 }
 
 .rs-qr-modalidades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-bottom:.8rem}
@@ -1354,7 +1350,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     .rs-workspace .rs-comanda-col-acciones {width:10%}
 }
 @media (max-width:599px), (orientation: landscape) and (max-height: 480px) and (max-width: 960px) and (pointer: coarse) {
-    .rs-workspace .control-center #factura-counter summary {padding-inline:2px;white-space:normal;line-height:1.1}
+    .rs-workspace .control-center #factura-counter summary {padding-inline:2px}
     .rs-workspace .control-center > .rs-pos-actions {min-width:0}
     body.rs-visual-workspace .rs-workspace .control-center > :is(button,details,.rs-pos-actions),
     body.rs-visual-workspace .rs-workspace .control-center > .rs-pos-actions > .dropdown-toggle {
@@ -1364,11 +1360,6 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     }
     body.rs-visual-workspace .rs-workspace .control-center > :is(button,details,.rs-pos-actions) :is(.rs-mas-acciones,.rs-titulo-desktop),
     body.rs-visual-workspace .rs-workspace .control-center .rs-pos-actions > .dropdown-toggle::after {display:none}
-    body.rs-visual-workspace .rs-workspace .control-center :is(button,summary) {
-        white-space:normal;
-        line-height:1.12;
-        gap:.2rem;
-    }
     body.rs-visual-workspace .rs-workspace .control-center :is(button,summary) > i {
         flex:none;
     }
@@ -1388,7 +1379,7 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     .rs-workspace .mesa-item > .mesa-actions > button {background:transparent;border-color:transparent}
     body.vista-facturacion-restaurante[data-rs-mobile-step=servicio] .rs-workspace .factura-header {
         display:grid!important;
-        grid-template-columns:auto minmax(0,1fr);
+        grid-template-columns:minmax(0,1fr) auto;
         align-items:center;
         gap:var(--izzy-pos-button-gap);
     }
@@ -1405,6 +1396,13 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     }
     body.vista-facturacion-restaurante[data-rs-mobile-step=servicio] .rs-workspace .factura-servicio .segmented-control label {
         min-height:var(--izzy-pos-touch);
+    }
+    body.vista-facturacion-restaurante[data-rs-mobile-step=servicio] .rs-workspace .factura-header .fh-row-bottom {
+        min-inline-size:max-content;
+    }
+    body.vista-facturacion-restaurante[data-rs-mobile-step=servicio] .rs-workspace #servicio-switch .segmented-control label {
+        padding:0 6px!important;
+        white-space:nowrap!important;
     }
     body.vista-facturacion-restaurante.rs-mobile-assistant-enabled .rs-workspace .mesas-list {gap:var(--izzy-pos-card-gap)}
     .rs-workspace .rs-catalogo-paginacion {display:flex}
@@ -1431,8 +1429,89 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
 .rs-workspace .rs-catalogo-esqueleto .producto-contenido > span:last-child {width:55%;height:var(--izzy-pos-compact)}
 
 @media (max-width:599px), (orientation:landscape) and (max-height:480px) and (max-width:960px) and (pointer:coarse) {
+    body.izzy-pos-workspace .rs-mobile-controls {
+        --rs-mobile-gap:4px;
+        --rs-mobile-control-padding:6px;
+        --rs-mobile-control-font:.72rem;
+        --rs-mobile-control-icon:.875rem;
+        gap:var(--rs-mobile-gap);
+    }
+    body.izzy-pos-workspace .rs-mobile-controls :is(button,a,summary,.segmented-control label),
+    body.izzy-pos-workspace .rs-mobile-controls.segmented-control label {
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        min-block-size:var(--izzy-pos-touch)!important;
+        padding-block:0!important;
+        padding-inline:var(--rs-mobile-control-padding)!important;
+        border-radius:var(--izzy-pos-button-radius);
+        gap:var(--rs-mobile-gap)!important;
+        font-size:var(--rs-mobile-control-font)!important;
+        line-height:1.1;
+        white-space:nowrap;
+    }
+    body.izzy-pos-workspace .rs-mobile-controls :is(button,a,summary,label) > i {
+        flex:none;
+        margin:0!important;
+        font-size:var(--rs-mobile-control-icon)!important;
+    }
+    body.izzy-pos-workspace .rs-mobile-controls :is(.dropdown-item) {justify-content:flex-start}
+    body.izzy-pos-workspace .rs-workspace .control-center {
+        --rs-mobile-control-padding:3px;
+        --rs-mobile-control-font:.68rem;
+        --izzy-pos-button-gap:4px;
+        grid-template-columns:minmax(88px,1.15fr) minmax(65px,1fr) minmax(57px,1fr) minmax(66px,1fr);
+    }
+    body.izzy-pos-workspace .rs-workspace .control-center #factura-counter {padding-inline:0!important}
+    body.izzy-pos-workspace .rs-workspace .factura-servicio .segmented-control {
+        width:auto!important;
+        display:flex!important;
+        justify-content:flex-end;
+    }
+    body.izzy-pos-workspace .rs-workspace .factura-servicio .segmented-control label {width:auto!important}
     .rs-workspace .control-center .rs-pos-caja {flex:0 1 auto}
-    .rs-workspace .control-center .rs-pos-caja > span {overflow-wrap:normal}
+    body.izzy-pos-workspace .rs-workspace .rs-pos-mobile-nav {
+        --rs-mobile-control-padding:2px;
+        --rs-mobile-control-font:.68rem;
+        --rs-mobile-control-icon:.8rem;
+        gap:0;
+    }
+    body.izzy-pos-workspace .rs-pos-mobile-nav :is(button,a) {border-radius:0}
+    body.izzy-pos-workspace .rs-workspace :is(.rs-table-filters,#rs-catalogo-tipos) {
+        --rs-mobile-gap:2px;
+        --rs-mobile-control-padding:2px;
+        --rs-mobile-control-font:.67rem;
+        --rs-mobile-control-icon:.75rem;
+        display:flex;
+        flex-wrap:nowrap;
+        overflow-x:auto;
+        padding:2px 4px;
+        scrollbar-width:thin;
+    }
+    body.izzy-pos-workspace .rs-workspace :is(.rs-table-filters,#rs-catalogo-tipos) > button {
+        flex:1 0 auto;
+        min-inline-size:0;
+    }
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-filtros {gap:2px;padding-block:2px}
+    body.izzy-pos-workspace .rs-workspace .productos-header {padding-block:4px}
+    body.izzy-pos-workspace .rs-workspace #rs-catalogo-tipos {width:100%;padding-block:0}
+    body.izzy-pos-workspace .rs-workspace #fil-est-todas + label {display:inline-flex}
+    body.izzy-pos-workspace .rs-workspace #rs-filtros-catalogo {gap:3px!important}
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-paginacion {
+        display:grid;
+        grid-template-columns:minmax(max-content,1fr) auto minmax(0,auto);
+        align-items:center;gap:4px;padding:2px 6px;
+    }
+    .rs-workspace #rs-catalogo-conteo {white-space:nowrap}
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-paginas {
+        --rs-mobile-control-padding:3px;
+        display:flex;max-width:none;min-width:0;gap:2px;
+    }
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-paginacion > label {display:inline-flex!important}
+    .rs-workspace .rs-catalogo-paginas #rs-catalogo-pagina {display:flex;min-width:0;overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity}
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-paginas button {flex:0 0 36px;inline-size:36px;min-inline-size:36px;scroll-snap-align:start}
+    body.izzy-pos-workspace .rs-workspace .rs-catalogo-paginas [data-catalogo-pagina] {flex-basis:44px;inline-size:44px;min-inline-size:44px}
+    body.izzy-pos-workspace.rs-mobile-assistant-enabled .rs-workspace .comanda-header.rs-mobile-controls {padding-block:4px!important}
 
     body[data-rs-mobile-step=pedido] .rs-workspace > .control-bar,
     body[data-rs-mobile-step=pedido] .rs-workspace :is(#rs-mobile-assistant,.rs-mobile-sale-summary) {display:none!important}
@@ -1516,6 +1595,29 @@ body.rs-visual-workspace .rs-workspace.rs-catalogo-expandido .productos-grid:not
     body.rs-mobile-assistant-enabled .rs-workspace .rs-observaciones-control[aria-expanded=false] + #rs-observaciones-campo {display:none}
     body.rs-mobile-assistant-enabled .rs-workspace #rs-observaciones-campo textarea {
         display:block;margin-top:4px;min-height:42px!important;
+    }
+}
+
+@media (max-width:359px) {
+    body.izzy-pos-workspace .rs-workspace .productos-panel:not(.rs-filtros-abiertos) [data-catalogo-tipo=combos]:not([aria-pressed=true]) {
+        display:none;
+    }
+    body.izzy-pos-workspace .rs-workspace .productos-panel:is(.rs-filtros-abiertos,:has([data-catalogo-tipo=combos][aria-pressed=true])) #rs-catalogo-tipos {
+        flex-wrap:wrap;
+        overflow:visible;
+    }
+}
+
+@media (max-width:599px) and (max-height:560px) {
+    body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:not(.rs-filtros-abiertos) .rs-catalogo-filtros {
+        display:none;
+    }
+    body[data-rs-mobile-step=productos] .rs-workspace .productos-panel:has(
+        [data-catalogo-tipo]:not([data-catalogo-tipo=todos])[aria-pressed=true],
+        #filtro-estacion input:not(#fil-est-todas):checked
+    ) #rs-filtros-catalogo {
+        background:var(--rs-active);
+        color:#fff;
     }
 }
 

@@ -215,9 +215,15 @@ $izzyPantallaCompartida = $izzyNavegacionOperativa && ($izzyNavegacionParcial ||
 ],true)) && (new mainModel())->puedeGestionarRestaurante('configuracion');
 $izzyDocumentoConPie = in_array($izzyScriptModulo, ['facturas','cotizacion','facturaCompras'], true);
 $izzyIdCuerpo = ['facturas'=>'view_bill','cotizacion'=>'view_quote'][$izzyScriptModulo] ?? '';
-$izzyScriptAtributo = $izzyScriptModulo === '' ? '' : ' data-izzy-modulo="'.$izzyScriptModulo.
+$izzyNombreVista = pathinfo($vistasR, PATHINFO_FILENAME);
+$izzyNombreVista = preg_replace('/-view$/', '', $izzyNombreVista);
+$izzyTitulosVista = ['dashboard'=>'Dashboard', 'facturas'=>'Facturas', 'facturasRestaurante'=>'Punto de venta',
+    'cotizacion'=>'Cotización', 'facturaCompras'=>'Factura de compras', 'cajas'=>'Caja', 'inventario'=>'Inventario'];
+$izzyTituloVista = $izzyTitulosVista[$izzyNombreVista] ?? ucfirst(str_replace('-', ' ', preg_replace('/([a-z])([A-Z])/', '$1 $2', $izzyNombreVista)));
+$izzyTituloAtributo = ' data-izzy-titulo="'.htmlspecialchars($izzyTituloVista, ENT_QUOTES, 'UTF-8').'"';
+$izzyScriptAtributo = $izzyTituloAtributo.($izzyScriptModulo === '' ? '' : ' data-izzy-modulo="'.$izzyScriptModulo.
     '" data-izzy-script="'.$serverUrlSafe.'core/izzy-vista-script.php?modulo='.$izzyScriptModulo.
-    '&amp;v='.$izzyAssetVersion("ajax/js/$izzyScriptModulo.php").'" data-izzy-cuerpo="'.$izzyIdCuerpo.'"';
+    '&amp;v='.$izzyAssetVersion("ajax/js/$izzyScriptModulo.php").'" data-izzy-cuerpo="'.$izzyIdCuerpo.'"');
 if ($sesionValida) {
     require_once dirname(__DIR__, 2).'/core/IzzyNavigationPermissions.php';
 }
@@ -284,7 +290,7 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
             };
         })();
     </script>
-    <title><?php echo htmlspecialchars(COMPANY, ENT_QUOTES, 'UTF-8');?></title>
+    <title><?php echo htmlspecialchars($sesionValida && $izzyTituloVista !== '' ? $izzyTituloVista.' | IZZY' : COMPANY, ENT_QUOTES, 'UTF-8');?></title>
     <link href="<?php echo $serverUrlSafe; ?>ajax/bootstrap/css/bootstrap.min.css?v=<?php echo rawurlencode($izzyAssetVersion('ajax/bootstrap/css/bootstrap.min.css')); ?>" rel="stylesheet" crossorigin="anonymous" />
     <link href="<?php echo $serverUrlSafe; ?>ajax/bootstrap/css/dataTables.bootstrap4.min.css?v=<?php echo rawurlencode($izzyAssetVersion('ajax/bootstrap/css/dataTables.bootstrap4.min.css')); ?>" rel="stylesheet" crossorigin="anonymous" />
     <link href="<?php echo $serverUrlSafe; ?>vistas/plantilla/css/styles.css?v=<?php echo rawurlencode($izzyAssetVersion('vistas/plantilla/css/styles.css')); ?>" rel="stylesheet" />
@@ -448,14 +454,41 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
         require_once "./ajax/js/clientes.php";
         if (!$izzyNavegacionOperativa) require_once "./ajax/js/dashboard.php";
     }
-    if ($izzyDocumentoConPie) {
-        echo '<script defer src="'.$serverUrlSafe.'core/izzy-vista-script.php?modulo='.$izzyScriptModulo.'&amp;v='.
-            $izzyAssetVersion("ajax/js/$izzyScriptModulo.php").'"></script>';
+    $izzyScriptMovil = basename($vistasR) === 'facturaMovil-view.php';
+    if ($izzyDocumentoConPie || $izzyScriptMovil) {
+        $moduloScript = $izzyScriptMovil ? 'facturaMovil' : $izzyScriptModulo;
+        echo '<script defer src="'.$serverUrlSafe.'core/izzy-vista-script.php?modulo='.$moduloScript.'&amp;v='.
+            $izzyAssetVersion("ajax/js/$moduloScript.php").'"></script>';
     } elseif(is_file("./ajax/js/".htmlspecialchars($ruta[0], ENT_QUOTES, 'UTF-8').".php")){
         require_once "./ajax/js/".htmlspecialchars($ruta[0], ENT_QUOTES, 'UTF-8').".php"; 
     }                    
     endif; 		
     ?>
+    <?php
+    $izzyNivoKeys = json_decode((string) getenv('IZZY_NIVO_BILLING_KEYS'), true);
+    $izzyNivoCompany = (string) (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN).':'.(int) ($_SESSION['empresa_id_sd'] ?? 0);
+    ?>
+    <?php if (!$izzyNavegacionOperativa && (!empty($izzyNivoKeys[$izzyNivoCompany]) || getenv('IZZY_NIVO_NATIVE_INSTALLATION')) && getenv('IZZY_NIVO_LARAGON_ORIGIN')): ?>
+    <span id="izzy-nivo-mount" hidden data-endpoint="<?= htmlspecialchars(SERVERURL.'ajax/nivo-billing-help.php', ENT_QUOTES, 'UTF-8') ?>"></span>
+    <script>
+    (() => {
+        const mount = document.getElementById('izzy-nivo-mount');
+        function syncNivo() {
+            const module = document.querySelector('#izzy-area-trabajo [data-izzy-nivo-module]')?.dataset.izzyNivoModule;
+            mount.hidden = module !== 'facturas';
+            if (mount.hidden || mount.firstChild) return;
+            const loader = document.createElement('script');
+            loader.src = mount.dataset.endpoint;
+            loader.onerror = () => loader.remove();
+            mount.append(loader);
+        }
+        document.addEventListener('izzy:entrar-vista', syncNivo);
+        syncNivo();
+    })();
+    </script>
+    <?php endif; ?>
+
+
 
     <script>
         (function() {

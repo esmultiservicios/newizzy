@@ -6,6 +6,7 @@ require_once __DIR__ . '/../core/services/IzzyRecetas.php';
 
 class facturasModelo extends mainModel{		
     protected ?mysqli $conexionVentaReceta = null;
+    protected int $detalleVentaInventario = 0;
 
     protected function guardar_facturas_modelo($datos, ?mysqli $conexion = null) {
         $conexion = $conexion ?? $this->connection();
@@ -16,7 +17,7 @@ class facturasModelo extends mainModel{
         $numero = (int)$datos['numero'];
 
         // Seguridad: no permitir duplicar number dentro de la misma empresa/secuencia.
-        $stmtDuplicado = $conexion->prepare(
+        $stmtDuplicado = $numero > 0 ? $conexion->prepare(
             "SELECT facturas_id
              FROM facturas
              WHERE empresa_id = ?
@@ -24,7 +25,7 @@ class facturasModelo extends mainModel{
                AND number = ?
                AND facturas_id <> ?
              LIMIT 1"
-        );
+        ) : null;
 
         if($stmtDuplicado){
             $stmtDuplicado->bind_param("iiii", $empresa_id, $secuencia_facturacion_id, $numero, $facturas_id);
@@ -224,37 +225,17 @@ class facturasModelo extends mainModel{
         );
     }
 
-    protected function agregar_precio_factura_clientes($datos){
-        $precio_factura_id = mainModel::correlativo("precio_factura_id", "precio_factura");
-        $insert = "INSERT INTO precio_factura (
-                        `precio_factura_id`, 
-                        `facturas_id`, 
-                        `productos_id`, 
-                        `clientes_id`, 
-                        `fecha`, 
-                        `referencia`, 
-                        `precio_anterior`, 
-                        `precio_nuevo`, 
-                        `fecha_registro`
-                    )
-                    VALUES (
-                        '$precio_factura_id',
-                        '".$datos['facturas_id']."',
-                        '".$datos['productos_id']."',
-                        '".$datos['clientes_id']."',
-                        '".$datos['fecha']."',
-                        '".$datos['referencia']."',
-                        '".$datos['precio_anterior']."',
-                        '".$datos['precio_nuevo']."',
-                        '".$datos['fecha_registro']."'
-                    )";
-        
-        $result = mainModel::connection()->query($insert) or die(mainModel::connection()->error);
-        return $result;                
-    } 
-    
-    protected function agregar_facturas_proforma_modelo($datos){
-        $conexion = mainModel::connection();
+    protected function agregar_precio_factura_clientes($datos) {
+        $db = $this->connection();
+        $id = (int)($db->query('SELECT precio_factura_id FROM precio_factura ORDER BY precio_factura_id DESC LIMIT 1')->fetch_row()[0] ?? 0) + 1;
+        return $db->execute_query('INSERT INTO precio_factura
+            (precio_factura_id,facturas_id,productos_id,clientes_id,fecha,referencia,precio_anterior,precio_nuevo,fecha_registro)
+            VALUES (?,?,?,?,?,?,?,?,?)', [$id,$datos['facturas_id'],$datos['productos_id'],$datos['clientes_id'],$datos['fecha'],
+                $datos['referencia'],$datos['precio_anterior'],$datos['precio_nuevo'],$datos['fecha_registro']]);
+    }
+
+    protected function agregar_facturas_proforma_modelo($datos, ?mysqli $conexion = null){
+        $conexion ??= mainModel::connection();
 
         $facturas_id = (int)$datos['facturas_id'];
         $clientes_id = (int)$datos['clientes_id'];
@@ -311,7 +292,7 @@ class facturasModelo extends mainModel{
                 $facturas_id
             );
         } else {
-            $facturas_proforma_id = mainModel::correlativo("facturas_proforma_id", "facturas_proforma");
+            $facturas_proforma_id = (int)($conexion->query('SELECT facturas_proforma_id FROM facturas_proforma ORDER BY facturas_proforma_id DESC LIMIT 1')->fetch_row()[0] ?? 0) + 1;
 
             $insert = "INSERT INTO facturas_proforma (
                             facturas_proforma_id,
@@ -513,15 +494,9 @@ class facturasModelo extends mainModel{
         return $result;                
     }                
 
-    protected function valid_precio_factura_modelo($datos){
-        $query = "SELECT precio_factura_id
-                    FROM precio_factura
-                    WHERE facturas_id = '".$datos['facturas_id']."'";
-        
-        $result = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-        
-        return $result;                
-    }    
+    protected function valid_precio_factura_modelo($datos) {
+        return $this->connection()->execute_query('SELECT precio_factura_id FROM precio_factura WHERE facturas_id=?',[$datos['facturas_id']]);
+    }
 
     protected function saldo_productos_movimientos_modelo($productos_id){
         $result = mainModel::getSaldoProductosMovimientos($productos_id);
@@ -913,7 +888,11 @@ class facturasModelo extends mainModel{
             $negativo = (int)$politica['facturar_cero'] === 1;
             $salida = $inventario->retirar($producto, $almacen, IzzyInventario::unidades((float)($datos['cantidad'] ?? 0)),
                 (string)($datos['documento'] ?? ''), (string)($datos['comentario'] ?? 'Salida de inventario por venta'),
-                (int)($datos['clientes_id'] ?? 0), $negativo);
+                (int)($datos['clientes_id'] ?? 0), $negativo,
+                $this->detalleVentaInventario > 0 ? [
+                    'factura_id'=>(int)$datos['facturas_id'],'detalle_id'=>$this->detalleVentaInventario,
+                    'evento'=>'venta_individual','costo_unitario'=>$ficha['precio_compra']
+                ] : []);
             if (!$externa) $db->commit();
             return ['status'=>'success', 'message'=>'Salida registrada correctamente',
                 'permite_negativo'=>$negativo ? 1 : 0, ...$salida];

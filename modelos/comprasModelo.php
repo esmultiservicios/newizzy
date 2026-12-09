@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__.'/../core/services/IzzyInventario.php';
+
 //comprasModelo.php
 require_once __DIR__ . '/../core/mainModel.php';
 
@@ -332,118 +334,46 @@ class comprasModelo extends mainModel{
         return ($result && $row = $result->fetch_assoc()) ? $row['saldo'] : 0;
     }	
     
-    protected function registrar_entrada_lote_modelo($datos) {
-        $mysqli = mainModel::connection();
-    
-        // Verificar si la fecha de vencimiento está presente
-        if (isset($datos['fecha_vencimiento']) && $datos['fecha_vencimiento'] !== null) {
-            // Verificar si existe un lote con la fecha de vencimiento para el producto
-            $checkLoteQuery = $mysqli->prepare("SELECT lote_id, cantidad FROM lotes 
-                                                WHERE productos_id = ? AND fecha_vencimiento = ? AND estado = 'Activo'");
-            $checkLoteQuery->bind_param("is", $datos['productos_id'], $datos['fecha_vencimiento']);
-            $checkLoteQuery->execute();
-            $resultLote = $checkLoteQuery->get_result();
-
-            $nuevoSaldo = 0;
-    
-            if ($resultLote->num_rows > 0) {
-                $lote = $resultLote->fetch_assoc();
-                $lote_id = $lote['lote_id'];
-                $saldo = $lote['cantidad'];  // Saldo actual del lote
-    
-                // Actualizar el saldo sumando la cantidad de entrada
-                $nuevoSaldo = $saldo + $datos['cantidad'];
-    
-                // Actualizar el lote con el nuevo saldo
-                $updateLoteQuery = $mysqli->prepare("UPDATE lotes SET cantidad = ? WHERE lote_id = ?");
-                $updateLoteQuery->bind_param("ii", $nuevoSaldo, $lote_id);
-                $updateLoteQuery->execute();
-            } else {
-                // Generar número de lote único
-                do {
-                    $fechaHora = date("YmdHis");
-                    $contador = rand(100, 999);
-                    $numero_lote = "LOT{$datos['productos_id']}{$fechaHora}{$contador}";
-    
-                    $checkQuery = $mysqli->prepare("SELECT numero_lote FROM lotes WHERE numero_lote = ?");
-                    $checkQuery->bind_param("s", $numero_lote);
-                    $checkQuery->execute();
-                    $result = $checkQuery->get_result();
-                } while ($result->num_rows > 0);
-    
-                // Insertar el nuevo lote
-                $insertQuery = "INSERT INTO lotes (numero_lote, productos_id, cantidad, fecha_vencimiento, fecha_ingreso, almacen_id, empresa_id, estado) 
-                                VALUES (?, ?, ?, ?, NOW(), ?, ?, 'Activo')";
-    
-                $stmt = $mysqli->prepare($insertQuery);
-                $stmt->bind_param("siisii", 
-                    $numero_lote, 
-                    $datos['productos_id'], 
-                    $datos['cantidad'], 
-                    $datos['fecha_vencimiento'], 
-                    $datos['almacen_id'], 
-                    $datos['empresa_id']
-                );
-    
-                if ($stmt->execute()) {
-                    $lote_id = $mysqli->insert_id;
-                    $nuevoSaldo = $datos['cantidad'];  // El saldo inicial es igual a la cantidad
-                } else {
-                    return false;
+    protected function registrarEntradaCompra(int $producto, int $almacen, int $empresa, int $proveedor,
+        mixed $cantidad, string $medida, ?string $vencimiento): void
+    {
+        $db = $this->connection();
+        try {
+            $db->begin_transaction();
+            $inventario = new IzzyInventario($db,$empresa);
+            $original = IzzyInventario::unidades($cantidad);
+            $superior = (int)($db->execute_query('SELECT id_producto_superior FROM productos WHERE productos_id=? AND empresa_id=?',
+                [$producto,$empresa])->fetch_row()[0] ?? 0);
+            $relacionados = $superior ? [$superior] : array_column($db->execute_query(
+                'SELECT productos_id FROM productos WHERE id_producto_superior=? AND empresa_id=? AND estado=1',
+                [$producto,$empresa])->fetch_all(MYSQLI_ASSOC),'productos_id');
+            $entradas = [$producto=>$original];
+            if ($relacionados) {
+                $convertida = IzzyInventario::convertirSuperior($original,$medida);
+                foreach ($relacionados as $id) {
+                    $id = (int)$id;
+                    if ($id !== $producto && $convertida > 0) $entradas[$id] = $convertida;
                 }
             }
-        } else {
-            // Si no hay fecha de vencimiento, el lote no se maneja, obtener saldo desde movimientos
-            $resultSaldo = $this->getSaldoProductosMovimientos($datos['productos_id']);
-
-            if ($resultSaldo->num_rows > 0) {
-                $consulta = $resultSaldo->fetch_assoc();  // Accede a los resultados correctamente
-                $saldo = $consulta['saldo'];  // Obtén el saldo desde la consulta
-            } else {
-                $saldo = 0;  // Si no hay resultados, asigna 0 al saldo
+            $inventario->bloquearProductos(array_keys($entradas));
+            if ($almacen > 0) $inventario->almacen($almacen);
+            foreach ($entradas as $id => $unidades) {
+                $lote = $vencimiento === null ? null : 'LOT'.$id.date('YmdHis').bin2hex(random_bytes(5));
+                $entrada = $inventario->ingresar($id,$almacen,$unidades,'','Entrada inventario por compras',
+                    $lote,$vencimiento,proveedor:$proveedor,acumularPorVencimiento:true);
+                $movimiento = $entrada['movimiento_id'];
+                $db->execute_query('UPDATE movimientos SET documento=? WHERE movimientos_id=?',
+                    ['Movimiento '.$movimiento,$movimiento]);
             }
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollback();
+            throw $error;
+        } finally {
+            $db->close();
+        }
+    }
 
-            $nuevoSaldo = $saldo + $datos['cantidad'];
-            $lote_id = 0;  // No hay lote asociado
-        }
-    
-        // Asegúrate de que siempre haya un saldo válido
-        $cantidadSalida = 0;
-        $documento = "";
-    
-        // Insertar movimiento
-        $insertMovimiento = "INSERT INTO movimientos (productos_id, cantidad_entrada, cantidad_salida, saldo, empresa_id, fecha_registro, almacen_id, lote_id, clientes_id, documento, comentario) 
-                            VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, ?)";
-    
-        $stmtMovimiento = $mysqli->prepare($insertMovimiento);
-        $stmtMovimiento->bind_param("iiiiiiiiss", 
-            $datos['productos_id'],  // productos_id
-            $datos['cantidad'],
-            $cantidadSalida,
-            $nuevoSaldo,
-            $datos['empresa_id'],
-            $datos['almacen_id'],
-            $lote_id,
-            $datos['clientes_id'],
-            $documento,
-            $datos['comentario']
-        );
-    
-        if ($stmtMovimiento->execute()) {
-            $movimientos_id = $mysqli->insert_id; // Obtener ID del movimiento insertado
-    
-            // Actualizar el campo documento con "Movimiento" + id del movimiento
-            $nuevo_documento = "Movimiento " . $movimientos_id;
-            $updateDocumento = $mysqli->prepare("UPDATE movimientos SET documento = ? WHERE movimientos_id = ?");
-            $updateDocumento->bind_param("si", $nuevo_documento, $movimientos_id);
-            $updateDocumento->execute();
-            
-            return ["success" => true, "message" => "Entrada registrada correctamente.", "movimientos_id" => $movimientos_id];
-        } else {
-            return ["success" => false, "message" => "Error al registrar el movimiento de entrada."];
-        }
-    }	
-    
     public function getTotalComprasRegistradas() {
         try {
             $conexion = $this->connection();

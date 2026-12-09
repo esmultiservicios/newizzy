@@ -19,6 +19,7 @@
         <legend>Composición</legend>
         <div class="rs-receta-campos">
           <label>Uso de la receta <select id="rs-receta-modo" class="form-control" data-no-empty-option="1"><option value="preparacion">Preparar por pedido</option><option value="produccion">Producir para inventario</option></select></label>
+          <label id="rs-receta-armado-opcion" hidden><input type="checkbox" id="rs-receta-armar-venta"> Armar al emitir la venta</label>
           <label>Unidades que rinde <input id="rs-receta-rendimiento" class="form-control" type="number" min="0.000001" step="0.000001" value="1"></label>
         </div>
         <div id="rs-receta-insumos"></div>

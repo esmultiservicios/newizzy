@@ -3189,6 +3189,37 @@ function printBill(facturas_id, $print_comprobante) {
     return false;
 }
 
+document.addEventListener('izzy:nivo-open-invoice', async event => {
+    const {id, context, trigger, feedback} = event.detail ?? {};
+    if (!Number.isSafeInteger(id) || id < 1 || typeof context !== 'string' ||
+        !(trigger instanceof HTMLButtonElement) || !(feedback instanceof HTMLElement)) return;
+    event.preventDefault();
+    if (trigger.disabled) return;
+
+    trigger.disabled = true;
+    feedback.textContent = '';
+    try {
+        const endpoint = new URL('ajax/nivo-billing-help.php', <?php echo json_encode(SERVERURL, JSON_HEX_TAG); ?>);
+        endpoint.searchParams.set('invoice', String(id));
+        const response = await fetch(endpoint, {
+            credentials: 'same-origin',
+            redirect: 'error',
+            headers: {'X-Nivo-Context': context}
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            feedback.textContent = result.message || 'La factura no está disponible.';
+            return;
+        }
+        if (result.data?.invoice_id !== id) throw new Error();
+        printBill(id);
+    } catch {
+        feedback.textContent = 'No se pudo verificar el acceso a la factura.';
+    } finally {
+        trigger.disabled = false;
+    }
+});
+
 function printBillMovil(facturas_id, $print_comprobante) {
     var url = "<?php echo SERVERURL;?>core/getImpresoraComprobante.php";
 

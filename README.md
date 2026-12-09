@@ -1,14 +1,110 @@
 # NEWIZZY
 
-## Sistema IZZY 7.0.16
+## Sistema IZZY 7.1.0
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
+
+### Facturación interna de servicios · CAMI y ZYNKO
+
+La consulta servidor a servidor usa `GET /api/v1/integrations/billing.php` y la administración existente en **Sistema → API**. Solo lee `DB_MAIN`. Emita el Bearer temporal con `POST /api/v1/integrations/token.php`, usando `Content-Type: application/json` y un cuerpo como `{"client_id":"CLIENT_ID_DEL_SERVIDOR","client_secret":"SECRETO_DEL_SERVIDOR"}`. La respuesta devuelve el token en `data.access_token` y su vigencia en `data.expires_in`. Mantenga ambas credenciales y el Bearer en el backend consumidor.
+
+| Consulta GET | Respuesta |
+| --- | --- |
+| `?accion=estado` o sin parámetros | Estado de mora, producto, fecha de evaluación MySQL y completitud del listado. |
+| `?accion=facturas&pagina=1&limite=25` | Estado y facturas atribuibles, de más reciente a más antigua. Incluye `hay_mas`. Tamaño máximo de 100 y página máxima de 10 000. |
+| `?accion=detalle&id=100` | Factura autorizada con líneas, saldo y abonos vigentes. |
+| `?accion=pdf&id=100` | Descarga `application/pdf` de una factura fiscal emitida, cuando exista una copia privada válida. |
+
+```http
+GET /api/v1/integrations/billing.php?accion=estado HTTP/1.1
+Host: izzy.example.test
+Authorization: Bearer TOKEN_TEMPORAL_DEL_SERVIDOR
+```
+
+```json
+{"ok":true,"estado":"al_dia","data":{"producto":"cami","fecha_evaluacion":"2026-06-15","listado_completo":true}}
+```
+
+- **HTTP 200** devuelve `al_dia`, `mora_confirmada`, `cuenta_no_vinculada` o `facturacion_no_atribuible` en estado y listado. Un detalle exitoso devuelve `factura_consultada`. Solo `mora_confirmada` representa mora confirmada en el alcance consultado.
+- **HTTP 401/403** distingue credencial no válida o alcance insuficiente. **HTTP 422** rechaza parámetros desconocidos o inválidos. La ruta no recibe empresa, producto, fecha de corte ni esquema desde el consumidor.
+- **HTTP 404** devuelve el mismo `factura_no_encontrada` para un ID inexistente o fuera del alcance. Si la factura está autorizada pero su PDF no puede descargarse, devuelve `pdf_no_disponible`. **HTTP 503** devuelve `servicio_no_disponible`, sin datos de mora.
+- Los importes se devuelven como cadenas decimales. `saldo` toma los saldos pendientes registrados en cuentas por cobrar. Devuelve `0.00` para una factura pagada o cancelada sin saldo pendiente y `null` cuando no hay un saldo verificable. Los abonos incluyen únicamente pagos vigentes del mismo emisor, identificados por la factura. Se mantienen los códigos de tipo y estado de IZZY.
+- Se evalúan las cuentas por cobrar con estado pendiente. Los meses anteriores están vencidos y el mes en curso vence a partir del día 16. Un cargo fechado el último día del mes y registrado ese mismo día desde las 23:00 se atribuye al mes siguiente. Los estados y las exenciones del login web conservan su comportamiento. La API no aplica restricciones a las sesiones del consumidor.
+
+#### Preparar las pruebas de los consumidores
+
+1. Use un `DB_MAIN` de prueba autorizado y una URL base HTTPS de IZZY accesible desde el backend de cada consumidor, con certificado confiable. Para CAMI, el primer piloto es `devgalindo.test`. Para ZYNKO, confirme un tenant de prueba y su vínculo con IZZY antes de emitir credenciales. El piloto NIVO de `zynko.test` usa una autorización distinta.
+2. Confirme para cada consumidor el `server_customers_id` activo, el `clientes_id` vinculado a esa fila en `server_customers`, el `empresa_id` del emisor y los `productos_id` de `facturas_detalles` que identifican cada servicio. Consulte esos registros en el `DB_MAIN` de prueba y reconcilie el emisor y cliente con los saldos. Mantenga fuera del mapa los conceptos cuya atribución sea ambigua.
+3. Configure `IZZY_SERVICE_BILLING_ACCOUNTS` en el archivo .env privado de IZZY. La clave superior es `server_customers_id`. El siguiente ejemplo ficticio representa dos vínculos del mismo cliente y emisor. Ambos contienen el mismo mapa, y cada servicio tiene un único vínculo.
+
+   ```dotenv
+   IZZY_SERVICE_BILLING_ACCOUNTS={"101":{"clientes_id":201,"empresa_id":1,"consumidores":["cami"],"productos":{"301":"cami","302":"zynko"}},"102":{"clientes_id":201,"empresa_id":1,"consumidores":["zynko"],"productos":{"301":"cami","302":"zynko"}}}
+   ```
+
+4. Como administrador principal de IZZY, abra **Sistema → API → Empresas autorizadas**, seleccione el sistema del registro activo y habilite su acceso. Cree un **Nuevo acceso externo** por consumidor y vínculo. Seleccione un único alcance, `facturacion-cami:read` para CAMI o `facturacion-zynko:read` para ZYNKO. Solicite un vencimiento finito de prueba, por ejemplo 30 días. Si se habilitan ambos en un mismo vínculo, conserve dos credenciales independientes con un alcance cada una.
+5. Guarde la URL base, el Client ID y el Client Secret de prueba en la configuración privada del backend de cada aplicación. El backend intercambia las credenciales en `POST /api/v1/integrations/token.php`, verifica el alcance devuelto y usa el Bearer durante sus 3.600 segundos de vigencia. Obtenga uno nuevo al vencer. Mantenga las credenciales de IZZY, CAMI, ZYNKO y NIVO separadas, fuera del navegador, del repositorio y de la evidencia.
+6. Prepare facturas sintéticas atribuibles a cada servicio, al menos un caso de otra empresa y un documento mixto. Incluya saldo, abonos y una copia privada autorizada para comprobar las descargas y sus rechazos. Para un documento sin copia, compruebe el estado `pdf_no_disponible`.
+
+#### Aceptación desde CAMI y ZYNKO
+
+Cada seguimiento debe ejecutar el intercambio y las cuatro consultas de la tabla desde su backend real y comprobar que el usuario autorizado ve el resultado correcto en su aplicación. Registre entorno, vínculo, alcance, acción, código HTTP y resultado sin secretos.
+
+- Compruebe cuenta al día, corte del día 15 al 16, saldo anterior, cierre de mes y pago regularizado. Distinga `cuenta_no_vinculada`, `facturacion_no_atribuible` y `servicio_no_disponible` de una mora confirmada. Un fallo de conexión, o un error al emitir el token o consultar el servicio, debe mostrarse como indisponibilidad.
+- Compare listado, detalle, saldo, abonos y PDF con los datos de prueba. Intente consultar un ID inexistente, uno de otra empresa y uno del otro producto de la misma empresa. Espere HTTP 404 con `factura_no_encontrada` en esos tres casos. Compruebe también que una credencial general de integración recibe HTTP 403, y que revocar la credencial de prueba impide volver a emitir tokens e invalida el Bearer anterior.
+- CAMI debe registrar estas pruebas bajo su integración de facturación para el piloto devgalindo. ZYNKO debe registrarlas bajo su integración entrante de datos de facturación de IZZY. [Seguimiento local de las dos integraciones](Continuidad.md#seguimiento-de-integraciones-de-facturación)
+
+Una factura se incluye solo si todas sus líneas corresponden a un único servicio identificado. Las facturas mixtas, con líneas ambiguas o sin líneas se omiten, igual que sus abonos y PDF. Un saldo pendiente sin atribución impide afirmar el estado de mora de ese cliente y emisor. Cuando solo hay documentos históricos ambiguos, el listado indica `listado_completo: false`. No se entrega información de los documentos omitidos.
+
+**Disponibilidad de PDF.** Opcionalmente configure `IZZY_SERVICE_BILLING_PDF_DIR` como directorio privado, fuera del repositorio y del sitio web, con acceso de lectura para PHP. Deposite copias verificadas en `<raíz>/<empresa_id>/<clientes_id>/<producto>/<facturas_id>.pdf`. La API valida el alcance antes de acceder al archivo, limita la descarga a 25 MiB y rechaza archivos que no comienzan con la cabecera PDF. El visor IIS existente conserva sus rutas y formatos. Hasta contar con una copia privada, la API informa que la descarga no está disponible.
+
+**Base de datos.** El contrato de facturación de servicios reutiliza el bloque `central-api` de `DB_Cambios.sql`, aplicado en `DB_MAIN`. Compruebe `api_integrations`, `api_empresa_autorizacion`, `api_integration_tokens` y el registro central de clientes antes de provisionar los accesos de prueba.
 
 Este repositorio corresponde al ambiente **NEWIZZY (Producción)**. IZZY también cuenta con el ambiente **DEVIZZY (Demo/Desarrollo)**, administrado de forma independiente. Ambos ambientes deben mantener sus credenciales completamente separadas.
 
 > **IMPORTANTE:** Este README no debe contener contraseñas, tokens, API keys, claves privadas ni otros secretos reales.
 
 ---
+
+## Actualización 7.1.0 · Motor comercial, fase 1
+
+**Estado.** Fase 1 implementada y validada localmente en Escritorio, Móvil y Restaurante POS. Las pruebas desde las aplicaciones consumidoras CAMI y ZYNKO siguen pendientes en sus respectivos seguimientos.
+
+Facturación Empresarial y POS comparten el consumo de recetas, combos y productos terminados. Un combo virtual rebaja sus componentes. Una receta de producción rebaja los insumos al armar y crea inventario del producto terminado. Desde **Recetas y producción**, la opción **Armar al emitir la venta** confirma el armado y la salida del lote resultante dentro de la misma transacción. Deje la opción desmarcada para vender el inventario previamente armado. Las promociones mantienen su efecto comercial.
+
+Los borradores POS de solo combos conservan sus líneas, composición, precios e impuestos al emitir. Las salidas nuevas de la fase pueden conciliarse por factura, línea, producto, almacén, lote y evento en `inventario_traza_comercial`. Los registros de armado enlazan también `pos_produccion`. Los movimientos históricos conservan sus referencias.
+
+#### Orden SQL desde 7.0.15 o posterior
+
+**Punto de partida.** Las versiones 7.0.15 y 7.0.16 comparten la misma base SQL en Git. Verifique la estructura real y el registro de migraciones de cada instalación, incluso si ya muestra 7.1.0. En esquemas al día, los únicos bloques nuevos son los dos del motor indicados abajo. Ejecute únicamente los bloques pendientes de `DB_Cambios.sql` entre sus marcadores, en el orden indicado.
+
+**DB_MAIN.** Una base exclusivamente central al día con 7.0.15 o 7.0.16 no tiene DDL nuevo para este salto. Si el diagnóstico encuentra dependencias centrales omitidas, complete primero las que correspondan en este orden: `central-api` → `central-seguridad` → `central-comercial` → `central-pantalla-cliente` → `central-pantalla-vinculacion`. El bloque compartido `pos-catalogo-permisos` se comprueba después de `central-comercial` y solo se aplica si falta su catálogo y las claves reservadas están disponibles. Respete el ámbito central de estos bloques. La facturación de servicios requiere `central-api` y el alta de vínculos y credenciales de prueba.
+
+**Esquemas cliente.** Antes de aplicar los bloques nuevos, compruebe la base operativa de 7.0.15. Verifique las columnas decimales de `lotes`, `movimientos` y `facturas_detalles`, que las tablas de inventario, factura y cuenta por cobrar estén en InnoDB, y que existan las estructuras de `recetas-produccion`, `ventas-promocionales` y `ventas-combos`. Si falta alguna dependencia histórica, complete primero su estructura de base y sus sentencias de motor. Después, para las dependencias de este motor, respete este orden: `inventario-decimal (clientes)` → `recetas-produccion (clientes)` → `ventas-promocionales (clientes)` → `ventas-combos (clientes)`. Los `CALL` de los bloques históricos requieren los procedimientos auxiliares del encabezado de `DB_Cambios.sql`. Si faltan entradas del catálogo institucional POS, complete `pos-catalogo-permisos` primero en DB_MAIN y luego en los clientes afectados tras comprobar sus claves y permisos.
+
+Con esa base operativa, aplique una vez por esquema:
+
+1. Desde `-- IZZY BLOQUE INICIO motor-comercial-trazabilidad (clientes)` hasta `-- IZZY BLOQUE FIN motor-comercial-trazabilidad`.
+2. Desde `-- IZZY BLOQUE INICIO compras-cantidad-decimal (clientes)` hasta `-- IZZY BLOQUE FIN compras-cantidad-decimal`.
+
+Incluya DEMO si cumple el papel de cliente operativo y DB_MAIN únicamente si esa misma base también factura como empresa operativa. Las bases de las aplicaciones CAMI, ZYNKO y NIVO quedan fuera. Para altas nuevas de cliente, la plantilla `plantilla/plantilla_izzy.sql` ya incluye las dos estructuras.
+
+**Respaldo y comprobación.**
+
+1. Confirme el servidor y el nombre del esquema cliente. Detenga las escrituras durante el respaldo. Use una ruta privada fuera del directorio web y verifique el código de salida y el tamaño del archivo. En Laragon, con los binarios MySQL en el PATH y sustituyendo los nombres de ejemplo:
+
+   ```powershell
+   mysqldump --host=127.0.0.1 --user=OPERADOR --password --lock-all-tables --routines --triggers --events --result-file=C:\Respaldos\CLIENTE-antes-7.1.0.sql CLIENTE
+   ```
+
+2. Restaure primero una copia en un servidor aislado. Compruebe saldos y lotes representativos, y la cantidad y versión de recetas existentes. El respaldo de ejemplo omite `--databases` para seleccionar explícitamente el esquema aislado al restaurar.
+3. En la copia, seleccione el esquema cliente con `USE` y compruébelo con `SELECT DATABASE()`. Ejecute los bloques pendientes en su orden. En una validación de actualización, compruebe idempotencia en la copia. Verifique `SHOW CREATE TABLE inventario_traza_comercial`, `SHOW CREATE TABLE factura_operacion_emision`, `SHOW COLUMNS FROM pos_recetas LIKE 'armar_al_vender'` y `SHOW COLUMNS FROM compras_detalles LIKE 'cantidad'`. Las recetas anteriores conservan sus versiones y quedan con armado al vender desactivado. Los movimientos previos conservan sus saldos y quedan sin trazas retroactivas. Las cantidades anteriores de Compras se conservan con el tipo `DECIMAL(18,6)`.
+4. Use el mismo procedimiento por esquema en una ventana autorizada. Si aparecen diferencias de estructura o datos, detenga la actualización antes de continuar con otra base. Conserve el respaldo y reconcilie cualquier escritura posterior antes de restaurar.
+
+**Producto Superior** sigue disponible para las conversiones heredadas de Compras y Facturación. Use Combos o Recetas para composiciones nuevas. Consulte en `Continuidad.md` las dependencias, el procedimiento de sustitución reservado para la Fase 2 y el resultado de las pruebas de 7.1.0.
+
+La emisión y el consumo de inventario se comparten entre Facturación Empresarial de escritorio, Facturación Empresarial móvil y Restaurante POS. En móvil, **Guardar borrador** conserva el documento sin tomar número fiscal ni descontar existencias. Si cambia el detalle guardado, guarde sus cambios antes de registrar. Los borradores quedan en el listado institucional de Facturas.
+
+La entrada de compatibilidad `core/facturas/procesarFactura.php` utiliza el mismo motor. Si un consumidor local sigue usándola, debe enviar `operacion` con un UUID nuevo por operación y conservarlo cuando reintente la misma solicitud. El importe `total` conserva el formato de dos decimales de esa entrada.
 
 ## Actualización 7.0.16
 

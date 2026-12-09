@@ -763,7 +763,7 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
 
         // Cantidad
         htmlRow += '<td><input type="number" name="quantityPurchase[]" id="quantityPurchase_' + count +
-            '" class="buscar_cantidad_purchase form-control" autocomplete="off" step="0.01"></td>';
+            '" class="buscar_cantidad_purchase form-control" autocomplete="off" step="0.000001" min="0.000001"></td>';
 
         // Almacén (select)
         htmlRow += '<td><select id="almacenPurchase_' + count +

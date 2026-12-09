@@ -3383,6 +3383,14 @@ function ProcesarFactura(){
         return;
     }
 
+    const formulario = document.getElementById('invoice-form');
+    if (formulario && !formulario.elements.operacion_emision) {
+        const operacion = document.createElement('input');
+        operacion.type = 'hidden';
+        operacion.name = 'operacion_emision';
+        operacion.value = crypto.randomUUID();
+        formulario.appendChild(operacion);
+    }
     prepararEnvioFacturaAjax('<?php echo SERVERURL; ?>ajax/addFacturaAjax.php');
 }
 
@@ -4229,6 +4237,7 @@ function generarFilaFactura(count) {
 }
 
 function limpiarTablaFactura() {
+    document.querySelector('#invoice-form [name=operacion_emision]')?.remove();
     document.getElementById('invoice-form')?.dispatchEvent(new Event('izzy:form-baseline',{bubbles:true}));
     $("#invoice-form #invoiceItem > tbody").empty();
     let count = 0;

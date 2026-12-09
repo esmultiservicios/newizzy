@@ -212,8 +212,9 @@ final class IzzyRecetas
                     $stock,IzzyInventario::decimal($convertida),IzzyInventario::decimal($adicional),$subreceta];
             }
 
-            $this->db->execute_query('INSERT INTO pos_recetas (empresa_id,productos_id,version,modo,rendimiento,usuario_id)
-                VALUES (?,?,?,?,?,?)', [$this->empresa,$producto,$version + 1,$modo,IzzyInventario::decimal($rendimiento),$this->usuario]);
+            $this->db->execute_query('INSERT INTO pos_recetas (empresa_id,productos_id,version,modo,rendimiento,usuario_id,armar_al_vender)
+                VALUES (?,?,?,?,?,?,?)', [$this->empresa,$producto,$version + 1,$modo,IzzyInventario::decimal($rendimiento),
+                    $this->usuario,$modo === 'produccion' && !empty($datos['armar_al_vender']) ? 1 : 0]);
             $receta = (int)$this->db->insert_id;
             foreach ($lineas as $linea) {
                 $this->db->execute_query('INSERT INTO pos_receta_insumos (receta_id,productos_id,tipo,sustituye_id,removible,
@@ -408,7 +409,8 @@ final class IzzyRecetas
         $consumo[$id] = ['productos_id'=>$id,'medida_id'=>$unidad,'cantidad'=>IzzyInventario::decimal($cantidad)];
     }
 
-    public function producir(array $datos): array
+    /** Una venta aporta su transacción y su línea fiscal. Una producción independiente administra su transacción. */
+    public function producir(array $datos, array $venta = []): array
     {
         $producto = (int)($datos['productos_id'] ?? 0);
         $almacen = (int)($datos['almacen_id'] ?? 0);
@@ -435,7 +437,7 @@ final class IzzyRecetas
             $this->desglosarInsumo($fila,1000000,$insumos,[$producto],$tandas);
         }
 
-        $this->db->begin_transaction();
+        if (!$venta) $this->db->begin_transaction();
         try {
             $inventario = new IzzyInventario($this->db,$this->empresa);
             $fichas = $inventario->bloquearProductos([$producto,...array_column($insumos,'productos_id')]);
@@ -443,7 +445,7 @@ final class IzzyRecetas
                 WHERE empresa_id=? AND operacion=? FOR UPDATE',[$this->empresa,$operacion])->fetch_assoc();
             if ($existente) {
                 if ($existente['solicitud'] !== $firma) throw new DomainException('La operación ya identifica una producción diferente.');
-                $this->db->commit();
+                if (!$venta) $this->db->commit();
                 unset($existente['solicitud']);
                 return $existente;
             }
@@ -476,20 +478,22 @@ final class IzzyRecetas
                     throw new DomainException('La unidad de inventario de un ingrediente cambió. Actualiza su receta.');
                 }
                 $cantidad = IzzyInventario::unidades($insumo['cantidad']);
-                $salida = $inventario->retirar($insumoId,$almacen,$cantidad,$documento,'Consumo de materia prima');
                 $costoUnidad = (float)$fichas[$insumoId]['precio_compra'];
+                $salida = $inventario->retirar($insumoId,$almacen,$cantidad,$documento,'Consumo de materia prima',
+                    origen: $venta + ['produccion_id'=>$id,'evento'=>'armado_componente','costo_unitario'=>$costoUnidad]);
                 $importe = round((float)IzzyInventario::decimal($cantidad)*$costoUnidad,6);
                 $costo += $importe;
                 $historial[] = ['productos_id'=>$insumoId,'nombre'=>$fichas[$insumoId]['nombre'],'medida_id'=>(int)$insumo['medida_id'],
                     'cantidad'=>IzzyInventario::decimal($cantidad),'costo_unitario'=>$costoUnidad,'costo'=>$importe,'lotes'=>$salida['detalle']];
             }
-            $entrada = $inventario->ingresar($producto,$almacen,$terminado,$documento,'Producto terminado',$lote ?: 'PROD-'.$id);
+            $entrada = $inventario->ingresar($producto,$almacen,$terminado,$documento,'Producto terminado',$lote ?: 'PROD-'.$id,
+                origen: $venta + ['produccion_id'=>$id,'evento'=>'armado_terminado','costo_unitario'=>round($costo/(float)IzzyInventario::decimal($terminado),6)]);
             $this->db->execute_query('UPDATE pos_produccion SET costo=?,lote_id=?,historial=? WHERE produccion_id=?',
                 [round($costo,6),$entrada['lote_id'],json_encode($historial,JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),$id]);
-            $this->db->commit();
+            if (!$venta) $this->db->commit();
             return ['produccion_id'=>$id,'costo'=>round($costo,6),'lote_id'=>$entrada['lote_id']];
         } catch (Throwable $error) {
-            $this->db->rollback();
+            if (!$venta) $this->db->rollback();
             throw $error;
         }
     }
@@ -503,7 +507,7 @@ final class IzzyRecetas
         foreach ($lineas as $entrega) {
             $id = (string)$entrega['linea'];
             $datos = $this->db->execute_query(
-                'SELECT insumos,consumida,cantidad FROM pos_venta_receta WHERE empresa_id=? AND factura_id=? AND linea=? FOR UPDATE',
+                'SELECT insumos,consumida,cantidad,detalle_id FROM pos_venta_receta WHERE empresa_id=? AND factura_id=? AND linea=? FOR UPDATE',
                 [$this->empresa,$factura,$id]
             )->fetch_assoc();
             if (!$datos) throw new DomainException('La composición de la preparación no está disponible.');
@@ -514,12 +518,12 @@ final class IzzyRecetas
             }
             $insumos = json_decode($datos['insumos'],true,512,JSON_THROW_ON_ERROR);
             $ids = [...$ids,...array_column($insumos,'productos_id')];
-            $consumos[] = [$id,$entregada,$hecha,$insumos];
+            $consumos[] = [$id,$entregada,$hecha,$insumos,(int)$datos['detalle_id']];
         }
 
         $inventario = new IzzyInventario($this->db,$this->empresa);
         $fichas = $ids ? $inventario->bloquearProductos($ids) : [];
-        foreach ($consumos as [$linea,$entregada,$hecha,$insumos]) {
+        foreach ($consumos as [$linea,$entregada,$hecha,$insumos,$detalle]) {
             foreach ($insumos as $insumo) {
                 $id = (int)$insumo['productos_id'];
                 $ficha = $fichas[$id];
@@ -529,7 +533,9 @@ final class IzzyRecetas
                 $almacen = (int)$ficha['almacen_id'];
                 $inventario->almacen($almacen);
                 $cantidad = self::escalar(IzzyInventario::unidades($insumo['cantidad']),$entregada);
-                $inventario->retirar($id,$almacen,$cantidad,'Preparación '.$factura,'Insumo entregado a preparación');
+                $inventario->retirar($id,$almacen,$cantidad,'Preparación '.$factura,'Insumo entregado a preparación',
+                    origen: ['factura_id'=>$factura,'detalle_id'=>$detalle,'linea'=>$linea,
+                        'evento'=>'preparacion','costo_unitario'=>$ficha['precio_compra']]);
             }
             $this->db->execute_query('UPDATE pos_venta_receta SET consumida=? WHERE empresa_id=? AND factura_id=? AND linea=?',
                 [IzzyInventario::decimal($hecha+$entregada),$this->empresa,$factura,$linea]);

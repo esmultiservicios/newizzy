@@ -3937,7 +3937,7 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     </select>
                                 </div>
                                 <div class="col-md-3 mb-3">
-                                    <label for="producto_superior" data-toggle="tooltip" data-placement="top" title="El campo 'Producto Superior' se emplea cuando estás creando un producto que tiene una conexión con otro. Imagina que estás diseñando un 'Kit de Jardinería', aquí puedes elegir 'Semillas' como el producto superior, indicando que el kit depende de las semillas para su existencia.">
+                                    <label for="producto_superior" data-toggle="tooltip" data-placement="top" title="Relación de inventario para conversiones existentes entre productos. Configure la composición de nuevos kits en Combos o Recetas.">
                                         <i class="fas fa-sitemap mr-1"></i>Superior
                                     </label>
                                     <select class="form-control izzy-select2" id="producto_superior" name="producto_superior" title="Seleccione producto superior" data-placeholder="Seleccione producto superior">

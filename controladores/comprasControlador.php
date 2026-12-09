@@ -15,7 +15,7 @@ class comprasControlador extends comprasModelo{
                 "title" => "Error de sesión",
                 "text" => $validacion['mensaje'],
                 "type" => "error",
-                "funcion" => "window.location.href = '".$validacion['redireccion']."'"
+                "redirect" => $validacion['redireccion']
             ]);
         }
 
@@ -47,6 +47,16 @@ class comprasControlador extends comprasModelo{
             };
 			
 		}
+
+        try {
+            foreach (($_POST['productos_idPurchase'] ?? []) as $indice => $producto) {
+                if ($producto && IzzyInventario::unidades($_POST['quantityPurchase'][$indice] ?? null) <= 0) {
+                    throw new DomainException('La cantidad debe ser mayor que cero.');
+                }
+            }
+        } catch (DomainException $error) {
+            return $this->showNotification(['type'=>'error','title'=>'Cantidad de compra inválida','text'=>$error->getMessage()]);
+        }
 
         $usuario = $_SESSION['colaborador_id_sd'];
         $empresa_id = $_SESSION['empresa_id_sd'];			
@@ -171,93 +181,11 @@ class comprasControlador extends comprasModelo{
 
                                         //SI LA CATEGORIA ES PRODUCTO PROCEDEMOS A RALIZAR LA SALIDA Y ACTUALIZAMOS LA NUEVA CANTIDAD DEL PRODUCTO, AGREGANDO TAMBIÉN EL MOVIMIENTO DE ESTE
                                         if($categoria_producto == "Producto" || $categoria_producto == "Insumos"){	
-                                            //ALMACENAMOS EL PRODUCTO TAL CUAL SE FACTURA
-                                            
-                                            // Llamamos a la función para registrar la entrada por lote
-                                            $datos = [
-                                                "productos_id" => $productos_id,
-                                                "clientes_id" => $proveedores_id ?: 0,
-                                                "comentario" => "Entrada inventario por compras",
-                                                "almacen_id" => $bodega ?: 0,
-                                                "fecha_vencimiento" => $fecha_vencimiento,
-                                                "cantidad" => $quantity,
-                                                "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                            ];
-                                
-                                            comprasModelo::registrar_entrada_lote_modelo($datos);												
+                                            $this->registrarEntradaCompra(
+                                                (int)$productos_id, (int)$bodega, (int)$empresa_id,
+                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento
+                                            );
 
-                                            $medidaName = strtolower($medida);
-
-                                            //CONSULTAMOS SI EL PRODUCTO ES UN PADRE
-                                            $producto_padre = comprasModelo::cantidad_producto_modelo($productos_id)->fetch_assoc();
-                                            $producto_padre_id = $producto_padre['id_producto_superior'];
-
-                                            //ES UN PRODUCTO PADRE
-                                            if($producto_padre_id == 0){
-                                                //CONSULTAMOS EL HIJO ASOCIADOS AL PRODUCTO PADRE
-                                                $resultTotalHijos = comprasModelo::total_hijos_segun_padre_modelo($productos_id);
-
-                                                if($resultTotalHijos->num_rows>0){
-                                                    $valor = 0;
-                                                    while($consultaTotalHijos = $resultTotalHijos->fetch_assoc()){
-                                                        $producto_id_hijo = intval($consultaTotalHijos['productos_id']);
-                                                        
-                                                        if($medidaName == "ton"){ // MEDIDA EN TON DEL PADRE
-                                                            $quantity = $quantity * 2204.623;
-                                                        }	
-                                                        
-                                                        if($medidaName == "lbs"){ // MEDIDA EN LBS DEL PADRE
-                                                            $quantity = $quantity / 2204.623;
-                                                        }																													
-                                                        
-                                                        // Llamamos a la función para registrar la entrada por lote
-                                                        $datos = [
-                                                            "productos_id" => $producto_id_hijo,
-                                                            "clientes_id" => $proveedores_id ?: 0,
-                                                            "comentario" => "Entrada inventario por compras",
-                                                            "almacen_id" => $bodega ?: 0,
-                                                            "fecha_vencimiento" => $fecha_vencimiento,
-                                                            "cantidad" => $quantity,
-                                                            "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                                        ];
-                                            
-                                                        comprasModelo::registrar_entrada_lote_modelo($datos);															
-                                                    }
-                                                }
-
-                                            }else{//ES UN PRODUCTO HIJO
-                                                //CONSULTAMOS EL PADRE ASOCIADO AL PRODUCTO HIJO
-                                    			$resultTotalPadre = comprasModelo::cantidad_producto_modelo($productos_id);
-
-                                                if($resultTotalPadre->num_rows>0){
-                                                    
-                                                    while($consultaTotalPadre = $resultTotalPadre->fetch_assoc()){
-                                                        $producto_id_padre = intval($consultaTotalPadre['id_producto_superior']);
-                                                        
-                                                        if($medidaName == "ton"){ // MEDIDA EN TON DEL PADRE
-                                                            $quantity = $quantity * 2204.623;
-                                                        }	
-                                                        
-                                                        if($medidaName == "lbs"){ // MEDIDA EN LBS DEL PADRE
-                                                            $quantity = $quantity / 2204.623;
-                                                        }																												
-                                                        
-                                                        // Llamamos a la función para registrar la entrada por lote
-                                                        $datos = [
-                                                            "productos_id" => $producto_id_padre,
-                                                            "clientes_id" => $proveedores_id ?: 0,
-                                                            "comentario" => "Entrada inventario por compras",
-                                                            "almacen_id" => $bodega ?: 0,
-                                                            "fecha_vencimiento" => $fecha_vencimiento,
-                                                            "cantidad" => $quantity,
-                                                            "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                                        ];
-                                            
-                                                        comprasModelo::registrar_entrada_lote_modelo($datos);															
-                                                    }
-                                                }
-                                            }																						
-                                        
                                             $datos_prices_list = [
                                                 "compras_id" => $compras_id,
                                                 "productos_id" => $productos_id,
@@ -418,94 +346,11 @@ class comprasControlador extends comprasModelo{
                                         
                                         //SI LA CATEGORIA ES PRODUCTO PROCEDEMOS A RALIZAR LA SALIDA Y ACTUALIZAMOS LA NUEVA CANTIDAD DEL PRODUCTO, AGREGANDO TAMBIÉN EL MOVIMIENTO DE ESTE
                                         if($tipo_producto == "Producto" || $tipo_producto == "Insumos"){
-                                            //ALMACENAMOS EL PRODUCTO TAL CUAL SE FACTURA																										
-                                                
-                                            // Llamamos a la función para registrar la entrada por lote
-                                            $datos = [
-                                                "productos_id" => $productos_id,
-                                                "clientes_id" => $proveedores_id ?: 0,
-                                                "comentario" => "Entrada inventario por compras",
-                                                "almacen_id" => $bodega ?: 0,
-                                                "fecha_vencimiento" => $fecha_vencimiento,
-                                                "cantidad" => $quantity,
-                                                "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                            ];
-                                
-                                            comprasModelo::registrar_entrada_lote_modelo($datos);
+                                            $this->registrarEntradaCompra(
+                                                (int)$productos_id, (int)$bodega, (int)$empresa_id,
+                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento
+                                            );
 
-                                            $medidaName = strtolower($medida);
-
-                                            //CONSULTAMOS SI EL PRODUCTO ES UN PADRE
-                                            $producto_padre = comprasModelo::cantidad_producto_modelo($productos_id)->fetch_assoc();
-                                            $producto_padre_id = $producto_padre['id_producto_superior'];
-
-                                            //ES UN PRODUCTO PADRE
-                                            if($producto_padre_id == 0){
-                                                //CONSULTAMOS EL HIJO ASOCIADOS AL PRODUCTO PADRE
-                                                $resultTotalHijos = comprasModelo::total_hijos_segun_padre_modelo($productos_id);
-
-                                                if($resultTotalHijos->num_rows>0){
-                                                    $valor = 0;
-                                                    while($consultaTotalHijos = $resultTotalHijos->fetch_assoc()){
-                                                        $producto_id_hijo = intval($consultaTotalHijos['productos_id']);
-                                                        
-                                                        if($medidaName == "ton"){ // MEDIDA EN TON DEL PADRE
-                                                            $quantity = $quantity * 2204.623;
-                                                        }	
-                                                        
-                                                        if($medidaName == "lbs"){ // MEDIDA EN LBS DEL PADRE
-                                                            $quantity = $quantity / 2204.623;
-                                                        }														
-
-                                                        // Llamamos a la función para registrar la entrada por lote
-                                                        $datos = [
-                                                            "productos_id" => $producto_id_hijo,
-                                                            "clientes_id" => $proveedores_id ?: 0,
-                                                            "comentario" => "Entrada inventario por compras",
-                                                            "almacen_id" => $bodega ?: 0,
-                                                            "fecha_vencimiento" => $fecha_vencimiento,
-                                                            "cantidad" => $quantity,
-                                                            "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                                        ];
-                                            
-                                                        comprasModelo::registrar_entrada_lote_modelo($datos);															
-                                                                                                            
-                                                    }
-                                                }
-
-                                            }else{//ES UN PRODUCTO HIJO
-                                                //CONSULTAMOS EL PADRE ASOCIADO AL PRODUCTO HIJO
-                                                $resultTotalPadre = comprasModelo::cantidad_producto_modelo($productos_id);
-
-                                                if($resultTotalPadre->num_rows>0){
-                                                    $valor = 0;
-                                                    while($consultaTotalPadre = $resultTotalPadre->fetch_assoc()){
-                                                        $producto_id_padre = intval($consultaTotalPadre['id_producto_superior']);
-                                                        
-                                                        if($medidaName == "ton"){ // MEDIDA EN TON DEL PADRE
-                                                            $quantity = $quantity * 2204.623;
-                                                        }	
-                                                        
-                                                        if($medidaName == "lbs"){ // MEDIDA EN LBS DEL PADRE
-                                                            $quantity = $quantity / 2204.623;
-                                                        }																
-                                                        
-                                                        // Llamamos a la función para registrar la entrada por lote
-                                                        $datos = [
-                                                            "productos_id" => $producto_id_padre,
-                                                            "clientes_id" => $proveedores_id ?: 0,
-                                                            "comentario" => "Entrada inventario por compras",
-                                                            "almacen_id" => $bodega ?: 0,
-                                                            "fecha_vencimiento" => $fecha_vencimiento,
-                                                            "cantidad" => $quantity,
-                                                            "empresa_id" => $empresa_id === "" ? 1 : $empresa_id,
-                                                        ];
-                                            
-                                                        comprasModelo::registrar_entrada_lote_modelo($datos);															
-                                                    }
-                                                }
-                                            }
-                                        
                                             $datos_prices_list = [
                                                 "compras_id" => $compras_id,
                                                 "productos_id" => $productos_id,

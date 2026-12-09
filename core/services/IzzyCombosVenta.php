@@ -96,6 +96,16 @@ final class IzzyCombosVenta
         ];
     }
 
+    public function guardarComposicion(int $factura, string $linea, int $detalle, int $producto,
+        float $cantidad, float $precio, string $seleccion, string $composicion): void
+    {
+        $this->db->execute_query(
+            'INSERT INTO pos_venta_combo (empresa_id,factura_id,linea,detalle_id,productos_id,cantidad,precio,seleccion,composicion)
+             VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE detalle_id=VALUES(detalle_id),cantidad=VALUES(cantidad)',
+            [$this->empresa,$factura,$linea,$detalle,$producto,$cantidad,$precio,$seleccion,$composicion]
+        );
+    }
+
     private function armar(array $config, array &$opciones, array &$ajustes, float $tandas, array $ruta,
         array &$despacho, array &$insumos, array &$instrucciones, array &$limites, float &$importe): void
     {
@@ -191,7 +201,7 @@ final class IzzyCombosVenta
         }
     }
 
-    public function consumir(int $factura, array $insumos, float $tandas): void
+    public function consumir(int $factura, array $insumos, float $tandas, array $origen): void
     {
         if (!$insumos) return;
         $inventario = new IzzyInventario($this->db,$this->empresa);
@@ -205,7 +215,8 @@ final class IzzyCombosVenta
             $almacen = (int)$ficha['almacen_id'];
             $inventario->almacen($almacen);
             $cantidad = IzzyInventario::unidades(number_format((float)$insumo['cantidad'] * $tandas,6,'.',''));
-            $inventario->retirar($id,$almacen,$cantidad,'Venta '.$factura,'Componente de combo');
+            $inventario->retirar($id,$almacen,$cantidad,'Venta '.$factura,'Componente de combo',
+                origen: $origen + ['evento'=>'venta_combo','costo_unitario'=>$ficha['precio_compra']]);
         }
     }
 }

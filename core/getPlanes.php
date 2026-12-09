@@ -11,11 +11,11 @@ if (!empty($model->validarSesion()['error'])) {
     exit;
 }
 
-$db = $model->connection();
+$conexionPlanes = $model->connection();
 $base = ($_SESSION['db_cliente'] ?? '') ?: DB_MAIN;
-$central = $base === DB_MAIN && PlanesSyncHelper::tablaExiste($db, 'izzy_plan_comercial');
+$central = $base === DB_MAIN && PlanesSyncHelper::tablaExiste($conexionPlanes, 'izzy_plan_comercial');
 $resultado = $central
-    ? $db->query("SELECT p.planes_id,p.nombre,COALESCE(c.producto,'empresarial') producto,
+    ? $conexionPlanes->query("SELECT p.planes_id,p.nombre,COALESCE(c.producto,'empresarial') producto,
         EXISTS(SELECT 1 FROM izzy_plan_capacidades cap WHERE cap.planes_id=p.planes_id AND cap.capacidad='mesas') mesas
         FROM planes p LEFT JOIN izzy_plan_comercial c ON c.planes_id=p.planes_id WHERE p.estado=1 ORDER BY p.nombre")
     : $model->getPlanesConsulta();

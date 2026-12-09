@@ -48,7 +48,11 @@
     border-radius:.55rem;color:var(--top-ink);font-size:.87rem;font-weight:650;text-decoration:none;line-height:1.25;
 }
 .izzy-topbar .izzy-quick-strip a {white-space:nowrap;}
-.izzy-topbar .izzy-quick-items a:hover,.izzy-topbar .izzy-quick-items a[aria-current="page"] {color:#075386;background:var(--top-soft);}
+.sb-topnav.izzy-topbar .izzy-quick-items .nav-link:is(:hover, :active, :focus-visible, [aria-current="page"]) {
+    color:#075386;background:var(--top-soft);transform:none;
+}
+.sb-topnav.izzy-topbar .izzy-quick-items .nav-link:focus-visible {outline:2px solid var(--top-blue);outline-offset:-2px;}
+.sb-topnav.izzy-topbar .izzy-quick-items .nav-link::after {content:none;}
 .izzy-topbar .izzy-quick-items i {margin:0!important;width:1.2rem;text-align:center;color:#0878b5;font-size:1rem;}
 .izzy-topbar .izzy-quick-items :is(.reporteVentas,.nomina) i {color:#12834b;}
 .izzy-topbar .izzy-quick-items :is(.reporteCompras,.pagarProveedores) i {color:#a65b0d;}

@@ -30,6 +30,21 @@ final class IzzyInventario
             . str_pad((string)($magnitud % self::ESCALA), 6, '0', STR_PAD_LEFT);
     }
 
+    public static function convertirSuperior(int $cantidad, string $medida): int
+    {
+        [$numerador,$denominador] = match (strtolower(trim($medida))) {
+            'ton', 'tons', 'tonelada', 'toneladas' => [2_204_623,1_000],
+            'lbs', 'lb', 'libra', 'libras' => [1_000,2_204_623],
+            default => [1,1],
+        };
+        $parteEntera = intdiv($cantidad,$denominador);
+        $redondeo = intdiv(($cantidad % $denominador) * $numerador + intdiv($denominador,2),$denominador);
+        if ($cantidad < 0 || $parteEntera > intdiv(999_999_999_999_999_999 - $redondeo,$numerador)) {
+            throw new DomainException('La cantidad convertida excede la precisión admitida.');
+        }
+        return $parteEntera * $numerador + $redondeo;
+    }
+
     public function bloquearProductos(array $ids): array
     {
         $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -85,7 +100,7 @@ final class IzzyInventario
     /** Ejecutar dentro de la transacción que bloqueó el producto. */
     public function retirar(
         int $producto, int $almacen, int $cantidad, string $documento, string $comentario,
-        int $cliente = 0, bool $admitirNegativo = false
+        int $cliente = 0, bool $admitirNegativo = false, array $origen = [], ?int $loteProducido = null
     ): array {
         if ($cantidad <= 0) {
             throw new DomainException('La cantidad debe ser mayor a cero.');
@@ -95,12 +110,14 @@ final class IzzyInventario
         $lotes = $this->db->execute_query(
             "SELECT lote_id,numero_lote,cantidad,fecha_vencimiento FROM lotes
              WHERE empresa_id=? AND productos_id=? AND almacen_id=? AND estado='Activo' AND cantidad>0
-               AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())
-             ORDER BY fecha_vencimiento IS NULL,fecha_vencimiento,fecha_ingreso,lote_id FOR UPDATE",
-            [$this->empresa, $producto, $almacen]
+               AND (fecha_vencimiento IS NULL OR fecha_vencimiento>=CURDATE())"
+             . ($loteProducido === null ? '' : ' AND lote_id=?')
+             . ' ORDER BY fecha_vencimiento IS NULL,fecha_vencimiento,fecha_ingreso,lote_id FOR UPDATE',
+            $loteProducido === null ? [$this->empresa, $producto, $almacen]
+                : [$this->empresa, $producto, $almacen, $loteProducido]
         )->fetch_all(MYSQLI_ASSOC);
 
-        $disponible = $sinLote;
+        $disponible = $loteProducido === null ? $sinLote : 0;
         foreach ($lotes as $lote) {
             $disponible += self::unidades($lote['cantidad']);
         }
@@ -121,14 +138,14 @@ final class IzzyInventario
                 [self::decimal($final), $final === 0 ? 'Inactivo' : 'Activo', $loteId]);
             $saldo -= $utilizado;
             $restante -= $utilizado;
-            $this->movimiento($producto, $almacen, $loteId, 0, $utilizado, $saldo, $cliente, $documento, $comentario);
+            $this->movimiento($producto, $almacen, $loteId, 0, $utilizado, $saldo, $cliente, $documento, $comentario, $origen);
             $detalle[] = ['lote_id'=>$loteId, 'numero_lote'=>$lote['numero_lote'], 'vencimiento'=>$lote['fecha_vencimiento'],
                 'usado'=>(float)self::decimal($utilizado), 'unidades'=>$utilizado,
                 'almacen_id'=>$almacen, 'saldo_final'=>(float)self::decimal($saldo)];
         }
         if ($restante > 0) {
             $saldo -= $restante;
-            $this->movimiento($producto, $almacen, 0, 0, $restante, $saldo, $cliente, $documento, $comentario);
+            $this->movimiento($producto, $almacen, 0, 0, $restante, $saldo, $cliente, $documento, $comentario, $origen);
             $detalle[] = ['lote_id'=>0, 'numero_lote'=>'', 'vencimiento'=>null, 'usado'=>(float)self::decimal($restante),
                 'unidades'=>$restante, 'almacen_id'=>$almacen, 'saldo_final'=>(float)self::decimal($saldo)];
         }
@@ -138,14 +155,26 @@ final class IzzyInventario
     /** Ejecutar dentro de la transacción que bloqueó el producto. */
     public function ingresar(
         int $producto, int $almacen, int $cantidad, string $documento, string $comentario,
-        ?string $numeroLote = null, ?string $vencimiento = null
+        ?string $numeroLote = null, ?string $vencimiento = null, array $origen = [],
+        int $proveedor = 0, bool $acumularPorVencimiento = false
     ): array {
         if ($cantidad <= 0) {
             throw new DomainException('La cantidad debe ser mayor a cero.');
         }
 
         $lote = 0;
-        if ($numeroLote !== null) {
+        if ($acumularPorVencimiento && $vencimiento !== null) {
+            $existente = $this->db->execute_query(
+                "SELECT lote_id FROM lotes WHERE empresa_id=? AND almacen_id=? AND productos_id=?
+                 AND fecha_vencimiento=? AND estado='Activo' ORDER BY lote_id LIMIT 1 FOR UPDATE",
+                [$this->empresa,$almacen,$producto,$vencimiento]
+            )->fetch_assoc();
+            $lote = (int)($existente['lote_id'] ?? 0);
+        }
+        if ($lote > 0) {
+            $this->db->execute_query('UPDATE lotes SET cantidad=cantidad+? WHERE lote_id=?',
+                [self::decimal($cantidad),$lote]);
+        } elseif ($numeroLote !== null) {
             $this->db->execute_query(
                 "INSERT INTO lotes (numero_lote,productos_id,cantidad,fecha_vencimiento,fecha_ingreso,almacen_id,empresa_id,estado)
                  VALUES (?,?,?,?,NOW(),?,?,'Activo')",
@@ -155,14 +184,14 @@ final class IzzyInventario
         }
 
         $saldo = $this->saldo($producto, $almacen, false, true) + $cantidad;
-        $this->movimiento($producto, $almacen, $lote, $cantidad, 0, $saldo, 0, $documento, $comentario);
-        return ['movimiento_id'=>(int)$this->db->insert_id, 'lote_id'=>$lote, 'saldo'=>(float)self::decimal($saldo)];
+        $movimiento = $this->movimiento($producto, $almacen, $lote, $cantidad, 0, $saldo, $proveedor, $documento, $comentario, $origen);
+        return ['movimiento_id'=>$movimiento, 'lote_id'=>$lote, 'saldo'=>(float)self::decimal($saldo)];
     }
 
     private function movimiento(
         int $producto, int $almacen, int $lote, int $entrada, int $salida, int $saldo, int $cliente,
-        string $documento, string $comentario
-    ): void {
+        string $documento, string $comentario, array $origen
+    ): int {
         $this->db->execute_query(
             'INSERT INTO movimientos (productos_id,documento,cantidad_entrada,cantidad_salida,saldo,empresa_id,
                  fecha_registro,clientes_id,comentario,almacen_id,lote_id)
@@ -170,6 +199,23 @@ final class IzzyInventario
             [$producto, $documento, self::decimal($entrada), self::decimal($salida), self::decimal($saldo),
                 $this->empresa, $cliente, $comentario, $almacen, $lote]
         );
+        $id = (int)$this->db->insert_id;
+        if ($origen) {
+            $produccion = $lote > 0 && $salida > 0 ? $this->db->execute_query(
+                'SELECT produccion_id,costo/NULLIF(cantidad,0) AS costo_unitario
+                 FROM pos_produccion WHERE empresa_id=? AND lote_id=? LIMIT 1',
+                [$this->empresa,$lote]
+            )->fetch_assoc() : null;
+            $this->db->execute_query(
+                'INSERT INTO inventario_traza_comercial
+                 (movimiento_id,empresa_id,factura_id,detalle_id,produccion_id,linea,evento,producto_id,almacen_id,lote_id,costo_unitario)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                [$id,$this->empresa,$origen['factura_id'] ?? null,$origen['detalle_id'] ?? null,
+                    $origen['produccion_id'] ?? $produccion['produccion_id'] ?? null,$origen['linea'] ?? null,
+                    $origen['evento'],$producto,$almacen,$lote,$produccion['costo_unitario'] ?? $origen['costo_unitario']]
+            );
+        }
+        return $id;
     }
 }
 

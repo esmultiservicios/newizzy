@@ -581,6 +581,8 @@ function iniciarEditorRecetas({restPost, rsFacturaMoney, cargarProductos = () =>
         receta = respuesta.receta;
         versionReceta = Number(receta?.version ?? respuesta.version ?? 0);
         modo.value = receta?.modo || 'preparacion';
+        campo('rs-receta-armar-venta').checked = Number(receta?.armar_al_vender) === 1;
+        campo('rs-receta-armado-opcion').hidden = modo.value !== 'produccion';
         $(modo).trigger('change.select2');
         campo('rs-receta-rendimiento').value = receta?.rendimiento ?? '1';
         for (const insumo of receta?.insumos || []) filas.append(filaIngrediente(insumo));
@@ -756,6 +758,7 @@ function iniciarEditorRecetas({restPost, rsFacturaMoney, cargarProductos = () =>
       cargarReceta();
     });
     $(modo).on('change', () => {
+      campo('rs-receta-armado-opcion').hidden = modo.value !== 'produccion';
       for (const fila of filas.children) fila.dispatchEvent(new Event('izzy:modo-receta'));
       mostrarAcciones();
     });
@@ -774,6 +777,7 @@ function iniciarEditorRecetas({restPost, rsFacturaMoney, cargarProductos = () =>
         const actual = await restPost('loadRecetaRestaurante',{productos_id:destino});
         if (!actual.status || actual.receta) throw Error(actual.message || 'El producto de destino ya tiene receta.');
         const guardada = await guardar('saveRecetaRestaurante',{productos_id:destino,modo:receta.modo,version:actual.version,
+          armar_al_vender:Number(receta.armar_al_vender) === 1,
           rendimiento:receta.rendimiento,insumos:receta.insumos},()=>'Receta duplicada.');
         if (guardada) {await actualizarCatalogo();renderDirectorio();mostrarAcciones();}
       } catch (error) {informar(error.message,true);}
@@ -782,6 +786,7 @@ function iniciarEditorRecetas({restPost, rsFacturaMoney, cargarProductos = () =>
       evento.preventDefault();
       if (!puedeEditar || !producto.value || ocupado) return;
       const datos = { productos_id:producto.value, modo:modo.value, version:versionReceta,
+        armar_al_vender:modo.value === 'produccion' && campo('rs-receta-armar-venta').checked,
         rendimiento:campo('rs-receta-rendimiento').value, insumos:leerInsumos() };
       const guardada = await guardar('saveRecetaRestaurante', datos, r => 'Versión ' + r.version + ' guardada.');
       if (guardada) {

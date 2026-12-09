@@ -2926,37 +2926,53 @@ class facturasRestauranteModelo extends mainModel {
             'SELECT facturas_detalle_id FROM facturas_detalles ORDER BY facturas_detalle_id DESC LIMIT 1 FOR UPDATE'
         )->fetch_row();
         $id = (int)($ultimo[0] ?? 0);
+        $idsPorLinea = [];
         if ($reemplazar) {
-            $this->ejecutar_consulta_simple_preparada('DELETE FROM facturas_detalles WHERE facturas_id=?', 'i', [$factura], $db);
+            foreach (['pos_venta_receta','pos_venta_combo'] as $tabla) {
+                if (!$this->hasTable($tabla)) continue;
+                $idsPorLinea += array_column($db->execute_query(
+                    "SELECT linea,detalle_id FROM $tabla WHERE empresa_id=? AND factura_id=?",
+                    [$this->empresaId(),$factura]
+                )->fetch_all(MYSQLI_ASSOC),'detalle_id','linea');
+            }
+            $conservar = array_values($idsPorLinea);
+            $excluir = $conservar ? ' AND facturas_detalle_id NOT IN ('.implode(',',array_fill(0,count($conservar),'?')).')' : '';
+            $db->execute_query('DELETE FROM facturas_detalles WHERE facturas_id=?'.$excluir,[$factura,...$conservar]);
         }
         $stmt = $db->prepare(
             'INSERT INTO facturas_detalles
              (facturas_detalle_id, facturas_id, productos_id, cantidad, precio, isv_valor, isv_valor1, descuento, medida)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE cantidad=VALUES(cantidad),precio=VALUES(precio),isv_valor=VALUES(isv_valor),
+                isv_valor1=VALUES(isv_valor1),descuento=VALUES(descuento),medida=VALUES(medida)'
         );
+        $combos = new IzzyCombosVenta($db,$this->empresaId(),$this->usuarioId());
         foreach ($lineas as [$producto, $cantidad, $precio, $isv1, $isv2, $descuento, $medida, $personalizacion, $promoId, $composicion]) {
-            ++$id;
-            $stmt->bind_param('iiiddddds', $id, $factura, $producto, $cantidad, $precio, $isv1, $isv2, $descuento, $medida);
+            $lineaPersistente = $personalizacion[0] ?? $composicion[0] ?? '';
+            $detalleId = (int)($idsPorLinea[$lineaPersistente] ?? 0);
+            if (!$detalleId) $detalleId = ++$id;
+            $stmt->bind_param('iiiddddds', $detalleId, $factura, $producto, $cantidad, $precio, $isv1, $isv2, $descuento, $medida);
             if (!$stmt->execute()) throw new RuntimeException('No se pudo registrar el detalle de la factura.');
             if ($promoId > 0) $db->execute_query(
-                'INSERT INTO pos_venta_promocion (empresa_id,factura_id,detalle_id,promo_id) VALUES (?,?,?,?)',
-                [$this->empresaId(),$factura,$id,$promoId]);
+                'INSERT INTO pos_venta_promocion (empresa_id,factura_id,detalle_id,promo_id) VALUES (?,?,?,?)
+                 ON DUPLICATE KEY UPDATE promo_id=VALUES(promo_id)',
+                [$this->empresaId(),$factura,$detalleId,$promoId]);
+            elseif (isset($idsPorLinea[$lineaPersistente]) && $this->hasTable('pos_venta_promocion')) {
+                $db->execute_query('DELETE FROM pos_venta_promocion WHERE empresa_id=? AND factura_id=? AND detalle_id=?',
+                    [$this->empresaId(),$factura,$detalleId]);
+            }
             if ($personalizacion) {
                 [$linea,$receta,$seleccion,$insumos,$instrucciones] = $personalizacion;
                 $db->execute_query(
                     'INSERT INTO pos_venta_receta (empresa_id,factura_id,linea,detalle_id,productos_id,receta_id,cantidad,precio,seleccion,insumos,instrucciones)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?)
                      ON DUPLICATE KEY UPDATE detalle_id=VALUES(detalle_id),cantidad=VALUES(cantidad)',
-                    [$this->empresaId(),$factura,$linea,$id,$producto,$receta,$cantidad,$precio,$seleccion,$insumos,$instrucciones]
+                    [$this->empresaId(),$factura,$linea,$detalleId,$producto,$receta,$cantidad,$precio,$seleccion,$insumos,$instrucciones]
                 );
             }
             if ($composicion) {
                 [$linea,$seleccion,$datos] = $composicion;
-                $db->execute_query(
-                    'INSERT INTO pos_venta_combo (empresa_id,factura_id,linea,detalle_id,productos_id,cantidad,precio,seleccion,composicion)
-                     VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE detalle_id=VALUES(detalle_id),cantidad=VALUES(cantidad)',
-                    [$this->empresaId(),$factura,$linea,$id,$producto,$cantidad,$precio,$seleccion,$datos]
-                );
+                $combos->guardarComposicion($factura,$linea,$detalleId,$producto,$cantidad,$precio,$seleccion,$datos);
             }
         }
     }
@@ -4173,19 +4189,28 @@ public function crearPagoContado(array $data){
             }
 
             if ($hayCombos) {
+                $despachadas = [];
+                foreach ($db->execute_query(
+                    'SELECT pos_linea,productos_id,estacion,SUM(cantidad) cantidad FROM factura_comanda_items
+                     WHERE factura_id=? AND pos_linea IS NOT NULL GROUP BY pos_linea,productos_id,estacion',
+                    [$factura]
+                )->fetch_all(MYSQLI_ASSOC) as $entrega) {
+                    $despachadas[$entrega['pos_linea']][$entrega['productos_id'].':'.$entrega['estacion']] = (float)$entrega['cantidad'];
+                }
                 $combos = $db->execute_query(
                     'SELECT linea,cantidad,despachada,composicion FROM pos_venta_combo WHERE empresa_id=? AND factura_id=? FOR UPDATE',
                     [$empresa,$factura]
                 );
                 foreach ($combos as $combo) {
-                    $tandas = (float)$combo['cantidad'] - (float)$combo['despachada'];
-                    if ($tandas <= 0) continue;
                     $detalle = json_decode($combo['composicion'],true,64,JSON_THROW_ON_ERROR);
                     $incluido = false;
                     foreach ($detalle['despacho'] as $parte) {
                         if (!in_array($parte['estacion'],$estaciones,true)) continue;
+                        $entregada = $despachadas[$combo['linea']][$parte['producto'].':'.$parte['estacion']] ?? 0;
+                        $cantidad = round($parte['cantidad'] * (float)$combo['cantidad'] - $entregada,6);
+                        if ($cantidad <= 0) continue;
                         $pendientes[] = [
-                            'producto'=>$parte['producto'], 'cantidad'=>round($parte['cantidad']*$tandas,6),
+                            'producto'=>$parte['producto'], 'cantidad'=>$cantidad,
                             'estacion'=>$parte['estacion'], 'linea'=>$combo['linea'], 'es_combo'=>true,
                             'instrucciones'=>json_encode($parte['instrucciones'],JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
                         ];

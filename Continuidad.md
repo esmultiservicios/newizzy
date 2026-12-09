@@ -366,3 +366,160 @@ Se verificaron cuatro entradas visibles bajo Restaurante y dos bajo Productos po
 - Se probaron 320 × 540, 360 × 570, 390 × 650, 412 × 700 y 430 × 720. La primera fila quedó íntegra a 320 × 540 con Filtros plegado. Se comprobaron una promoción activa, el marcado y filtrado de Favoritos, los otros tipos de producto, las estaciones, la categoría Bebidas, la paginación y la vista expandida.
 - El recorrido a la comanda conservó seis productos. Con Observaciones plegada quedaron visibles 2, 3, 4, 5 y 5 líneas completas en los cinco tamaños, con desplazamiento interno y el footer en el borde inferior. Se comprobó la presentación de Punto de venta a 1024 × 768 y 1440 × 900. Las pruebas no registraron excepciones de JavaScript ni respuestas HTTP fallidas.
 - Se retiraron los productos y el turno temporales y se restauraron los permisos y el acceso del perfil aislado. La versión se sincronizó en el código y la documentación. No requiere migración SQL. La aprobación física de 7.0.16 queda pendiente.
+
+
+## Piloto local de Ayuda NIVO en Facturación Empresarial
+
+La vista de Facturas abre el widget existente en una capa de IZZY cuando la empresa activa tiene una configuración de piloto. La ruta ajax/nivo-billing-help.php verifica sesión, empresa, usuario, rol y permiso de Facturas en cada solicitud. El historial reside en la sesión de IZZY y se descarta al detectar un cambio de contexto. La integración transmite preguntas, nunca datos de facturas ni identificadores de empresa recibidos del navegador.
+
+Activación en Laragon. Configurar IZZY_NIVO_LARAGON_ORIGIN con el origen HTTPS local de ZYNKO y IZZY_NIVO_BILLING_KEYS en el archivo privado efectivo de IZZY. Asociar cada par base de datos e ID de empresa a una clave API vigente de su tenant, limitada a izzy:billing-help:read. Restringir la clave a la dirección del servidor IZZY. No reutilizar claves entre empresas. En ZYNKO, registrar las fuentes bajo la solución activa IZZY y el módulo activo Facturación, en el tenant correspondiente. La ayuda consulta únicamente fuentes aprobadas y listas de ese módulo. No crea conversaciones de Bandeja ni ejecuta operaciones fiscales.
+
+### Borradores pendientes de aprobación
+
+- **Cómo crear una factura en IZZY Empresarial** (borrador para aprobación). En IZZY Empresarial, abra **Facturas** para ver el formulario. **Guardar** conserva el documento como borrador. **Registrar Factura** emite el documento fiscal y requiere que los controles de la operación estén habilitados. Si **Cliente** está deshabilitado, revise con el responsable de caja si el turno está abierto y si su rol permite facturar.
+  Siguiente paso: pulse **Cliente** y seleccione el cliente autorizado. Revise los datos del encabezado y luego use **Código del Producto** o **Búsqueda de Productos** para añadir el primer renglón. Revise cantidad, precio y total antes de guardar.
+- Buscar una factura anterior. Abra Facturas desde la parte inferior del formulario y acote el historial por fecha o cliente. Confirmar filtros y nombres con una cuenta con permisos.
+- Consultar el estado. Consulte el historial de Facturas y use el filtro de estado. Revise Pendientes para localizar un borrador. Confirmar en pantalla las opciones disponibles según los permisos.
+- Descargar o imprimir. Abra el historial, localice la factura y elija Ver factura. Verificar los botones del visor con una factura existente antes de documentar la descarga y la impresión.
+
+Se comprobaron HTTP 401 sin sesión en IZZY y HTTP 401 sin clave en ZYNKO. Una base aislada comprobó selección de guía, siguiente paso, cambio de tema, exclusión de fuentes pendientes y separación entre empresas y módulos. Se retiró al terminar. Pendientes la activación con clave del tenant, las guías aprobadas y la prueba desde Facturación con una sesión autorizada.
+
+## CAMI fase 1 · API interna de facturación de servicios · paquete v035
+
+- Sistema → API conserva la emisión y revocación de credenciales. CAMI y ZYNKO tienen alcances exclusivos de solo lectura. La API determina el cliente, el emisor y el producto con el Bearer y la configuración privada del servidor. Se omitieron los documentos mixtos y los que carecen de atribución verificable.
+- MySQL 8.0.30 de Laragon aislado, con la plantilla oficial y los bloques centrales existentes de autorización e integraciones. Se verificaron los días 15 y 16, deuda de un mes anterior, el último día del mes a las 22:59:59 y a las 23:00, un pago regularizado y un saldo sin documento válido.
+- Por HTTP en loopback se verificaron el intercambio de credenciales, el método de solo lectura, la validación de parámetros, la paginación, saldos, abonos, descarga de copias PDF de prueba, separación entre dos clientes y dos productos, rechazo de accesos cruzados, revocación y HTTP 503 ante fallo de consulta.
+- No se añadieron migraciones. La versión de ruta es v1 y el paquete incremental es v035. Login y la facturación operativa de IZZY conservan su código. La prueba de PHP se ejecutó con configuración privada de ensayo y la descarga con archivos sintéticos.
+- Pendiente confirmar IDs y conceptos de devgalindo en la instalación autorizada, emitir su credencial y abastecer el directorio PDF con copias comprobadas del flujo fiscal. ZYNKO queda configurable, sin conexión. No se activaron bloqueos de acceso.
+
+## NIVO operativo en Facturación local
+
+Restablecida la autorización de newizzy.test para ES MULTISERVICIOS en la base local zynko. El sitio queda atribuido al propietario y se conserva localhost. Los registros sin autor se consideraban instalaciones automáticas heredadas y el mantenimiento del sitio principal los retiraba.
+
+Las consultas operativas se ejecutan en IZZY. El chat comprueba sesión, módulo, empresa y autorización nativa antes de consultar. El enlace de factura vuelve a comprobar esos límites. La consulta «esta factura» usa la última factura identificada en el chat y pide el folio si carece de referencia. Para existencias se exige bodega explícita y acceso a Inventario. Las guías aprobadas se siguen consultando en ZYNKO.
+
+En el catálogo local se verificaron el folio 165, su pago activo y saldo cero, la búsqueda por código de cliente y producto, y el rechazo de la misma factura con otro ámbito de empresa. La ruta operativa solo está habilitada para sesiones de empleados. Al recargar Facturación, el navegador devolvió al inicio de sesión. Quedan pendientes las cuatro pruebas desde el widget, las capturas y la comprobación después de reiniciar Laragon.
+
+
+## 8 de diciembre de 2026 · NIVO en Facturación y consulta de facturas emitidas
+
+El piloto interpreta primero el folio explícito, guarda el ID interno en la sesión autenticada y consulta otra vez el documento antes de abrir la vista previa corporativa de Factura. La fuente del nombre mostrado es el cliente asociado que usa Facturación. El esquema revisado no tiene una copia separada del nombre o RTN de emisión en la factura.
+
+### Borrador de procedimientos para validación operativa
+
+Acceso común: en Facturación de Escritorio, pulsar **Facturas**, buscar el folio en **Facturas emitidas** y abrir **Acciones** en la fila del documento.
+
+- **Comentario.** Elegir **Editar comentario**. Validar con un administrador, revisar el comentario actual, escribir el texto nuevo y el motivo, y elegir **Guardar cambio**. El formulario exige un comentario distinto, de hasta 2.000 caracteres, y un motivo de hasta 500. El cambio se registra en auditoría.
+- **Nombre y RTN del receptor.** Elegir **Cambiar cliente**. Validar con un administrador, buscar el registro correcto por nombre o RTN, seleccionarlo, escribir el motivo y elegir **Guardar cambio**. Esta acción asocia otro cliente registrado con su nombre y RTN, ajusta la relación de cuentas por cobrar cuando existe y registra el cambio. Los campos del modal no permiten reescribir los datos de un cliente en la factura. Si los datos del registro necesitan corregirse, validar con el responsable el procedimiento del catálogo antes de seguir.
+- **Monto de un documento emitido.** Elevar el caso al responsable de Facturación para aplicar el procedimiento autorizado. Si corresponde **Nota de Crédito**, usar esa acción sobre una factura electrónica emitida, no anulada y con importe positivo. IZZY verifica la secuencia fiscal habilitada, el CAI, el rango y la vigencia antes de abrir el formulario. Revisar los conceptos, importe y motivo antes de confirmar. Si el procedimiento del caso permite **Anular**, elegir esa acción, validar con un administrador y registrar el motivo. Desde Facturación, tras una anulación exitosa, IZZY puede ofrecer cargar una copia editable para revisar antes de una eventual nueva emisión. Editar comentario y Cambiar cliente no modifican importes.
+
+El borrador se verificó contra el código de la aplicación. La comprobación visual de los diálogos y la aprobación operativa de estas instrucciones quedan pendientes. No se publicaron en NIVO ni se realizaron cambios fiscales.
+
+## 2026-12-08 · Motor comercial fase 1 · 7.1.0
+
+La emisión de borradores reconoce recetas, promociones y combos desde sus tablas de venta. Mantiene el detalle fiscal y toma la composición guardada. Facturación Empresarial y POS reutilizan inventario, recetas y combos. El armado bajo demanda se activa por versión de receta de producción. Los movimientos de salida y entrada conservan sus referencias existentes y vinculan el evento, la línea fiscal o la producción, el SKU, el almacén, el lote y el costo.
+
+**Producto Superior.** Se conserva en el formulario y el esquema. Compras usa la relación para entradas convertidas y Facturación para las salidas heredadas de peso. Productos la carga y conserva durante la edición. Los listados de transferencia y los catálogos de facturación y cotización exponen la referencia. Crear composiciones nuevas desde Combos o Recetas no requiere esta relación. Retirar el campo exige migrar esas conversiones y validar Compras, Facturación y los consumidores de la referencia.
+
+**Evidencia en Laragon aislado.** MySQL 8.0.30 y PHP 8.2.30. Las cantidades del control se indican en orden carcasa, chip, navaja e insignia. Las cantidades de hamburguesa se indican en orden pan, carne en kg, queso y cebolla.
+
+- Dos controles virtuales y reintento. Componentes de 20, 20, 20, 20 a 18, 18, 18, 18. Control virtual de 0 a 0. La factura conservó L 200.00 y los valores fiscales presentes en el borrador.
+- Venta mixta de dos controles y una carcasa individual. Componentes de 18, 18, 18, 18 a 15, 16, 16, 16. Una promoción del 10 % sobre un componente pasó de 9.998 a 8.998 y dejó L 90.00 en la factura con una sola salida.
+- Dos hamburguesas, envío repetido y emisión. Ingredientes de 20, 3, 20, 20 a 18, 2.75, 18, 18. Una edición después de enviar a Cocina conservó el ID del detalle y la emisión de la parte pendiente descontó solo 0.125 kg adicionales.
+- Armado independiente de dos controles y reintento. Componentes de 15, 16, 16, 16 a 13, 14, 14, 14. Producto terminado de 0 a 2. La venta de un control previamente armado dejó los componentes iguales y el terminado pasó de 2 a 1.
+- Armado y venta simultáneos. Componentes de 13, 14, 14, 14 a 12, 13, 13, 13. El lote terminado registró una entrada y una salida de una unidad, con existencia final cero. Costo total de los cuatro componentes de un control L 40.00. El intento de armar 50 unidades se rechazó y conservó los saldos y la existencia del terminado.
+- Dos solicitudes HTTP concurrentes de emisión devolvieron la misma factura con cuatro salidas de armado. En el cobro institucional y su reenvío se registró un pago y permaneció igual el número de trazas. Se verificó la conversión heredada de Superior al vender 0.001 ton, con salida relacionada de 2.204623 lbs. Chrome ejecutó la respuesta de emisión real por HTTP sin errores de consola o de red en ese recorrido. Se comprobó la sintaxis de los JavaScript modificados. La prueba de navegador se centró en la respuesta fiscal y no recorrió todas las pantallas ni los servicios externos.
+- La migración se ejecutó dos veces sobre el esquema anterior. Su estructura, índices y motores coincidieron con la instalación nueva. Un movimiento anterior conservó el saldo 2.125000 y una receta histórica conservó su versión con armado al vender desactivado. No se generó traza retrospectiva.
+
+La consulta de conciliación enlaza los registros de esta fase sin inferir vínculos a partir del texto del documento.
+
+```sql
+SELECT t.factura_id, t.detalle_id, t.produccion_id, t.evento,
+       t.producto_id, t.almacen_id, t.lote_id,
+       m.cantidad_entrada, m.cantidad_salida, t.costo_unitario
+FROM inventario_traza_comercial AS t
+JOIN movimientos AS m
+  ON m.movimientos_id = t.movimiento_id AND m.empresa_id = t.empresa_id
+WHERE t.empresa_id = @empresa AND t.factura_id = @factura
+ORDER BY t.movimiento_id;
+```
+
+El bloque se verificó en esquemas aislados. NIVO, ZYNKO y CAMI mantienen sus contratos. Anulaciones, devoluciones, configuradores avanzados y reglas adicionales de promociones quedan fuera de esta fase.
+
+## 2026-12-09 · Validación de cierre · 7.1.0
+
+Se mantiene 7.1.0. Las pruebas utilizaron PHP 8.2.30, MySQL 8.0.30 exclusivamente en `127.0.0.1:33164` y datos sintéticos. La Fase 2 queda pendiente.
+
+### Emisión, POS, Compras, Productos e Inventario
+
+- La emisión de dos combos conservó el total de L 200.00. Sus cuatro componentes bajaron de 20 a 18 cada uno y el SKU virtual quedó en 0. Se repitieron venta mixta, preparación de hamburguesas, armado previo, salida del terminado y armado con venta atómica. La venta concurrente compartió una factura y cuatro salidas de armado. Un intento sin stock no generó emisión y un cobro reenviado conservó un solo pago. La venta heredada de 0.001 ton conservó la salida de 2.204623 lbs.
+- En el recorrido de emisión con sesión vencida, el JavaScript recibido interpretaba una asignación de URL como función. Facturación usa ahora la redirección de la notificación compartida. Se comprobó por HTTP que el aviso y la redirección a Login generan JavaScript válido.
+- La compra de contado `CIERRE-QA-71` persistió L 1.15, con base de L 1.00 e ISV de L 0.15. La consulta de edición recuperó el Superior 801 del producto 802 con HTTP 200. Sin CSRF devolvió 403. El listado de ajustes de Inventario respondió HTTP 200 con un estado vacío válido. Se conciliaron saldos y lotes en SQL. El perfil sin permisos POS recibió 403 en la ruta directa.
+- En Chrome se recorrieron las cinco vistas a 1440 × 900, 1024 × 768 y 390 × 740. Se probaron añadir renglón en Facturas, la validación de usuario de Compras, el filtro del catálogo POS y las búsquedas en Productos e Inventario. En móvil se abrió el catálogo POS desde la navegación inferior. La última ejecución no registró excepciones JavaScript en esos recorridos. Se verificó la presencia del footer y se guardaron capturas individuales.
+- El registro de red conserva incidencias ajenas al motor comercial. `core/getPlanes.php` devuelve 500 en el esquema QA sin catálogo comercial central porque el alias local `$db` sustituye el nombre de la base que usa `getPlanesConsulta()`. El mismo código está en HEAD. El entorno QA devuelve también 503 en consultas auxiliares de seguridad y Pantalla de cliente. Quedan pendientes la comprobación de esas consultas con su configuración correspondiente y la prueba completa de pantallas sin errores HTTP.
+
+### Integraciones
+
+- CAMI y el consumidor ZYNKO configurable pasaron contra la API interna de IZZY con credenciales sintéticas independientes. Se comprobaron día 15, día 16, cierre de mes, deuda previa, pago regularizado, error de consulta, revocación, listados, detalle, saldo, abonos, PDF e aislamiento entre empresas y productos.
+- El endpoint local de NIVO devolvió 401 sin sesión, 403 sin permiso y 503 para el perfil autorizado cuya empresa sintética carece de piloto NIVO configurado. Quedan pendientes la consulta de guías y el historial de NIVO desde una instalación ZYNKO autorizada, así como la verificación desde aplicaciones consumidoras CAMI y ZYNKO. La prueba de la API de IZZY no acredita esos recorridos externos.
+
+### Actualización y respaldo
+
+Se extrajo el bloque exacto `-- IZZY BLOQUE INICIO motor-comercial-trazabilidad (clientes)` a `-- IZZY BLOQUE FIN motor-comercial-trazabilidad` de `DB_Cambios.sql`. La plantilla nueva en `izzy_qa_motor_fresco` y la doble actualización en `izzy_qa_motor_upgrade` coincidieron en columnas, tipos, orden, valores predeterminados, motores, intercalación, índices y restricciones. En `izzy_qa_motor_restore` se ensayó un respaldo bloqueado y su restauración. El saldo histórico quedó en 2.125000, la receta siguió en versión 1 con armado al vender desactivado y se mantuvieron cero trazas retroactivas. El destino operativo del bloque son los esquemas cliente de IZZY, incluido DEMO si cumple ese papel. La base exclusivamente central y las bases de otros productos quedan fuera. El procedimiento de respaldo está en README.
+
+### Producto Superior, requisitos antes de sustituirlo
+
+- Productos persiste `productos.id_producto_superior` en `controladores/productosControlador.php` y `modelos/productosModelo.php`. `core/editarProductos.php` lo devuelve en la posición 20. El formulario compartido de `vistasModals.php` y los JavaScript de Productos y del formulario conservan ese valor.
+- Compras genera entradas propias y del producto relacionado en las ramas de contado y crédito de `controladores/comprasControlador.php`. En Facturación las funciones `procesarRelacionProductos`, `procesarHijos`, `procesarPadre` y `convertirMedida` conservan el comportamiento de peso. Los catálogos de facturación y cotización, el detalle de Productos y el listado de transferencia de Inventario también consumen o exponen la relación.
+- La prueba de Compra observó la pérdida de fracciones preexistente. `modelos/comprasModelo.php::registrar_entrada_lote_modelo` envía cantidades y saldos con tipos enteros. Para 0.001 ton, registró 0.000000 en la entrada propia y 2.000000 en la relacionada, frente a 2.204623 lbs antes del truncamiento. Debe conciliarse esa diferencia antes de sustituir la relación. El comportamiento heredado de Compras se conservó durante esta fase.
+- Para la Fase 2, inventariar las relaciones por empresa y SKU en una copia. Clasificar conversiones de unidad y composiciones reales, validando dirección, factor, precisión, almacén, lote y costo por cada caso. Probar en paralelo las entradas de contado y crédito, las salidas por emisión y las lecturas del formulario y catálogos. Conciliar los saldos exactos y aprobar por empresa cualquier diferencia histórica. Conservar las claves y las filas antiguas, y habilitar la sustitución por grupos con una vía probada de vuelta a la relación heredada. Retirar Superior del formulario solo después de verificar que ningún alta, edición, consulta o movimiento del grupo lo necesita.
+
+### Cobertura obligatoria de las tres modalidades de facturación
+
+Escritorio Empresarial, Empresarial móvil y Restaurante POS comparten la emisión fiscal, la composición, los impuestos, el inventario, los costos y la trazabilidad. La entrada móvil adapta el JSON al mismo controlador de emisión y conserva su respuesta y acciones de interfaz. Se eliminó el descuento móvil independiente que convertía el saldo y la cantidad a enteros. Los borradores de Facturación conservan la composición básica del combo. Restaurante sigue guardando las selecciones de su comanda mediante el mismo servicio de composición. La salida definitiva mantiene el lote y el costo que usó el motor.
+
+- **Escritorio Empresarial.** Borrador compuesto solo por un combo, sin número ni movimientos hasta la emisión. Dos solicitudes concurrentes conservaron la misma factura y cuatro salidas. También se emitió una venta mixta de un componente individual y un producto armado al vender. La entrada de compatibilidad respondió con el mismo ID en dos solicitudes y conservó el importe de dos decimales y una sola salida.
+- **Empresarial móvil.** Venta de 0.500000 unidades de un componente, con L 50.00 de base, L 7.50 de ISV y una sola salida tras solicitudes concurrentes. Dos combos emitidos desde un mismo borrador conservaron el total L 200.00 y descontaron 2 unidades de cada uno de los cuatro componentes. Armado y venta de un terminado consumieron una unidad de cada componente y registraron entrada y salida de una unidad del mismo lote terminado, a L 40.00. La hamburguesa de preparación descontó 1 pan, 0.125 kg de carne, 1 queso y 1 cebolla. El rechazo por stock insuficiente conservó los movimientos y se obtuvieron HTTP 401 y 403 en accesos sin sesión y sin permiso. La proforma de L 100.00 con ISV y rebaja desactivados conservó estado, número y saldo de inventario tras el reintento, sin cuenta por cobrar. Chrome guardó y emitió un borrador de combo a 390 × 740, sin excepciones JavaScript en ese recorrido. Las respuestas auxiliares 500 y 503 ya registradas siguen pendientes.
+- **Restaurante POS.** Se guardó por AJAX un borrador con combo, componente individual y compuesto, sin movimientos previos. La emisión y su reintento conservaron L 300.00. La conciliación agrupada por evento y SKU confirmó los consumos esperados. Cuando una salida de 1 unidad se repartió entre lotes, 0.999000 y 0.001000 sumaron 1.000000.
+
+La cobertura de escritorio, móvil y POS es obligatoria también para recetas, personalización, extras, promociones, descuentos, anulaciones y devoluciones. Cada fase deberá comprobar individualmente los recorridos, los permisos, las existencias, los impuestos y los reintentos de las tres modalidades.
+
+## 2026-12-09 · Correcciones finales de Fase 1 · 7.1.0
+
+### Precisión decimal
+
+Compras guardaba el detalle en una columna entera y escribía las cantidades y saldos de lotes y movimientos con parámetros enteros. En la rama de varios productos hijos también volvía a convertir la cantidad ya convertida. Contado y crédito comparten ahora una entrada transaccional por línea a través de `IzzyInventario`. La conversión usa la cantidad original y aritmética entera a escala de seis decimales. Conserva la relación Superior y limita la acumulación por vencimiento a la empresa, almacén y producto.
+
+En Laragon aislado, dos compras de 0.001000 ton, una de contado y otra de crédito, dejaron 0.002000 ton en el lote propio y 4.409246 lb en cada uno de dos lotes relacionados. La entrada inversa de 2.204623 lb agregó 0.001000 ton al Superior sin lote. La compra de control conservó 0.001000 en el detalle, el precio unitario L 1,000.00, ISV de L 0.15 y total L 1.15. Una cantidad con siete decimales se rechazó antes de crear la compra. Cada emisión de 0.000200 ton en Escritorio, Móvil y Restaurante descontó 0.440925 lb de cada hijo. El reintento de POS conservó las salidas registradas.
+
+El bloque `compras-cantidad-decimal (clientes)` de `DB_Cambios.sql` y la plantilla nueva dieron la misma definición `DECIMAL(18,6) NOT NULL`. Al ejecutar el bloque por segunda vez se conservaron los valores de control 43.000000 y 0.001743. Las cantidades históricas truncadas se mantienen. El respaldo previo y el ámbito de aplicación están en README.
+
+### Respuestas HTTP y navegador
+
+Se corrigió `getPlanes.php`. Una variable llamada `$db` reemplazaba el nombre del esquema que usa la conexión compartida. El catálogo cliente respondió 200 y rechazó consultas sin sesión. Los 503 de 2FA y Pantalla de cliente se reprodujeron en el esquema central incompleto de QA. Al provisionar las tablas con sus bloques oficiales, respondieron 200 el estado y las alertas de 2FA, el estado de Pantalla de cliente, la vinculación de monitor y la publicación y lectura de una cantidad fraccionaria. Se mantuvieron los rechazos por sesión, CSRF y permiso.
+
+Facturación móvil carga ahora su script con el mecanismo diferido compartido, después de las notificaciones institucionales. Se repitieron Facturas, Facturación móvil, Restaurante POS y Compras en Chrome a 1440 × 900 y 390 × 740. El registro final de esos recorridos quedó sin excepciones JavaScript ni respuestas HTTP fallidas.
+
+### Integraciones y estado de cierre
+
+El piloto NIVO autorizado respondió desde `zynko.test`. Se verificaron la autorización, la carga del widget, una guía fiscal, el historial, el reenvío sin duplicar mensajes y el rechazo cuando falta el contexto. Se usó un esquema aislado con datos sintéticos.
+
+`devgalindo.test` responde por HTTPS. Las pruebas desde CAMI y desde ZYNKO como consumidores de facturación siguen pendientes. El IZZY local carece de los vínculos de facturación de servicio para esas aplicaciones. Las pruebas anteriores de la API con credenciales sintéticas y la guía NIVO de esta fecha cubren contratos diferentes. Se mantiene 7.1.0 y Producto Superior, con la sustitución prevista para la Fase 2.
+
+## 2026-12-09 · Cierre local del motor comercial · 7.1.0
+
+**Fase 1 implementada y validada localmente.** Se consolidan los resultados ya registrados para Escritorio, Móvil y Restaurante POS, incluidas la emisión, las conversiones de Compras, la precisión decimal y la trazabilidad. La versión central sigue en 7.1.0. Producto Superior permanece disponible y la Fase 2 queda pendiente.
+
+Se contrastaron los puntos de partida 7.0.15 (`97a065b`) y 7.0.16 (`6da47b3`). Los dos archivos SQL eran iguales en ambas versiones. Para una base operativa con ese esquema al día, el orden hasta 7.1.0 es `motor-comercial-trazabilidad (clientes)` y después `compras-cantidad-decimal (clientes)`. Un DB_MAIN exclusivamente central y al día tiene cero bloques nuevos para este salto. [Orden SQL, requisitos históricos y respaldo](README.md#orden-sql-desde-7015-o-posterior)
+
+### Seguimiento de integraciones de facturación
+
+La API de IZZY ya se verificó con credenciales sintéticas independientes, y el piloto NIVO ya se comprobó contra ZYNKO local. Las siguientes aceptaciones se registran como pendientes de cada integración consumidora, fuera del cierre local del motor.
+
+#### CAMI · piloto devgalindo
+
+**Pendiente desde la aplicación CAMI.** Confirmar en el DB_MAIN de prueba el `server_customers_id` activo de devgalindo, su `clientes_id`, el emisor `empresa_id` y los `productos_id` verificables de servicio. Habilitar el vínculo y emitir una credencial temporal exclusiva `facturacion-cami:read`. Probar desde el backend de CAMI el intercambio HTTPS y, con usuarios de prueba, estado de mora, listado, detalle, abonos y PDF. Registrar aislamiento, vencimiento y revocación de token, y el estado visible ante indisponibilidad. [Configuración, endpoints y criterios de aceptación](README.md#preparar-las-pruebas-de-los-consumidores)
+
+#### ZYNKO · consumo de facturación de IZZY
+
+**Pendiente desde la aplicación ZYNKO.** Identificar el tenant de prueba y su `server_customers_id` activo, verificar cliente, emisor y conceptos facturados, y habilitar una credencial temporal exclusiva `facturacion-zynko:read`. Probar desde el backend de ZYNKO el intercambio HTTPS y las consultas de estado, listado, detalle, abonos y PDF. Comprobar aislamiento entre productos de la misma cuenta y entre empresas. Registrar vencimiento, revocación e indisponibilidad. El widget y las credenciales NIVO conservan su propio seguimiento. [Configuración, endpoints y criterios de aceptación](README.md#preparar-las-pruebas-de-los-consumidores)

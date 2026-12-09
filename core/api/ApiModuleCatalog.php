@@ -15,4 +15,12 @@ final class IzzyApiModuleCatalog
             ['clave'=>'secuencias','nombre'=>'Secuencias de facturación','icono'=>'fas fa-list-ol','descripcion'=>'Consultar CAI, rangos y vigencia fiscal sin reservar números.','nota'=>'GET disponible · Sin emisión']
         ];
     }
+
+    public static function integrations(): array
+    {
+        return array_merge(self::items(), [
+            ['clave'=>'facturacion-cami','nombre'=>'Facturación de servicio CAMI','icono'=>'fas fa-file-invoice','descripcion'=>'Consultar la facturación atribuible a CAMI en DB_MAIN.','nota'=>'GET · Credencial exclusiva'],
+            ['clave'=>'facturacion-zynko','nombre'=>'Facturación de servicio ZYNKO','icono'=>'fas fa-file-invoice','descripcion'=>'Consultar la facturación atribuible a ZYNKO en DB_MAIN.','nota'=>'GET · Credencial exclusiva']
+        ]);
+    }
 }

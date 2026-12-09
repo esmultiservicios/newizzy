@@ -7,7 +7,7 @@ if (mainModel::validarSesion()['error']) {
     http_response_code(401);
     exit;
 }
-$modulos = ['cajas' => 'cajas.php', 'inventario' => 'inventario.php', 'facturas' => 'facturas.php', 'cotizacion' => 'cotizacion.php', 'facturaCompras' => 'facturaCompras.php'];
+$modulos = ['cajas' => 'cajas.php', 'inventario' => 'inventario.php', 'facturas' => 'facturas.php', 'cotizacion' => 'cotizacion.php', 'facturaCompras' => 'facturaCompras.php', 'facturaMovil' => 'facturaMovil.php'];
 $modulo = $_GET['modulo'] ?? '';
 if (!is_string($modulo) || !isset($modulos[$modulo])) {
     http_response_code(404);

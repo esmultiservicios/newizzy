@@ -4856,6 +4856,8 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     return (productos || []).find(p=>Number(p.productos_id || p.id || 0)===Number(pid||0)) || null;
   }
 
+  let operacionEmisionRestaurante = null;
+
   function construirPayloadFacturaNormal(facturaId){
     const params = new URLSearchParams();
     const clienteId = clienteIdActual();
@@ -4876,6 +4878,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
     params.set('facturas_proforma', '0');                         // factura fiscal normal
     params.set('tipo_factura', String(tipoFactura));              // compatibilidad: 1=Contado, 2=Crédito
     if (facturaId) params.set('facturas_id', String(facturaId));
+    else params.set('operacion_emision', operacionEmisionRestaurante ??= crypto.randomUUID());
 
     (comandaItems || []).forEach((it, idx)=>{
       const pid = Number(it.productos_id || it.producto_id || (it.producto && it.producto.id) || 0);
@@ -5101,6 +5104,7 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
       });
 
       const realId=validarRespuestaFacturaNormal(response);
+      operacionEmisionRestaurante = null;
       contextoPagoRestaurante.factura_id=realId;
       if(contextoPagoRestaurante.ticket_snapshot) contextoPagoRestaurante.ticket_snapshot.factura_id=realId;
       facturaActual={id:realId,factura_id:realId,facturas_id:realId,emitida:true};

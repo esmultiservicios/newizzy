@@ -1,13 +1,13 @@
 <?php
 // facturasControlador.php - Factura Escritorio
-if($peticionAjax){
-    require_once "../modelos/facturasModelo.php";
-}else{
-    require_once "./modelos/facturasModelo.php";
-}
+require_once __DIR__ . '/../modelos/facturasModelo.php';
+require_once __DIR__ . '/../core/services/IzzyVentaInventario.php';
 require_once __DIR__ . '/../core/notaCredito/creditoFavorService.php';
 
 class facturasControlador extends facturasModelo {
+    private array $detallesEmisionUtilizados = [];
+    private array $preciosPendientesEmision = [];
+    private bool $conservarComboBorrador = false;
 
     /* ===========================
      * SECUENCIA: N° FACTURA (con FOR UPDATE y recuperación de fallidos)
@@ -267,7 +267,7 @@ class facturasControlador extends facturasModelo {
     /* ===========================
      * CONFIG: ISV EN PROFORMA
      * =========================== */
-    protected function proformaAplicaISV() {
+    public function proformaAplicaISV() {
         /*
          * Regla final:
          * config.accion = 'Activar ISV Proforma' / config_id = 6
@@ -419,7 +419,7 @@ class facturasControlador extends facturasModelo {
             'fecha_creacion'           => $fecha_creacion
         ];
 
-        return facturasModelo::agregar_facturas_proforma_modelo($datosProforma);
+        return facturasModelo::agregar_facturas_proforma_modelo($datosProforma,$this->conexionVentaReceta);
     }
 
     /* ===========================
@@ -665,7 +665,7 @@ class facturasControlador extends facturasModelo {
             $empresa_id
         );
         
-        $this->guardarDetalleFactura(
+        $this->detalleVentaInventario = $this->guardarDetalleFactura(
             $facturas_id,
             $productos_id,
             $quantity,
@@ -677,6 +677,21 @@ class facturasControlador extends facturasModelo {
             $medida
         );
 
+        if ($this->conservarComboBorrador && ($combo = $this->obtener_combo_activo_producto_modelo((int)$productos_id,(int)$empresa_id))) {
+            $db = $this->conexionVentaReceta;
+            $detalle = $this->detalleVentaInventario;
+            $anterior = $db->execute_query('SELECT linea,seleccion,composicion FROM pos_venta_combo
+                WHERE empresa_id=? AND factura_id=? AND detalle_id=? FOR UPDATE',
+                [(int)$empresa_id,(int)$facturas_id,$detalle])->fetch_assoc();
+            $motor = new IzzyCombosVenta($db,(int)$empresa_id,(int)($_SESSION['user_sd'] ?? 0));
+            $version = (int)$combo['version_actual'];
+            $seleccion = $anterior['seleccion'] ?? json_encode(['version'=>$version,'opciones'=>[],'ajustes'=>[]],JSON_THROW_ON_ERROR);
+            $datosCombo = $anterior['composicion'] ?? json_encode($motor->cotizar((int)$productos_id,$version,[],[],true),JSON_THROW_ON_ERROR);
+            $hex = bin2hex(random_bytes(16));
+            $linea = $anterior['linea'] ?? vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split($hex,4));
+            $motor->guardarComposicion((int)$facturas_id,$linea,$detalle,(int)$productos_id,$quantity,(float)$price,$seleccion,$datosCombo);
+        }
+
         if ($bajarInventario === true) {
             $this->procesarInventario(
                 $facturas_id,
@@ -687,10 +702,14 @@ class facturasControlador extends facturasModelo {
                 $empresa_id,
                 $medida
             );
+            if ($this->conexionVentaReceta && $this->detalleVentaInventario > 0) {
+                (new IzzyVentaInventario($this->conexionVentaReceta,(int)$empresa_id,0))
+                    ->actualizarCostoLinea((int)$facturas_id,$this->detalleVentaInventario);
+            }
         }
 
         if ($referenciaProd !== "") {
-            $this->registrarCambioPrecio(
+            $precioRegistro = [
                 $facturas_id,
                 $productos_id,
                 $clientes_id,
@@ -699,7 +718,9 @@ class facturasControlador extends facturasModelo {
                 $price_anterior,
                 $price,
                 $fecha_registro
-            );
+            ];
+            if ($this->conexionVentaReceta) $this->preciosPendientesEmision[] = $precioRegistro;
+            else $this->registrarCambioPrecio(...$precioRegistro);
         }
 
         return [
@@ -725,6 +746,26 @@ class facturasControlador extends facturasModelo {
             "medida"       => $medida,
             "costo_unitario" => $costo_unitario,
         ];
+        if ($db = $this->conexionVentaReceta) {
+            $detalle = $db->execute_query(
+                'SELECT facturas_detalle_id FROM facturas_detalles WHERE facturas_id=? AND productos_id=? ORDER BY facturas_detalle_id FOR UPDATE',
+                [(int)$facturas_id,(int)$productos_id]
+            )->fetch_all(MYSQLI_ASSOC);
+            $candidatos = array_diff(array_column($detalle,'facturas_detalle_id'),$this->detallesEmisionUtilizados);
+            $valores = [$quantity,$price,$costo_unitario,$isv_valor,$isv_valor1,$discount,$medida];
+            if ($candidatos) {
+                $id = (int)reset($candidatos);
+                $db->execute_query('UPDATE facturas_detalles SET cantidad=?,precio=?,costo_unitario=?,isv_valor=?,isv_valor1=?,descuento=?,medida=? WHERE facturas_detalle_id=?',
+                    [...$valores,$id]);
+                $this->detallesEmisionUtilizados[] = $id;
+                return $id;
+            }
+            $id = (int)($db->query('SELECT facturas_detalle_id FROM facturas_detalles ORDER BY facturas_detalle_id DESC LIMIT 1 FOR UPDATE')->fetch_row()[0] ?? 0) + 1;
+            $db->execute_query('INSERT INTO facturas_detalles (facturas_detalle_id,facturas_id,productos_id,cantidad,precio,costo_unitario,isv_valor,isv_valor1,descuento,medida)
+                VALUES (?,?,?,?,?,?,?,?,?,?)',[$id,(int)$facturas_id,(int)$productos_id,...$valores]);
+            $this->detallesEmisionUtilizados[] = $id;
+            return $id;
+        }
 
         $result = facturasModelo::validDetalleFactura($facturas_id,$productos_id);
 
@@ -733,6 +774,7 @@ class facturasControlador extends facturasModelo {
         } else {
             facturasModelo::agregar_detalle_facturas_modelo($datos);
         }
+        return 0;
     }
 
     /* ===========================
@@ -784,7 +826,7 @@ class facturasControlador extends facturasModelo {
         return $existe;
     }
 
-    protected function procesarInventario($facturas_id,$clientes_id,$productos_id,$quantity,$bodega,$empresa_id,$medida,$comboStack = [],$requeridoPorCombo = false){
+    protected function procesarInventario($facturas_id,$clientes_id,$productos_id,$quantity,$bodega,$empresa_id,$medida){
         $productos_id = (int)$productos_id;
         $quantity = (float)$quantity;
         $bodega = (int)$bodega;
@@ -796,33 +838,27 @@ class facturasControlador extends facturasModelo {
 
         $combo = facturasModelo::obtener_combo_activo_producto_modelo($productos_id, $empresa_id);
 
-        if($combo){
-            $combo_id = (int)$combo['combo_id'];
-
-            if(in_array($combo_id, $comboStack, true)){
-                throw new Exception('Se detectó una referencia circular entre combos. Revise la composición antes de facturar.');
+        if ($this->conexionVentaReceta && $this->detalleVentaInventario > 0) {
+            $db = $this->conexionVentaReceta;
+            $usuario = (int)($_SESSION['users_id_sd'] ?? $_SESSION['user_sd'] ?? 0);
+            $origen = ['factura_id'=>(int)$facturas_id,'detalle_id'=>$this->detalleVentaInventario];
+            if ($combo) {
+                $motor = new IzzyCombosVenta($db,$empresa_id,$usuario);
+                $composicion = $motor->cotizar($productos_id,(int)$combo['version_actual'],[],[],true);
+                $motor->consumir((int)$facturas_id,$composicion['insumos'],$quantity,$origen);
+                return;
             }
-
-            $this->procesarInventarioCombo(
-                $facturas_id,
-                $clientes_id,
-                $combo,
-                $quantity,
-                $bodega,
-                $empresa_id,
-                $comboStack
-            );
-
-            return;
+            if ($this->tabla_combo_facturacion_existe_modelo('pos_recetas')) {
+                $ficha = $db->execute_query('SELECT almacen_id FROM productos WHERE productos_id=? AND empresa_id=?',[$productos_id,$empresa_id])->fetch_assoc();
+                if ($ficha && (new IzzyVentaInventario($db,$empresa_id,$usuario))->consumirReceta(
+                    $productos_id,$quantity,$bodega ?: (int)$ficha['almacen_id'],(int)$clientes_id,$origen
+                )) return;
+            }
         }
 
         $tipo_producto = facturasModelo::tipo_producto_modelo($productos_id);
 
         if(!$tipo_producto || $tipo_producto->num_rows <= 0){
-            if($requeridoPorCombo){
-                throw new Exception("No se pudo identificar el tipo de producto del componente #{$productos_id}.");
-            }
-
             return;
         }
 
@@ -834,10 +870,6 @@ class facturasControlador extends facturasModelo {
         }
 
         if(!$this->productoTieneMovimientoInventario($productos_id, $empresa_id, $bodega)){
-            if($requeridoPorCombo){
-                throw new Exception("El componente #{$productos_id} no tiene inventario registrado en la bodega seleccionada.");
-            }
-
             return;
         }
 
@@ -852,187 +884,6 @@ class facturasControlador extends facturasModelo {
         );
     }
 
-    protected function procesarInventarioCombo($facturas_id,$clientes_id,$combo,$quantity,$bodega,$empresa_id,$comboStack = []){
-        $combo_id = (int)($combo['combo_id'] ?? 0);
-        $version = (int)($combo['version_actual'] ?? 0);
-        $producto_maestro_id = (int)($combo['productos_id'] ?? 0);
-
-        if($combo_id <= 0 || $producto_maestro_id <= 0){
-            throw new Exception('La configuración del combo es inválida.');
-        }
-
-        $componentes = facturasModelo::obtener_componentes_combo_inventario_modelo(
-            $combo_id,
-            $version,
-            $empresa_id
-        );
-
-        if(empty($componentes)){
-            throw new Exception("El combo #{$combo_id} no tiene componentes obligatorios configurados para inventario.");
-        }
-
-        $nuevoStack = $comboStack;
-        $nuevoStack[] = $combo_id;
-
-        $consumos = [];
-
-        foreach($componentes as $componente){
-            $componente_id = (int)($componente['productos_id'] ?? 0);
-            $cantidad_por_porcion = (float)($componente['cantidad_por_porcion'] ?? 0);
-            $merma_pct = (float)($componente['merma_pct'] ?? 0);
-            $unidad = trim((string)($componente['unidad'] ?? 'Und'));
-            $nombre = trim((string)($componente['nombre'] ?? ''));
-
-            if($componente_id <= 0 || $cantidad_por_porcion <= 0){
-                throw new Exception("El combo #{$combo_id} contiene un componente inválido.");
-            }
-
-            if($merma_pct < 0){
-                $merma_pct = 0;
-            }
-
-            if($merma_pct > 100){
-                $merma_pct = 100;
-            }
-
-            $cantidad_efectiva = $quantity
-                * $cantidad_por_porcion
-                * (1 + ($merma_pct / 100));
-
-            if($cantidad_efectiva <= 0){
-                continue;
-            }
-
-            $almacen_componente = $bodega > 0
-                ? $bodega
-                : (int)($componente['almacen_id'] ?? 0);
-
-            $consumos[] = [
-                'productos_id' => $componente_id,
-                'nombre' => $nombre !== '' ? $nombre : "Producto #{$componente_id}",
-                'cantidad' => $cantidad_efectiva,
-                'almacen_id' => $almacen_componente,
-                'unidad' => $unidad !== '' ? $unidad : 'Und'
-            ];
-        }
-
-        if(empty($consumos)){
-            throw new Exception("El combo #{$combo_id} no tiene consumos válidos para rebajar inventario.");
-        }
-
-        foreach($consumos as $consumo){
-            $this->validarDisponibilidadComponenteCombo(
-                $consumo['productos_id'],
-                $consumo['nombre'],
-                $consumo['cantidad'],
-                $consumo['almacen_id'],
-                $empresa_id,
-                $nuevoStack
-            );
-        }
-
-        foreach($consumos as $consumo){
-            $this->procesarInventario(
-                $facturas_id,
-                $clientes_id,
-                $consumo['productos_id'],
-                $consumo['cantidad'],
-                $consumo['almacen_id'],
-                $empresa_id,
-                $consumo['unidad'],
-                $nuevoStack,
-                true
-            );
-        }
-    }
-
-    protected function validarDisponibilidadComponenteCombo($productos_id,$nombre,$cantidad,$bodega,$empresa_id,$comboStack = []){
-        $comboHijo = facturasModelo::obtener_combo_activo_producto_modelo($productos_id, $empresa_id);
-
-        if($comboHijo){
-            $combo_id = (int)$comboHijo['combo_id'];
-
-            if(in_array($combo_id, $comboStack, true)){
-                throw new Exception('Se detectó una referencia circular entre combos. Revise la composición antes de facturar.');
-            }
-
-            $componentes = facturasModelo::obtener_componentes_combo_inventario_modelo(
-                $combo_id,
-                (int)($comboHijo['version_actual'] ?? 0),
-                $empresa_id
-            );
-
-            if(empty($componentes)){
-                throw new Exception("El combo componente {$nombre} no tiene componentes obligatorios configurados.");
-            }
-
-            $nuevoStack = $comboStack;
-            $nuevoStack[] = $combo_id;
-
-            foreach($componentes as $componente){
-                $cantidadBase = (float)($componente['cantidad_por_porcion'] ?? 0);
-                $merma = max(0, min(100, (float)($componente['merma_pct'] ?? 0)));
-
-                if($cantidadBase <= 0){
-                    throw new Exception("El combo componente {$nombre} contiene una cantidad inválida.");
-                }
-
-                $cantidadHija = $cantidad * $cantidadBase * (1 + ($merma / 100));
-                $bodegaHija = $bodega > 0 ? $bodega : (int)($componente['almacen_id'] ?? 0);
-
-                $this->validarDisponibilidadComponenteCombo(
-                    (int)$componente['productos_id'],
-                    trim((string)($componente['nombre'] ?? 'Componente')),
-                    $cantidadHija,
-                    $bodegaHija,
-                    $empresa_id,
-                    $nuevoStack
-                );
-            }
-
-            return;
-        }
-
-        $tipo_producto = facturasModelo::tipo_producto_modelo($productos_id);
-
-        if(!$tipo_producto || $tipo_producto->num_rows <= 0){
-            throw new Exception("No se pudo identificar el tipo de producto del componente {$nombre}.");
-        }
-
-        $consulta = $tipo_producto->fetch_assoc();
-        $tipo = strtolower(trim($consulta["tipo_producto"] ?? ''));
-
-        if(!in_array($tipo, ['producto', 'insumo'], true)){
-            return;
-        }
-
-        if(!$this->productoTieneMovimientoInventario($productos_id, $empresa_id, $bodega)){
-            throw new Exception("El componente {$nombre} no tiene inventario registrado en la bodega seleccionada.");
-        }
-
-        $politicaAlmacen = facturasModelo::obtener_politica_almacen_modelo($bodega, $empresa_id);
-        $permiteNegativo = !empty($politicaAlmacen['facturar_cero']);
-
-        if($permiteNegativo){
-            return;
-        }
-
-        $saldo = (float)facturasModelo::obtener_saldo_vendible_producto_modelo(
-            $productos_id,
-            $empresa_id,
-            $bodega
-        );
-
-        if(($saldo + 0.000001) < $cantidad){
-            throw new Exception(
-                "Inventario insuficiente para {$nombre}. Disponible: "
-                .number_format($saldo, 4, '.', '')
-                .", requerido por el combo: "
-                .number_format($cantidad, 4, '.', '')
-            );
-        }
-    }
-
     protected function registrarSalidaInventario($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id,$medida){
         $doc = "Factura ".$facturas_id;
 
@@ -1044,7 +895,8 @@ class facturasControlador extends facturasModelo {
             "almacen_id"  => $bodega ?: 0,
             "cantidad"    => $quantity,
             "empresa_id"  => $empresa_id,
-            "documento"   => $doc
+            "documento"   => $doc,
+            "facturas_id" => $facturas_id
         ];
 
         $salidaInventario = facturasModelo::registrar_salida_lote_modelo($datos);
@@ -1124,7 +976,8 @@ class facturasControlador extends facturasModelo {
 
             while($c = $result->fetch_assoc()){
                 $producto_hijo = (int)$c['productos_id'];
-                $cantidad = $this->convertirMedida($quantity,$medidaName,true);
+                $cantidad = IzzyInventario::decimal(IzzyInventario::convertirSuperior(IzzyInventario::unidades($quantity),$medidaName));
+                if ((float)$cantidad === 0.0) return;
 
                 $this->registrarSalidaHijo(
                     $facturas_id,
@@ -1149,7 +1002,8 @@ class facturasControlador extends facturasModelo {
 
             while($c = $result->fetch_assoc()){
                 $producto_padre = (int)$c['id_producto_superior'];
-                $cantidad = $this->convertirMedida($quantity,$medidaName,false);
+                $cantidad = IzzyInventario::decimal(IzzyInventario::convertirSuperior(IzzyInventario::unidades($quantity),$medidaName));
+                if ((float)$cantidad === 0.0) return;
 
                 $this->registrarSalidaPadre(
                     $facturas_id,
@@ -1166,13 +1020,6 @@ class facturasControlador extends facturasModelo {
         }
     }
 
-    protected function convertirMedida($quantity,$medidaName,$esPadre){
-        if($medidaName === "ton") return $quantity * 2204.623;
-        if($medidaName === "lbs") return $quantity / 2204.623;
-
-        return $quantity;
-    }
-
     protected function registrarSalidaHijo($facturas_id,$producto_id,$clientes_id,$cantidad,$bodega,$empresa_id,$valor){
         $datos = [
             "productos_id" => $producto_id,
@@ -1182,7 +1029,8 @@ class facturasControlador extends facturasModelo {
             "almacen_id"  => $bodega ?: 0,
             "cantidad"    => $cantidad,
             "empresa_id"  => $empresa_id,
-            "documento"   => "Factura ".$facturas_id."_".$valor
+            "documento"   => "Factura ".$facturas_id."_".$valor,
+            "facturas_id" => $facturas_id
         ];
 
         $salidaInventario = facturasModelo::registrar_salida_lote_modelo($datos);
@@ -1352,7 +1200,7 @@ class facturasControlador extends facturasModelo {
         * FACTURA NORMAL CRÉDITO:
         * Solo imprime.
         */
-        return $base."printBill({$facturas_id});window.izzyOfferDocumentShare?.('factura',{$facturas_id},'facturas');".$funcion_pagos.$resetTipo;
+        return $base."printBill({$facturas_id});window.izzyOfferDocumentShare('factura',{$facturas_id},'facturas');".$funcion_pagos.$resetTipo;
     }
 
     /* ===========================
@@ -1364,7 +1212,7 @@ class facturasControlador extends facturasModelo {
         $db = $this->connection();
         try {
             $tablas = $db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('pos_venta_receta','pos_venta_promocion')")->fetch_all(MYSQLI_ASSOC);
+                AND TABLE_NAME IN ('pos_venta_receta','pos_venta_promocion','pos_venta_combo')")->fetch_all(MYSQLI_ASSOC);
             foreach ($tablas as $fila) {
                 $tabla = $fila['TABLE_NAME'];
                 if ($db->execute_query("SELECT 1 FROM $tabla WHERE factura_id=? AND empresa_id=? LIMIT 1",
@@ -1389,7 +1237,7 @@ class facturasControlador extends facturasModelo {
             if (!$borrador) throw new DomainException('La cuenta de Restaurante no está disponible.');
             if ((int)$borrador['number'] > 0 && in_array((int)$borrador['estado'],[1,2,3],true)) {
                 $db->commit();
-                return ['numero'=>(int)$borrador['number'],'total'=>(float)$borrador['importe']];
+                return ['numero'=>(int)$borrador['number'],'total'=>(float)$borrador['importe'],'repetida'=>true];
             }
             if ((int)$borrador['estado'] !== 1) throw new DomainException('La cuenta ya no está abierta.');
 
@@ -1405,27 +1253,34 @@ class facturasControlador extends facturasModelo {
             $composiciones = [];
             if ($db->query("SHOW TABLES LIKE 'pos_venta_combo'")->num_rows) {
                 $composiciones = array_column($db->execute_query(
-                    'SELECT detalle_id,composicion FROM pos_venta_combo WHERE empresa_id=? AND factura_id=? FOR UPDATE',
-                    [$empresa,$factura])->fetch_all(MYSQLI_ASSOC),'composicion','detalle_id');
+                    'SELECT detalle_id,linea,composicion FROM pos_venta_combo WHERE empresa_id=? AND factura_id=? FOR UPDATE',
+                    [$empresa,$factura])->fetch_all(MYSQLI_ASSOC),null,'detalle_id');
             }
-            require_once __DIR__.'/../core/services/IzzyCombosVenta.php';
             $servicioCombo = new IzzyCombosVenta($db,$empresa,$usuario);
             $monto = 0;
             foreach ($lineas as $linea) {
+                $this->detalleVentaInventario = (int)$linea['facturas_detalle_id'];
                 $monto += (float)$linea['precio']*(float)$linea['cantidad'] - (float)$linea['descuento']
                     + (float)$linea['isv_valor'] + (float)$linea['isv_valor1'];
                 if ($linea['linea']) {
                     $cantidad = IzzyInventario::unidades($linea['cantidad']) - IzzyInventario::unidades($linea['consumida']);
                     if ($cantidad > 0) $faltan[] = ['linea'=>$linea['linea'],'cantidad'=>IzzyInventario::decimal($cantidad)];
                 } elseif (isset($composiciones[$linea['facturas_detalle_id']])) {
-                    $combo = json_decode($composiciones[$linea['facturas_detalle_id']],true,64,JSON_THROW_ON_ERROR);
-                    $servicioCombo->consumir($factura,$combo['insumos'],(float)$linea['cantidad']);
+                    $guardado = $composiciones[$linea['facturas_detalle_id']];
+                    $combo = json_decode($guardado['composicion'],true,64,JSON_THROW_ON_ERROR);
+                    $servicioCombo->consumir($factura,$combo['insumos'],(float)$linea['cantidad'],[
+                        'factura_id'=>$factura,'detalle_id'=>$this->detalleVentaInventario,'linea'=>$guardado['linea']
+                    ]);
                 } else {
                     $this->procesarInventario($factura,$datos['clientes_id'],$linea['productos_id'],(float)$linea['cantidad'],
                         $linea['almacen_id'],$empresa,$linea['medida']);
                 }
             }
             if ($faltan) (new IzzyRecetas($db,$empresa,$usuario))->consumirLineasVenta($factura,$faltan);
+            $costos = new IzzyVentaInventario($db,$empresa,$usuario);
+            foreach ($lineas as $linea) {
+                $costos->actualizarCostoLinea($factura,(int)$linea['facturas_detalle_id']);
+            }
 
             $secuencia = $this->obtenerNumeroFactura($empresa,1,$db);
             if ($secuencia['error']) throw new DomainException($secuencia['mensaje']);
@@ -1447,21 +1302,47 @@ class facturasControlador extends facturasModelo {
             throw new RuntimeException('No se pudo emitir la cuenta de Restaurante.');
         } finally {
             $this->conexionVentaReceta = null;
+            $this->detalleVentaInventario = 0;
             $db->close();
         }
     }
 
-    public function agregar_facturas_controlador() {
+    public function agregar_facturas_controlador(bool $movil = false, bool $borrador = false, ?bool $rebajarProforma = null): string|array {
+        $ventaDb = null;
+        $responder = function (array $aviso, array $documento = []) use ($movil): string|array {
+            if (!$movil) return $this->showNotification($aviso);
+            $ok = $aviso['type'] === 'success';
+            return ['success'=>$ok,'estado'=>$ok,'message'=>$aviso['text']] + $documento;
+        };
+        $documento = static function (int $factura, float $total, int $tipo, string $tipoDocumento, bool $inventario, bool $esBorrador = false) use ($movil): array {
+            if (!$movil) return [];
+            $numero = '';
+            if (!$esBorrador) {
+                $db = mainModel::staticConnection();
+                try {
+                    $numero = (string)($db->execute_query(
+                        "SELECT CONCAT(COALESCE(s.prefijo,''), IF(COALESCE(s.relleno,0)>LENGTH(f.number),LPAD(f.number,s.relleno,'0'),f.number))
+                         FROM facturas f LEFT JOIN secuencia_facturacion s USING(secuencia_facturacion_id)
+                         WHERE f.empresa_id=? AND f.facturas_id=?",
+                        [(int)$_SESSION['empresa_id_sd'],$factura])->fetch_row()[0] ?? '');
+                } finally {
+                    $db->close();
+                }
+            }
+            return ['factura_id'=>$factura,'total'=>$total,'numero_factura'=>$numero,
+                'tipo_factura'=>$tipoDocumento === '1' ? 3 : $tipo,'documento_id'=>$tipoDocumento === '1' ? 4 : 1,
+                'bajo_inventario'=>(int)$inventario,'borrador'=>$esBorrador];
+        };
         try {
             // 0) Sesión
             $validacion = mainModel::validarSesion();
 
             if ($validacion['error']) {
-                return mainModel::showNotification([
+                return $responder([
                     "title"   => "Error de sesión",
                     "text"    => $validacion['mensaje'],
                     "type"    => "error",
-                    "funcion" => "window.location.href = '".$validacion['redireccion']."'"
+                    "redirect" => $validacion['redireccion']
                 ]);
             }
 
@@ -1469,11 +1350,11 @@ class facturasControlador extends facturasModelo {
             $mainModel = new mainModel();
             $planConfig = $mainModel->getPlanConfiguracionMainModel();
 
-            if (isset($planConfig['facturas'])) {
+            if (!$borrador && isset($planConfig['facturas'])) {
                 $limite = (int)$planConfig['facturas'];
 
                 if ($limite === 0) {
-                        return mainModel::showNotification([
+                        return $responder([
                         "type"  => "error",
                         "title" => "Acceso restringido",
                         "text"  => "Su plan no incluye la creación de facturas."
@@ -1483,7 +1364,7 @@ class facturasControlador extends facturasModelo {
                 $totalReg = (int)facturasModelo::getTotalFacturasRegistradas();
 
                 if ($totalReg >= $limite) {
-                        return mainModel::showNotification([
+                        return $responder([
                         "type"  => "error",
                         "title" => "Límite alcanzado",
                         "text"  => "Ha excedido el límite mensual de facturas (Máximo: $limite)."
@@ -1498,25 +1379,26 @@ class facturasControlador extends facturasModelo {
             // Proforma
             $tipo_documento_input = isset($_POST['facturas_proforma']) ? intval($_POST['facturas_proforma']) : 0;
             $tipo_documento = ($tipo_documento_input === 1) ? "1" : "0";
+            if ($movil && $tipo_documento === '1') $tipo_factura = 3;
 
             // Inventario:
             // Factura normal/credito: baja siempre.
             // Proforma: baja SOLO si config_id=4 / Activar Rebajar Inventario Proforma = 1.
-            $bajarInventario = true;
+            $bajarInventario = !$borrador;
 
-            if ($tipo_documento === "1") {
-                $bajarInventario = $this->proformaRebajaInventario();
+            if ($tipo_documento === "1" && !$borrador) {
+                $bajarInventario = $this->proformaRebajaInventario() && ($rebajarProforma ?? true);
             }
 
             // 3) Datos base
             $datosBasicos = $this->prepararDatosFactura($tipo_factura,$tipo_documento);
-            $estado_final = $datosBasicos['estado'];
+            $estado_final = $borrador ? 1 : ($movil && $tipo_documento === '1' ? 4 : $datosBasicos['estado']);
 
             // 4) Validación
             $valid = $this->validarDatosFormulario();
 
             if($valid['error']){
-                return mainModel::showNotification($valid['notification']);
+                return $responder($valid['notification']);
             }
 
             // 5) Datos comunes
@@ -1594,18 +1476,14 @@ class facturasControlador extends facturasModelo {
             $idSolicitado = $_POST['facturas_id'] ?? 0;
             $facturas_id = filter_var($idSolicitado === '' ? 0 : $idSolicitado, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]);
             if ($facturas_id === false) throw new RuntimeException('Identificador de factura inválido.');
-            $esBorradorPrevio = false;
             $numeroFactura = null;
 
             if ($facturas_id > 0) {
-                $borrador = $this->ejecutar_consulta_simple_preparada(
-                    'SELECT estado FROM facturas WHERE facturas_id=? AND empresa_id=? LIMIT 1',
+                $facturaDisponible = $this->ejecutar_consulta_simple_preparada(
+                    'SELECT 1 FROM facturas WHERE facturas_id=? AND empresa_id=? LIMIT 1',
                     'ii', [$facturas_id, (int)$datosBasicos['empresa_id']]
-                )->fetch_assoc();
-                if (!$borrador) throw new RuntimeException('La factura indicada no está disponible.');
-                $esBorradorPrevio = (int)$borrador['estado'] === 1;
-            } else {
-                $facturas_id = mainModel::correlativo('facturas_id', 'facturas');
+                )->num_rows;
+                if (!$facturaDisponible) throw new DomainException('La factura indicada no está disponible.');
             }
 
             // 7) Apertura de caja
@@ -1618,7 +1496,7 @@ class facturasControlador extends facturasModelo {
             $apertura = $resultadoApertura ? $resultadoApertura->fetch_assoc() : null;
 
             if (!$apertura || empty($apertura['apertura_id'])) {
-                return mainModel::showNotification([
+                return $responder([
                     "title" => "Caja no aperturada",
                     "text"  => "No se encontró una apertura de caja activa para la fecha ".date('d/m/Y', strtotime($fecha)).". Verifique la caja antes de registrar la factura.",
                     "type"  => "error"
@@ -1631,22 +1509,90 @@ class facturasControlador extends facturasModelo {
             $empresa_id   = $_SESSION['empresa_id_sd'];
             $documento_id = ($tipo_documento === "1") ? "4" : "1";
 
-            $desdeBorrador = $this->requiereEmisionDesdeBorrador($facturas_id,(int)$empresa_id);
+            $desdeBorrador = !$borrador && $this->requiereEmisionDesdeBorrador($facturas_id,(int)$empresa_id);
             if ($desdeBorrador && $tipo_documento !== '0') {
                 throw new DomainException('Las cuentas guardadas de Restaurante se emiten como factura.');
             }
             if (!$desdeBorrador) {
-                $numeroFactura = $this->obtenerNumeroFactura(
-                    $empresa_id,
-                    $documento_id
-                );
+                $ventaDb = $this->connection();
+                $ventaDb->begin_transaction();
+                $this->conexionVentaReceta = $ventaDb;
+                $operacion = (string)($_POST['operacion_emision'] ?? '');
+                $actor = (int)$datosBasicos['usuario'];
+                if ($movil && $operacion === '' && !$facturas_id) {
+                    throw new DomainException('La referencia de emisión es obligatoria.');
+                }
+                if ($operacion !== '') {
+                    if (!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$operacion)) {
+                        throw new DomainException('La referencia de emisión no es válida.');
+                    }
+                    $datosFirma = [
+                        $facturas_id,$clientes_id,$tipo_factura,$tipo_documento,$fecha,$notas,
+                        $_POST['productos_id'],$_POST['quantity'],$_POST['price'],$_POST['discount'] ?? [],
+                        $_POST['bodega'] ?? [],$_POST['medida'] ?? [],$factura_origen_regeneracion,
+                        $exoneracion_orden,$exoneracion_constancia,$exoneracion_sag,$exoneracion_orden_interno
+                    ];
+                    if ($borrador || $movil) array_push($datosFirma,$borrador,$bajarInventario);
+                    $firma = hash('sha256',json_encode($datosFirma,JSON_THROW_ON_ERROR));
+                    $ventaDb->execute_query('INSERT INTO factura_operacion_emision (empresa_id,usuario_id,operacion,firma)
+                        VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE operacion=VALUES(operacion)',
+                        [(int)$empresa_id,$actor,$operacion,$firma]);
+                    $anterior = $ventaDb->execute_query('SELECT factura_id,firma FROM factura_operacion_emision
+                        WHERE empresa_id=? AND usuario_id=? AND operacion=? FOR UPDATE',
+                        [(int)$empresa_id,$actor,$operacion])->fetch_assoc();
+                    if (!hash_equals($anterior['firma'],$firma)) throw new DomainException('La referencia corresponde a otra emisión.');
+                    if ((int)$anterior['factura_id'] > 0) $facturas_id = (int)$anterior['factura_id'];
+                }
+                $yaEmitida = $facturas_id > 0 ? $ventaDb->execute_query(
+                    'SELECT number,estado,importe,usuario FROM facturas WHERE facturas_id=? AND empresa_id=? FOR UPDATE',
+                    [$facturas_id,(int)$empresa_id]
+                )->fetch_assoc() : null;
+                if ($facturas_id && !$yaEmitida) throw new DomainException('El documento no está disponible.');
+                if ($borrador && $yaEmitida && (int)$yaEmitida['estado'] === 1 && (int)$yaEmitida['number'] === 0
+                    && (int)($anterior['factura_id'] ?? 0) === $facturas_id) {
+                    $ventaDb->commit();
+                    return $responder(['type'=>'success','text'=>'El borrador ya estaba guardado.'],
+                        $documento($facturas_id,(float)$yaEmitida['importe'],$tipo_factura,$tipo_documento,false,true));
+                }
+                if ($yaEmitida && !$borrador && (int)$yaEmitida['number'] > 0
+                    && (in_array((int)$yaEmitida['estado'],[1,2,3],true) || ($movil && $tipo_documento === '1' && (int)$yaEmitida['estado'] === 4))) {
+                    $total = (float)$yaEmitida['importe'];
+                    $ventaDb->commit();
+                    return $responder([
+                        'type'=>'success','title'=>'Factura registrada','text'=>'La factura ya estaba emitida.',
+                        'funcion'=>$this->armarFuncionesPostGuardado($facturas_id,$tipo_documento,$tipo_factura,$total,'')
+                    ], $documento($facturas_id,$total,$tipo_factura,$tipo_documento,$bajarInventario));
+                }
+                if ($yaEmitida && ((int)$yaEmitida['estado'] !== 1 || (int)$yaEmitida['number'] !== 0)) {
+                    throw new DomainException('La factura ya no es un borrador abierto.');
+                }
+                if ($borrador && $facturas_id && $this->tabla_combo_facturacion_existe_modelo('factura_restaurante_cuentas')
+                    && $ventaDb->execute_query('SELECT 1 FROM factura_restaurante_cuentas WHERE factura_id=? AND empresa_id=?',
+                        [$facturas_id,(int)$empresa_id])->num_rows) {
+                    throw new DomainException('Edite esta cuenta desde Restaurante.');
+                }
+                if ($borrador && $facturas_id && $this->tabla_combo_facturacion_existe_modelo('pos_venta_receta')
+                    && $ventaDb->execute_query('SELECT 1 FROM pos_venta_receta WHERE factura_id=? AND empresa_id=?',
+                        [$facturas_id,(int)$empresa_id])->num_rows) {
+                    throw new DomainException('Edite la receta de esta cuenta desde Restaurante.');
+                }
+                if ($borrador) {
+                    $secuencia = self::secuenciaFiscalActiva($ventaDb,(int)$empresa_id,(int)$documento_id,true);
+                    if (!$secuencia) throw new DomainException('No hay secuencia de facturación activa para este documento.');
+                    $numeroFactura = ['error'=>false,'data'=>['secuencia_facturacion_id'=>$secuencia['secuencia_facturacion_id'],'numero'=>0]];
+                } else {
+                    $numeroFactura = $this->obtenerNumeroFactura($empresa_id,$documento_id,$ventaDb);
+                }
 
                 if($numeroFactura['error']){
-                    return mainModel::showNotification([
+                    return $responder([
                         "title" => "Error",
                         "text"  => $numeroFactura['mensaje'],
                         "type"  => "error"
                     ]);
+                }
+                if (!$facturas_id) {
+                    $facturas_id = (int)($ventaDb->query('SELECT facturas_id FROM facturas ORDER BY facturas_id DESC LIMIT 1 FOR UPDATE')->fetch_row()[0] ?? 0) + 1;
                 }
             }
 
@@ -1675,12 +1621,18 @@ class facturasControlador extends facturasModelo {
 
             if ($desdeBorrador) {
                 $emision = $this->emitirCuentaPreparada($datosFactura,(int)($_SESSION['users_id_sd'] ?? $_SESSION['user_sd'] ?? 0));
+                if (!empty($emision['repetida'])) {
+                    return $responder([
+                        'type'=>'success','title'=>'Factura registrada','text'=>'La factura ya estaba emitida.',
+                        'funcion'=>$this->armarFuncionesPostGuardado($facturas_id,$tipo_documento,$tipo_factura,$emision['total'],'')
+                    ], $documento($facturas_id,$emision['total'],$tipo_factura,$tipo_documento,$bajarInventario));
+                }
                 $totales = ['total_despues_isv'=>$emision['total']];
             } else {
-                $okHead = facturasModelo::guardar_facturas_modelo($datosFactura);
+                $okHead = facturasModelo::guardar_facturas_modelo($datosFactura,$ventaDb);
 
                 if(!$okHead){
-                    return mainModel::showNotification([
+                    return $responder([
                         "title" => "Error",
                         "text"  => "No hemos podido procesar su solicitud",
                         "type"  => "error"
@@ -1688,6 +1640,7 @@ class facturasControlador extends facturasModelo {
                 }
 
                 // 10) Detalle + totales + inventario según corresponda
+                $this->conservarComboBorrador = $borrador && $tipo_documento === '0';
                 $totales = $this->procesarDetalleFactura(
                     $facturas_id,
                     $clientes_id,
@@ -1697,15 +1650,22 @@ class facturasControlador extends facturasModelo {
                     $bajarInventario,
                     $tipo_documento
                 );
+                if (!$this->detallesEmisionUtilizados) throw new DomainException('La factura requiere un detalle válido.');
+                $marcas = implode(',',array_fill(0,count($this->detallesEmisionUtilizados),'?'));
+                $ventaDb->execute_query("DELETE FROM facturas_detalles WHERE facturas_id=? AND facturas_detalle_id NOT IN ($marcas)",
+                    [$facturas_id,...$this->detallesEmisionUtilizados]);
+
+                if ($borrador && $this->tabla_combo_facturacion_existe_modelo('pos_venta_combo')) {
+                    $ventaDb->execute_query("DELETE FROM pos_venta_combo WHERE empresa_id=? AND factura_id=? AND detalle_id NOT IN ($marcas)",
+                        [(int)$empresa_id,$facturas_id,...$this->detallesEmisionUtilizados]);
+                }
 
                 // 11) Actualizar importe real
-                $okImporte = facturasModelo::actualizar_factura_importe([
-                    "facturas_id" => $facturas_id,
-                    "importe"     => $totales['total_despues_isv']
-                ]);
+                $okImporte = $ventaDb->execute_query('UPDATE facturas SET importe=? WHERE facturas_id=? AND empresa_id=?',
+                    [$totales['total_despues_isv'],$facturas_id,(int)$empresa_id]);
 
                 if(!$okImporte){
-                    return mainModel::showNotification([
+                    return $responder([
                         "title" => "Error",
                         "text"  => "Error al actualizar el importe de la factura",
                         "type"  => "error"
@@ -1726,7 +1686,7 @@ class facturasControlador extends facturasModelo {
                     );
 
                     if(!$okProforma){
-                            return mainModel::showNotification([
+                            return $responder([
                             "title" => "Error",
                             "text"  => "Error al registrar la proforma en facturas_proforma",
                             "type"  => "error"
@@ -1737,7 +1697,7 @@ class facturasControlador extends facturasModelo {
                 // 13) CxC
                 $estado_cuenta = 1;
 
-                $okCxC = $this->guardarCuentaPorCobrar(
+                $okCxC = $borrador || ($movil && $tipo_documento === '1') || $this->guardarCuentaPorCobrar(
                     $clientes_id,
                     $facturas_id,
                     $fecha,
@@ -1746,15 +1706,39 @@ class facturasControlador extends facturasModelo {
                     $tipo_factura,
                     $datosBasicos['usuario'],
                     $fecha_registro,
-                    $datosBasicos['empresa_id']
+                    $datosBasicos['empresa_id'],
+                    $ventaDb
                 );
 
                 if(!$okCxC){
-                    return mainModel::showNotification([
+                    return $responder([
                         "title" => "Error",
                         "text"  => "Error al registrar la cuenta por cobrar",
                         "type"  => "error"
                     ]);
+                }
+                if ($operacion !== '') {
+                    $ventaDb->execute_query('UPDATE factura_operacion_emision SET factura_id=?
+                        WHERE empresa_id=? AND usuario_id=? AND operacion=?',
+                        [$facturas_id,(int)$empresa_id,$actor,$operacion]);
+                }
+                $ventaDb->commit();
+                $ventaDb->close();
+                $ventaDb = null;
+                $this->conexionVentaReceta = null;
+                if ($borrador) {
+                    return $responder([
+                        'type'=>'success','title'=>'Registro almacenado','text'=>'Factura en borrador registrada.',
+                        'form'=>'invoice-form',
+                        'funcion'=>'limpiarTablaFactura();getCajero();getConsumidorFinal();validarAperturaCajaUsuario();cleanFooterValueBill();resetRow();'
+                    ], $documento($facturas_id,(float)$totales['total_despues_isv'],$tipo_factura,$tipo_documento,false,true));
+                }
+                foreach ($this->preciosPendientesEmision as $precio) {
+                    try {
+                        $this->registrarCambioPrecio(...$precio);
+                    } catch (Throwable $error) {
+                        error_log('IZZY: no se pudo registrar la referencia de precio de la factura '.$facturas_id);
+                    }
                 }
             }
 
@@ -1796,6 +1780,11 @@ class facturasControlador extends facturasModelo {
                 );
             }
 
+            if ($movil) {
+                return $responder(['type'=>'success','text'=>'La factura se registró correctamente.'],
+                    $documento($facturas_id,(float)$totales['total_despues_isv'],$tipo_factura,$tipo_documento,$bajarInventario));
+            }
+
             // 14) Pagos múltiples
             $funcion_pagos = "";
 
@@ -1819,7 +1808,7 @@ class facturasControlador extends facturasModelo {
                 $funcion_pagos
             );
 
-            return mainModel::showNotification([
+            return $responder([
                 "type"    => "success",
                 "title"   => "Registro almacenado",
                 "text"    => "El registro se ha almacenado correctamente",
@@ -1827,251 +1816,30 @@ class facturasControlador extends facturasModelo {
                 "funcion" => $funcion
             ]);
 
-        } catch (Exception $e) {
-            if (isset($numeroFactura['data']['numero'])) {
-                $numero = $numeroFactura['data']['numero'];
-                $conexion = mainModel::connection();
-                $stmt = $conexion->prepare("INSERT IGNORE INTO secuencia_factura_fallida (empresa_id, documento_id, numero) VALUES (?, ?, ?)");
-                $documento_id_fallido = isset($documento_id) ? (int)$documento_id : 1;
-                $empresa_ctx = isset($_SESSION['empresa_id_sd']) ? (int)$_SESSION['empresa_id_sd'] : 0;
-                $stmt->bind_param("iii", $empresa_ctx, $documento_id_fallido, $numero);
-                $stmt->execute();
-                $stmt->close();
-            }
-
+        } catch (Throwable $e) {
             error_log("Error en agregar_facturas_controlador: ".$e->getMessage());
 
-            return mainModel::showNotification([
+            return $responder([
                 "title" => "Error",
-                "text"  => "Ocurrió un error al procesar la factura: ".$e->getMessage(),
+                "text"  => $movil && !($e instanceof DomainException)
+                    ? "No se pudo procesar la factura." : "Ocurrió un error al procesar la factura: ".$e->getMessage(),
                 "type"  => "error"
             ]);
+        } finally {
+            if ($ventaDb) {
+                $ventaDb->rollback();
+                $ventaDb->close();
+            }
+            $this->conexionVentaReceta = null;
+            $this->detalleVentaInventario = 0;
+            $this->detallesEmisionUtilizados = [];
+            $this->preciosPendientesEmision = [];
+            $this->conservarComboBorrador = false;
         }
     }
 
-    /* ===========================
-     * AGREGAR FACTURAS (BORRADOR)
-     * =========================== */
-    public function agregar_facturas_open_controlador() {
-        if(!isset($_SESSION['user_sd'])) session_start(['name'=>'SD']);
-
-        // 1) Validar sesión
-        $validacion = mainModel::validarSesion();
-
-        if ($validacion['error']) {
-            return mainModel::showNotification([
-                "title"   => "Error de sesión",
-                "text"    => $validacion['mensaje'],
-                "type"    => "error",
-                "funcion" => "window.location.href = '".$validacion['redireccion']."'"
-            ]);
-        }
-
-        // 2) Normalización UI: 1=contado, 0=crédito -> backend: 1/2
-        $tipo_factura_input = isset($_POST['facturas_activo']) ? (int)$_POST['facturas_activo'] : 1;
-        $tipo_factura = ($tipo_factura_input === 1) ? 1 : 2;
-
-        // Proforma en borrador
-        $tipo_documento_input = isset($_POST['facturas_proforma']) ? (int)$_POST['facturas_proforma'] : 0;
-        $tipo_documento = ($tipo_documento_input === 1) ? "1" : "0";
-
-        // Inventario en borrador:
-        // Una factura en borrador NO debe rebajar inventario.
-        // El inventario se rebaja hasta que el documento se confirma/guarda como factura real.
-        // Esto evita que productos queden descontados por ventas no confirmadas.
-        $bajarInventario = false;
-
-        // 3) Datos base
-        $datosBasicos = $this->prepararDatosFactura($tipo_factura, $tipo_documento);
-        $estado_borrador = 1;
-
-        // 4) Validación mínima
-        $valid = $this->validarDatosFormulario();
-
-        if($valid['error']) {
-            return mainModel::showNotification($valid['notification']);
-        }
-
-        // 5) Datos comunes
-        $clientes_id    = $_POST['cliente_id'];
-        $colaborador_id = $_POST['colaborador_id'];
-        $notas          = mainModel::cleanString($_POST['notesBill']);
-        $fecha          = $_POST['fecha'];
-        $fecha_dolar    = $_POST['fecha_dolar'];
-        $fecha_registro = date("Y-m-d H:i:s");
-
-        // Exoneración
-        $exoneracion_orden         = $_POST['exoneracion_orden'] ?? null;
-        $exoneracion_constancia    = $_POST['exoneracion_constancia'] ?? null;
-        $exoneracion_sag           = $_POST['exoneracion_sag'] ?? null;
-        $exoneracion_orden_interno = $_POST['exoneracion_orden_interno'] ?? null;
-
-        // correlativo y bandera de edición
-        $facturas_id = empty($_POST['facturas_id']) ? mainModel::correlativo("facturas_id","facturas") : $_POST['facturas_id'];
-        $Existe = !empty($_POST['facturas_id']);
-
-        // 6) Transacción
-        $cn = mainModel::connection();
-        $cn->begin_transaction();
-
-        try {
-            // 6.1) Apertura de caja
-            $resultadoApertura = facturasModelo::getAperturaIDModelo([
-                "colaboradores_id" => $datosBasicos['usuario'],
-                "fecha"            => $fecha,
-                "estado"           => 1
-            ]);
-
-            $apertura = $resultadoApertura ? $resultadoApertura->fetch_assoc() : null;
-
-            if (!$apertura || empty($apertura['apertura_id'])) {
-                return mainModel::showNotification([
-                    "title" => "Caja no aperturada",
-                    "text"  => "No se encontró una apertura de caja activa para la fecha ".date('d/m/Y', strtotime($fecha)).". Verifique la caja antes de guardar la factura.",
-                    "type"  => "error"
-                ]);
-            }
-
-            $apertura_id = (int)$apertura['apertura_id'];
-
-            // 6.2) Obtener secuencia activa sin consumir número
-            $documento_id = $datosBasicos['documento_id'];
-            $sec_id = null;
-
-            $stmtSec = $cn->prepare("
-                SELECT secuencia_facturacion_id 
-                FROM secuencia_facturacion 
-                WHERE empresa_id = ? AND documento_id = ? AND activo = 1
-                LIMIT 1
-            ");
-
-            $empresa_id = (int)$datosBasicos['empresa_id'];
-            $doc_id_int = (int)$documento_id;
-
-            $stmtSec->bind_param("ii", $empresa_id, $doc_id_int);
-            $stmtSec->execute();
-            $resSec = $stmtSec->get_result();
-
-            if ($resSec->num_rows === 0) {
-                $stmtSec->close();
-                $cn->rollback();
-
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => "No hay secuencia de facturación activa para este documento.",
-                    "type"  => "error"
-                ]);
-            }
-
-            $sec_id = (int)$resSec->fetch_assoc()['secuencia_facturacion_id'];
-            $stmtSec->close();
-
-            // 6.3) Guardar encabezado
-            $datosFactura = [
-                "facturas_id"               => $facturas_id,
-                "clientes_id"               => $clientes_id,
-                "secuencia_facturacion_id"  => $sec_id,
-                "apertura_id"               => $apertura_id,
-                "tipo_factura"              => $tipo_factura,
-                "numero"                    => 0,
-                "colaboradores_id"          => $colaborador_id,
-                "importe"                   => 0,
-                "notas"                     => $notas,
-                "fecha"                     => $fecha,
-                "estado"                    => $estado_borrador,
-                "usuario"                   => $datosBasicos['usuario'],
-                "fecha_registro"            => $fecha_registro,
-                "empresa"                   => $empresa_id,
-                "fecha_dolar"               => $fecha_dolar,
-                "exoneracion_orden"         => $exoneracion_orden,
-                "exoneracion_constancia"    => $exoneracion_constancia,
-                "exoneracion_sag"           => $exoneracion_sag,
-                "exoneracion_orden_interno" => $exoneracion_orden_interno,
-            ];
-
-            facturasModelo::guardar_facturas_modelo($datosFactura);
-
-            // 6.4) Detalle + totales
-            // En borrador también se respeta la regla de ISV por proforma:
-            // config Activar ISV Proforma = 1 calcula ISV; = 2 fuerza ISV 0.
-            $totales = $this->procesarDetalleFactura(
-                $facturas_id,
-                $clientes_id,
-                $fecha,
-                $fecha_registro,
-                $empresa_id,
-                $bajarInventario,
-                $tipo_documento
-            );
-
-            // 6.5) Actualizar importe
-            $okImporte = facturasModelo::actualizar_factura_importe([
-                "facturas_id" => $facturas_id,
-                "importe"     => $totales['total_despues_isv']
-            ]);
-
-            if(!$okImporte){
-                $cn->rollback();
-
-                return mainModel::showNotification([
-                    "title" => "Error",
-                    "text"  => "Error al actualizar el importe de la factura (borrador)",
-                    "type"  => "error"
-                ]);
-            }
-
-            // 6.6) Si el borrador es Proforma, registrar/actualizar también en facturas_proforma
-            if ($tipo_documento === "1") {
-                $okProforma = $this->guardarFacturaProformaRelacion(
-                    $facturas_id,
-                    $clientes_id,
-                    $sec_id,
-                    0,
-                    $totales['total_despues_isv'],
-                    $datosBasicos['usuario'],
-                    $empresa_id,
-                    $fecha_registro
-                );
-
-                if(!$okProforma){
-                    $cn->rollback();
-
-                    return mainModel::showNotification([
-                        "title" => "Error",
-                        "text"  => "Error al registrar la proforma en facturas_proforma (borrador)",
-                        "type"  => "error"
-                    ]);
-                }
-            }
-
-            // 6.7) Borrador: NO CxC
-
-            // 6.8) Commit
-            $cn->commit();
-
-            // 6.8) UI
-            $tipo_txt = ($tipo_factura === 1 ? 'contado' : 'crédito');
-            $funcion = "limpiarTablaFactura();getCajero();getConsumidorFinal();validarAperturaCajaUsuario();cleanFooterValueBill();resetRow();";
-
-            return mainModel::showNotification([
-                "type"    => "success",
-                "title"   => "Registro almacenado",
-                "text"    => "Factura en borrador registrada al {$tipo_txt}",
-                "form"    => "invoice-form",
-                "funcion" => $funcion
-            ]);
-
-        } catch (Exception $e) {
-            if(isset($cn)) $cn->rollback();
-
-            error_log("Error en agregar_facturas_open_controlador: ".$e->getMessage());
-
-            return mainModel::showNotification([
-                "title" => "Error",
-                "text"  => "Ocurrió un error al procesar la factura en borrador: ".$e->getMessage(),
-                "type"  => "error"
-            ]);
-        }
+    public function agregar_facturas_open_controlador(): string {
+        return $this->agregar_facturas_controlador(false,true);
     }
 
     /* ===========================

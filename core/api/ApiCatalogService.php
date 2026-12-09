@@ -54,5 +54,86 @@ final class IzzyApiCatalogService
         return $encabezado;
     }
 
+
+    public function buscarDocumentoOperativo(string $tipo, string $texto): array
+    {
+        if (($this->empresa ?? 0) < 1) throw new DomainException('Empresa no autorizada.');
+        $texto = trim($texto);
+        if ($texto === '' || mb_strlen($texto) > 100) return [];
+        $pattern = '%'.strtr($texto, ['!'=>'!!', '%'=>'!%', '_'=>'!_']).'%';
+        switch ($tipo) {
+            case 'factura':
+                $sql = "SELECT f.facturas_id, f.number, f.fecha, f.estado, f.importe,
+                    CONCAT(COALESCE(s.prefijo,''),LPAD(f.number,COALESCE(NULLIF(s.relleno,0),8),'0')) folio
+                    FROM facturas f LEFT JOIN secuencia_facturacion s ON s.secuencia_facturacion_id=f.secuencia_facturacion_id AND s.empresa_id=f.empresa_id
+                    WHERE f.empresa_id=? AND f.number>0 AND (CAST(f.number AS CHAR)=? OR CONCAT(COALESCE(s.prefijo,''),LPAD(f.number,COALESCE(NULLIF(s.relleno,0),8),'0'))=?)
+                    ORDER BY f.fecha DESC LIMIT 5";
+                $args = [$this->empresa, $texto, $texto];
+                break;
+            case 'cliente':
+                $sql = "SELECT c.clientes_id, c.nombre, c.estado FROM clientes c
+                    WHERE EXISTS(SELECT 1 FROM facturas f WHERE f.clientes_id=c.clientes_id AND f.empresa_id=?)
+                    AND (CAST(c.clientes_id AS CHAR)=? OR c.nombre LIKE ? ESCAPE '!') ORDER BY c.nombre LIMIT 5";
+                $args = [$this->empresa, $texto, $pattern];
+                break;
+            case 'producto':
+                $sql = "SELECT p.productos_id, p.barCode, p.nombre, p.estado, p.almacen_id, p.precio_venta
+                    FROM productos p WHERE p.empresa_id=? AND (p.barCode=? OR p.nombre LIKE ? ESCAPE '!')
+                    ORDER BY p.nombre LIMIT 5";
+                $args = [$this->empresa, $texto, $pattern];
+                break;
+            default:
+                throw new InvalidArgumentException('Consulta no permitida.');
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->bind_param('iss', ...$args);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    public function facturaOperativa(int $id): array
+    {
+        if (($this->empresa ?? 0) < 1 || $id < 1) throw new OutOfBoundsException();
+        $stmt = $this->db->prepare("SELECT f.facturas_id,f.number,f.fecha,f.estado,f.importe,f.clientes_id,
+                c.nombre AS cliente_vinculado
+            FROM facturas f LEFT JOIN clientes c ON c.clientes_id=f.clientes_id
+            WHERE f.empresa_id=? AND f.facturas_id=? AND f.number>0 LIMIT 1");
+        $stmt->bind_param('ii', $this->empresa, $id);
+        $stmt->execute();
+        $factura = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$factura) throw new OutOfBoundsException();
+        $stmt = $this->db->prepare("SELECT COUNT(*) cantidad, COALESCE(SUM(importe),0) total
+            FROM pagos WHERE empresa_id=? AND facturas_id=? AND estado=1");
+        $stmt->bind_param('ii', $this->empresa, $id);
+        $stmt->execute();
+        $factura['pagos'] = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $stmt = $this->db->prepare("SELECT saldo FROM cobrar_clientes
+            WHERE empresa_id=? AND facturas_id=? AND clientes_id=? ORDER BY cobrar_clientes_id DESC LIMIT 1");
+        $stmt->bind_param('iii', $this->empresa, $id, $factura['clientes_id']);
+        $stmt->execute();
+        $factura['saldo'] = $stmt->get_result()->fetch_assoc()['saldo'] ?? null;
+        $stmt->close();
+        return $factura;
+    }
+
+    public function existenciaOperativa(int $producto, int $bodega): ?array
+    {
+        if (($this->empresa ?? 0) < 1 || $producto < 1 || $bodega < 1) return null;
+        $stmt = $this->db->prepare("SELECT a.nombre, SUM(m.cantidad_entrada-m.cantidad_salida) existencia
+            FROM almacen a JOIN productos p ON p.empresa_id=a.empresa_id AND p.productos_id=? AND p.estado=1
+            LEFT JOIN movimientos m ON m.empresa_id=a.empresa_id AND m.almacen_id=a.almacen_id AND m.productos_id=p.productos_id
+            WHERE a.empresa_id=? AND a.almacen_id=? AND a.estado=1 GROUP BY a.almacen_id,a.nombre");
+        $stmt->bind_param('iii', $producto, $this->empresa, $bodega);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
+    }
+
     public function __destruct(){if(isset($this->db))$this->db->close();}
 }

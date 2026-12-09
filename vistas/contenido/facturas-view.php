@@ -6,6 +6,8 @@
                 <i class="fas fa-file-invoice fa-lg mr-1"></i>
                 Facturas</span>
                 <?php require __DIR__ . "/../plantilla/modulos/cupoPlan.php"; ?>
+                <span hidden data-izzy-nivo-module="facturas"></span>
+
             </div>
             <div class="card-body">
                 <form class="FormularioAjax" id="invoice-form" data-izzy-guard method="POST" action="" data-form="" autocomplete="off" enctype="multipart/form-data">

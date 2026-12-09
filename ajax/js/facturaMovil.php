@@ -1,4 +1,4 @@
-<script>
+<?php if (empty($izzyScriptExterno)) echo '<script>'; ?>
 // facturaMovil.js
 // =======================================
 // VISTA: Facturación Móvil
@@ -10,6 +10,10 @@ $(() => {
   // ===============================
   let productosAgregados = [];        // Array para almacenar productos agregados a la factura
   let currentFacturaId = null;        // ID de la factura actual en proceso
+  let borradorFacturaId = 0;
+  let contenidoBorrador = '';
+  let operacionFactura = null;
+  let escrituraFacturaEnCurso = false;
   let secuenciaFactura = null;        // Secuencia de facturación del SAR
   let facturasDisponibles = 0;        // Número de facturas disponibles del SAR
   let lastState = null;               // Último estado del contador de facturas (para no repintar)
@@ -18,6 +22,7 @@ $(() => {
   let cajaAbierta = false;            // Estado de la caja (abierta/cerrada)
   let aperturaInfo = null;            // Información de apertura de caja
   let configProformaActiva = false;   // Config: permite mostrar proforma
+  let configProformaAplicaISV = false;
   let configProformaRebajarInventario = false; // Config: marcar por defecto rebajar inventario en proforma
   let currentProductPriceIndex = null; // Índice actual para editar precio
   let cacheISVFacturaMovil = {};
@@ -181,6 +186,7 @@ $(() => {
   // ===============================
   $('#agregar-producto').click(agregarProducto);
   $('#procesar-factura-top, #procesar-factura-bottom').click(procesarFactura);
+  $('#guardar-borrador-movil').click(e => procesarFactura(e,true));
   $('#cancelar-factura-top, #cancelar-factura-bottom').click(cancelarFactura);
   $('#efectivo-pago, #transferencia-pago, #tarjeta-pago').on('input', calcularCambio);
   $('#registrar-pago').click(registrarPago);
@@ -196,6 +202,8 @@ $(() => {
       $('#proforma').prop('checked', false);
     }
     actualizarOpcionesProforma();
+    actualizarListaProductos();
+    calcularTotales();
   });
 
   // Cuando marca Proforma, se desmarcan Contado y Crédito
@@ -213,6 +221,8 @@ $(() => {
     }
 
     actualizarOpcionesProforma();
+    actualizarListaProductos();
+    calcularTotales();
   });
 
   $('#proforma-bajar-inventario').on('change', function () {
@@ -251,6 +261,7 @@ $(() => {
       dataType: 'json',
       success: function (resp) {
         configProformaActiva = !!(resp && Number(resp.proforma_activa) === 1);
+        configProformaAplicaISV = resp?.proforma_aplica_isv === true;
         configProformaRebajarInventario = !!(resp && Number(resp.proforma_rebajar_inventario) === 1);
 
         if (configProformaActiva) {
@@ -277,9 +288,14 @@ $(() => {
         }
 
         actualizarOpcionesProforma();
+        if (productosAgregados.length) {
+          actualizarListaProductos();
+          calcularTotales();
+        }
       },
       error: function () {
         configProformaActiva = false;
+        configProformaAplicaISV = false;
         configProformaRebajarInventario = false;
 
         $('#proforma').prop('checked', false).prop('disabled', true);
@@ -447,6 +463,7 @@ $(() => {
 
     $('#agregar-producto').prop('disabled', disable);
     $('#procesar-factura-top, #procesar-factura-bottom').prop('disabled', disable);
+    $('#guardar-borrador-movil').prop('disabled', disable || escrituraFacturaEnCurso);
     $('#cancelar-factura-top, #cancelar-factura-bottom').prop('disabled', !cajaAbierta);
 
     $('#cliente-select, #vendedor-select, #producto-select, #cantidad, #descuento, #codigo-barra, #notas')
@@ -753,7 +770,7 @@ $(() => {
     const productoId   = $opt.val();
     const productoText = $opt.text();
     const precio       = parseFloat($opt.data('precio'));
-    const cantidad     = parseInt($('#cantidad').val()) || 1;
+    const cantidad     = Number($('#cantidad').val());
     const descuento    = parseFloat($('#descuento').val()) || 0;
 
     // Nuevos data-* desde getProductos.php
@@ -764,6 +781,10 @@ $(() => {
 
     if (!productoId) {
       showNotify("warning", "Advertencia", "Seleccione un producto");
+      return;
+    }
+    if (!Number.isFinite(cantidad) || cantidad < 0.000001) {
+      showNotify("warning", "Cantidad inválida", "Indique una cantidad mayor a cero.");
       return;
     }
 
@@ -820,6 +841,11 @@ $(() => {
     $('#codigo-barra').val('').focus();
   }
 
+  function importeISVLinea(producto, base) {
+    if (configProformaActiva && $('#proforma').is(':checked') && !configProformaAplicaISV) return 0;
+    return Math.round((base * (producto.isvRate || 0) + Number.EPSILON) * 100) / 100;
+  }
+
   function actualizarListaProductos() {
     const $container = $('#productos-agregados');
     $container.empty();
@@ -840,7 +866,7 @@ $(() => {
 
       const baseLinea = (producto.precio * producto.cantidad) - producto.descuento;
       const subtotal = baseLinea < 0 ? 0 : baseLinea;
-      const isvTotal = (producto.isvRate || 0) > 0 ? (subtotal * (producto.isvRate || 0)) : 0;
+      const isvTotal = importeISVLinea(producto, subtotal);
       producto.isv = (producto.isvRate || 0) > 0 ? (producto.precio * producto.isvRate) : 0;
 
       $container.append(`
@@ -863,7 +889,7 @@ $(() => {
                   <button class="btn btn-outline-secondary btn-sm btn-cantidad-minus" type="button" data-index="${index}">
                     <i class="fas fa-minus"></i>
                   </button>
-                  <input type="number" class="form-control text-center input-cantidad mx-1" value="${producto.cantidad}" min="1" data-index="${index}" style="width: 50px;">
+                  <input type="number" class="form-control text-center input-cantidad mx-1" value="${producto.cantidad}" min="0.000001" step="0.000001" data-index="${index}" style="width: 50px;">
                   <button class="btn btn-outline-secondary btn-sm btn-cantidad-plus" type="button" data-index="${index}">
                     <i class="fas fa-plus"></i>
                   </button>
@@ -954,7 +980,8 @@ $(() => {
     $(document).off('click', '.btn-cantidad-minus').on('click', '.btn-cantidad-minus', function () {
       const idx = Number($(this).data('index'));
       if (!isNaN(idx) && productosAgregados[idx]) {
-        productosAgregados[idx].cantidad = Math.max(1, (productosAgregados[idx].cantidad || 1) - 1);
+        const cantidad = productosAgregados[idx].cantidad;
+        if (cantidad > 1) productosAgregados[idx].cantidad = Number((cantidad - 1).toFixed(6));
         actualizarListaProductos();
         calcularTotales();
       }
@@ -963,19 +990,22 @@ $(() => {
     $(document).off('click', '.btn-cantidad-plus').on('click', '.btn-cantidad-plus', function () {
       const idx = Number($(this).data('index'));
       if (!isNaN(idx) && productosAgregados[idx]) {
-        productosAgregados[idx].cantidad = (productosAgregados[idx].cantidad || 1) + 1;
+        productosAgregados[idx].cantidad = Number((productosAgregados[idx].cantidad + 1).toFixed(6));
         actualizarListaProductos();
         calcularTotales();
       }
     });
 
     // Cambiar cantidad editando el input
-    $(document).off('input', '.input-cantidad').on('input', '.input-cantidad', function () {
+    $(document).off('change', '#productos-agregados .input-cantidad').on('change', '#productos-agregados .input-cantidad', function () {
       const idx = Number($(this).data('index'));
-      let val = parseInt($(this).val(), 10);
-      if (isNaN(val) || val < 1) val = 1;
-      if (!isNaN(idx) && productosAgregados[idx]) {
-        productosAgregados[idx].cantidad = val;
+      const val = Number($(this).val());
+      if (productosAgregados[idx]) {
+        if (!Number.isFinite(val) || val < 0.000001) {
+          $(this).val(productosAgregados[idx].cantidad);
+          return;
+        }
+        productosAgregados[idx].cantidad = Number(val.toFixed(6));
         actualizarListaProductos();
         calcularTotales();
       }
@@ -991,7 +1021,6 @@ $(() => {
 
     productosAgregados.forEach(producto => {
       producto.precio    = parseFloat(producto.precio || 0);
-      producto.cantidad  = parseInt(producto.cantidad || 1, 10);
       producto.descuento = parseFloat(producto.descuento || 0);
       producto.isvRate   = parseFloat(producto.isvRate || 0);
       producto.isvId     = parseInt(producto.isvId || 0, 10);
@@ -1004,7 +1033,7 @@ $(() => {
       subtotalNeto += baseISV;
       totalDescuento += producto.descuento;
 
-      const isvLinea = producto.isvRate > 0 ? (baseISV * producto.isvRate) : 0;
+      const isvLinea = importeISVLinea(producto, baseISV);
 
       if (producto.isvId === 1) {
         isv15 += isvLinea;
@@ -1033,8 +1062,9 @@ $(() => {
     $('#total').text(`L. ${formatter.format(total)}`);
   }
 
-  function procesarFactura(e) {
+  function procesarFactura(e, guardarBorrador = false) {
     e.preventDefault();
+    if (escrituraFacturaEnCurso) return;
 
     if (!cajaAbierta) {
       showNotify("warning", "Caja cerrada", "No puedes procesar facturas sin aperturar caja");
@@ -1084,7 +1114,26 @@ $(() => {
       // secuencia_facturacion_id opcional
     };
 
-    showNotify("info", "Procesando factura", "Por favor espere...", true);
+    const contenido = JSON.stringify(datos);
+    if (!guardarBorrador && borradorFacturaId && contenido !== contenidoBorrador) {
+      showNotify("info", "Borrador modificado", "Guarde el borrador actualizado antes de registrar la factura.");
+      return;
+    }
+    if (guardarBorrador && borradorFacturaId && contenido === contenidoBorrador) {
+      showNotify("info", "Borrador guardado", "El documento ya contiene estos datos.");
+      return;
+    }
+    datos.facturaId = borradorFacturaId;
+    datos.borrador = guardarBorrador;
+    const referencia = JSON.stringify(datos);
+    if (operacionFactura?.referencia !== referencia) {
+      operacionFactura = {referencia, id: crypto.randomUUID()};
+    }
+    datos.operacion = operacionFactura.id;
+    escrituraFacturaEnCurso = true;
+    const acciones = $('#procesar-factura-top, #procesar-factura-bottom, #guardar-borrador-movil, #cancelar-factura-top, #cancelar-factura-bottom');
+    acciones.prop('disabled', true);
+    showNotify("info", guardarBorrador ? "Guardando borrador" : "Procesando factura", "Por favor espere...", true);
 
     $.ajax({
       url: '<?php echo SERVERURL;?>core/facturas/facturaMovil.php?procesarFactura=1',
@@ -1094,6 +1143,12 @@ $(() => {
       contentType: 'application/json',
       success: function (response) {
         if (response.estado || response.success) {
+          if (response.borrador) {
+            borradorFacturaId = response.factura_id;
+            contenidoBorrador = contenido;
+            showNotify("success", "Borrador guardado", "Puede continuar editando o registrar la factura.");
+            return;
+          }
           currentFacturaId = response.factura_id;
 
           if (tipoFactura === 1) {
@@ -1125,6 +1180,10 @@ $(() => {
       },
       error: function (xhr) {
         showNotify("error", "Error", (xhr.responseJSON && xhr.responseJSON.message) || 'Error al procesar la factura');
+      },
+      complete: function () {
+        escrituraFacturaEnCurso = false;
+        acciones.prop('disabled', !cajaAbierta);
       }
     });
   }
@@ -1358,6 +1417,9 @@ $(() => {
   function resetearFormulario() {
     productosAgregados = [];
     currentFacturaId = null;
+    borradorFacturaId = 0;
+    contenidoBorrador = '';
+    operacionFactura = null;
 
     $('#cliente-select, #vendedor-select, #producto-select').val('').selectpicker('refresh');
     $('#cantidad').val(1);
@@ -1532,7 +1594,7 @@ $(() => {
     const nuevoPrecio = parseFloat($('#nuevo-precio-producto').val()) || 0;
 
     if (index !== null && productosAgregados[index] && nuevoPrecio > 0) {
-      const cantidad = parseInt(productosAgregados[index].cantidad || 1, 10);
+      const cantidad = productosAgregados[index].cantidad;
       const isvRate = parseFloat(productosAgregados[index].isvRate || 0);
       let isvId = parseInt(productosAgregados[index].isvId || 0, 10);
       const descuento = parseFloat(productosAgregados[index].descuento || 0);
@@ -1613,4 +1675,4 @@ $(() => {
   // ===============================
   // (Ninguno: tus globales showNotify/getCajero ya existen)
 });
-</script>
+<?php if (empty($izzyScriptExterno)) echo '</script>'; ?>

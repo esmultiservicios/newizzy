@@ -104,9 +104,21 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.0.16. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.1.0. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
+
+## Motor comercial y relaciones de inventario heredadas
+
+- Facturación Empresarial de escritorio, Facturación Empresarial móvil y Facturación Restaurante POS deben usar los mismos servicios de composición, emisión, inventario, costos, impuestos y trazabilidad. Conserva el contrato y la interfaz de cada modalidad. Verifica las tres por separado con individuales, combos, compuestos, borradores, emisión y reintentos sin movimientos duplicados.
+- Mantén la misma cobertura en las fases de recetas, personalización, extras, promociones, descuentos, anulaciones y devoluciones. Una prueba de escritorio no acredita el recorrido móvil o POS.
+- Mantén Producto Superior disponible mientras Compras, Facturación, Productos o los listados de inventario y cotización dependan de `productos.id_producto_superior`. Usa Combos y Recetas para composiciones nuevas y conserva la venta individual de componentes.
+- Antes de sustituir una relación de Superior, clasifícala por empresa, producto, dirección y unidad. Identifica las conversiones de saldo y los casos reales de consumo. Reconcilia cantidades decimales, almacenes, lotes y costos en una copia aislada, incluidas compras de contado y crédito, emisión y lecturas dependientes. Conserva los identificadores y los movimientos anteriores. Retira el campo únicamente después de conciliar los resultados y verificar un procedimiento de vuelta al comportamiento heredado.
+- Al validar un bloque de trazabilidad, prueba respaldo y restauración, dos ejecuciones de la actualización y un alta limpia. Verifica motores, columnas, índices y restricciones. Limita el bloque `motor-comercial-trazabilidad` a los esquemas cliente de IZZY.
+- Mantén las cantidades de compra, lotes y movimientos como decimales de seis posiciones. Usa la conversión de Superior compartida con Facturación y calcula cada relación desde la cantidad original. Comprueba contado, crédito, entradas con y sin lote y las tres modalidades de facturación. Conserva costo, impuesto, importe y saldos históricos.
+- Prepara un esquema central aislado con las dependencias oficiales antes de validar 2FA y Pantalla de cliente. Comprueba respuestas autorizadas y rechazos de sesión, CSRF y permisos con las políticas activas.
+- La Fase 1 de v7.1.0 está implementada y validada localmente. Sigue el [orden SQL por esquema](README.md#orden-sql-desde-7015-o-posterior). Conserva Producto Superior mientras se mantengan sus dependencias y el alcance de la fase vigente.
+- Registra la aceptación de CAMI y ZYNKO en el [seguimiento de cada integración](Continuidad.md#seguimiento-de-integraciones-de-facturación). Comprueba cada consumidor desde su backend con un vínculo de prueba y credenciales de alcance exclusivo. La prueba sintética de la API de IZZY y la aceptación del piloto NIVO se registran con su propio alcance.
 
 ## Rutas POS y alineación de filtros
 
@@ -116,6 +128,9 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 - Usa `izzy-filtros-alineados` para filas nuevas y `izzy-form-filtros` para formularios con filas Bootstrap. Comparte en `izzy-shell.css` la altura de inputs, Select2, fechas y botones. Alinea los bordes inferiores, conserva los Input Groups y deja que los controles se distribuyan en varias filas cuando falte espacio.
 
 ## Punto de venta y menú digital QR
+
+- Resuelve la composición y el consumo de Empresarial y POS con IzzyInventario, IzzyCombosVenta e IzzyRecetas. Conserva la composición cotizada y el ID de línea de las cuentas preparadas. El armado al vender es explícito por versión de receta. Persiste el armado, su lote terminado, la salida fiscal y la traza en la misma transacción.
+- Vincula consumos nuevos a su movimiento, empresa, línea fiscal o producción, almacén, lote y evento. Conserva los movimientos históricos. Comprueba reintentos, saldo vendible, conversiones y costos. Mantén Producto Superior para conversiones heredadas hasta que sus dependencias tengan una migración verificada.
 
 - Comparte la sesión operativa de Mesas, Catálogo y Comanda al expandir el catálogo y restaurarlo. Usa un solo campo para buscar y escanear. Conserva la categoría, la página y el pedido mientras la persona cambia de vista. Mantén acciones y totales móviles dentro del espacio útil del shell, encima del footer.
 - En la comanda móvil, mantén foto, nombre, precio unitario, cantidad, subtotal y eliminar en una fila. Conserva el mismo control al actualizar la cantidad y verifica que el foco y el desplazamiento permanezcan estables. Deja los totales fuera del listado desplazable y pliega Observaciones conservando su valor. Comprueba las acciones de cocina, guardado y cobro según el estado de la cuenta y los permisos.

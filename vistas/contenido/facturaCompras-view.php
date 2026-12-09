@@ -161,7 +161,7 @@
                                         </td>
                                         <td><input type="number" name="quantityPurchase[]" id="quantityPurchase_0"
                                                 class="buscar_cantidad_purchase form-control" autocomplete="off"
-                                                step="0.01"></td>
+                                                step="0.000001" min="0.000001"></td>
                                         <td><select id="almacenPurchase_0" name="almacenPurchase[]" class="selectpicker"
                                                 title="Almacén" data-live-search="true" required data-size="5">
                                             </select>

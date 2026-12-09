@@ -18,6 +18,26 @@ header('Content-Type: application/json; charset=utf-8');
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 $mainModel = new mainModel();
+$entradaCompatible = defined('IZZY_EMISION_COMPATIBLE');
+$sesion = mainModel::validarSesion();
+if ($sesion['error']) {
+    http_response_code(401);
+    echo json_encode(['success'=>false,'estado'=>false,'message'=>$sesion['mensaje']],JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_once __DIR__.'/../IzzyNavigationPermissions.php';
+    $rol = (int)$_SESSION['privilegio_sd'];
+    $autorizaRuta = static fn(string $ruta): bool =>
+        $mainModel->getMenuAccesoLoginConsulta($rol,$ruta)->num_rows
+        || $mainModel->getSubMenuAccesoLoginConsulta($rol,$ruta)->num_rows
+        || $mainModel->getSubMenu1AccesoLoginConsulta($rol,$ruta)->num_rows;
+    if (!IzzyNavigationPermissions::autorizado() || !($autorizaRuta('facturaMovil') || ($entradaCompatible && $autorizaRuta('facturas')))) {
+        http_response_code(403);
+        echo json_encode(['success'=>false,'estado'=>false,'message'=>'No tiene acceso a Facturación móvil.'],JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
 $conn = $mainModel->connection();
 
 if (!$conn) {
@@ -143,283 +163,6 @@ function obtenerSecuenciaActiva($conn, $documento_id, $forUpdate = false) {
     }
 
     return stmtFetchOne($conn, $sql, "i", [$documento_id]);
-}
-
-function validarSecuencia($secuencia, $documento_id) {
-    if (!$secuencia) {
-        if ($documento_id == 4) {
-            throw new Exception('No hay secuencia activa configurada para Proforma');
-        }
-
-        throw new Exception('No hay secuencia activa configurada para Factura');
-    }
-
-    $siguiente = intval($secuencia['siguiente'] ?? 0);
-    $rangoFinal = intval($secuencia['rango_final'] ?? 0);
-
-    if ($siguiente <= 0) {
-        throw new Exception('La secuencia no tiene un número siguiente válido');
-    }
-
-    if ($rangoFinal > 0 && $siguiente > $rangoFinal) {
-        throw new Exception('La secuencia llegó al rango final permitido');
-    }
-
-    if (!empty($secuencia['fecha_limite']) && $secuencia['fecha_limite'] !== '0000-00-00') {
-        $hoy = date('Y-m-d');
-
-        if ($secuencia['fecha_limite'] < $hoy) {
-            throw new Exception('La fecha límite de la secuencia ya venció');
-        }
-    }
-}
-
-function numeroDocumentoFormateado($secuencia, $numero) {
-    $prefijo = $secuencia['prefijo'] ?? '';
-    $relleno = intval($secuencia['relleno'] ?? 0);
-
-    if ($relleno > 0) {
-        return $prefijo . str_pad($numero, $relleno, '0', STR_PAD_LEFT);
-    }
-
-    return $prefijo . $numero;
-}
-
-function obtenerSaldoActualProducto($conn, $producto_id, $empresa_id) {
-    return stmtFetchOne(
-        $conn,
-        "SELECT movimientos_id, saldo, almacen_id, lote_id
-         FROM movimientos
-         WHERE productos_id = ?
-           AND empresa_id = ?
-         ORDER BY movimientos_id DESC
-         LIMIT 1
-         FOR UPDATE",
-        "ii",
-        [$producto_id, $empresa_id]
-    );
-}
-
-function registrarMovimientoSalida($conn, $producto, $documento, $empresa_id, $cliente_id, $comentario) {
-    $producto_id = intval($producto['productoId'] ?? $producto['productos_id'] ?? 0);
-    $cantidad = intval($producto['cantidad'] ?? 0);
-
-    if ($producto_id <= 0 || $cantidad <= 0) {
-        throw new Exception('Producto o cantidad inválida para movimiento de inventario');
-    }
-
-    // Validar el tipo de producto desde BD.
-    // tipo_producto_id = 2 se maneja como servicio y NO debe rebajar inventario.
-    $productoBD = stmtFetchOne(
-        $conn,
-        "SELECT productos_id, nombre, tipo_producto_id
-         FROM productos
-         WHERE productos_id = ?
-           AND empresa_id = ?
-         LIMIT 1",
-        "ii",
-        [$producto_id, $empresa_id]
-    );
-
-    if (!$productoBD) {
-        throw new Exception('Producto no encontrado para movimiento de inventario ID ' . $producto_id);
-    }
-
-    $tipo_producto_id = intval($productoBD['tipo_producto_id'] ?? 0);
-
-    if ($tipo_producto_id === 2) {
-        // Servicio: no tiene inventario, se omite movimiento.
-        return;
-    }
-
-    $saldoInfo = obtenerSaldoActualProducto($conn, $producto_id, $empresa_id);
-
-    if (!$saldoInfo) {
-        throw new Exception('No hay saldo inicial en movimientos para el producto: ' . ($productoBD['nombre'] ?? $producto_id));
-    }
-
-    $saldoAnterior = intval($saldoInfo['saldo']);
-    $saldoNuevo = $saldoAnterior - $cantidad;
-
-    if ($saldoNuevo < 0) {
-        throw new Exception(
-            'Inventario insuficiente para el producto: ' .
-            ($productoBD['nombre'] ?? $producto_id) .
-            '. Saldo actual: ' . $saldoAnterior
-        );
-    }
-
-    $almacen_id = intval($producto['almacenId'] ?? $producto['almacen_id'] ?? $saldoInfo['almacen_id'] ?? 0);
-    $lote_id = intval($producto['loteId'] ?? $producto['lote_id'] ?? $saldoInfo['lote_id'] ?? 0);
-
-    $movimientos_id = obtenerSiguienteIdManual($conn, 'movimientos', 'movimientos_id');
-    $fecha_registro = date('Y-m-d H:i:s');
-
-    stmtExec(
-        $conn,
-        "INSERT INTO movimientos (
-            movimientos_id,
-            productos_id,
-            documento,
-            cantidad_entrada,
-            cantidad_salida,
-            saldo,
-            empresa_id,
-            fecha_registro,
-            clientes_id,
-            comentario,
-            almacen_id,
-            lote_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        "iisiiiisisii",
-        [
-            $movimientos_id,
-            $producto_id,
-            $documento,
-            0,
-            $cantidad,
-            $saldoNuevo,
-            $empresa_id,
-            $fecha_registro,
-            $cliente_id,
-            $comentario,
-            $almacen_id,
-            $lote_id
-        ]
-    );
-}
-
-function obtenerIsvProductoDesdeBD($conn, $producto_id) {
-    $producto = stmtFetchOne(
-        $conn,
-        "SELECT productos_id, isv_venta, isv1, isv2
-         FROM productos
-         WHERE productos_id = ?
-         LIMIT 1",
-        "i",
-        [$producto_id]
-    );
-
-    if (!$producto) {
-        throw new Exception('Producto no encontrado en base de datos ID ' . $producto_id);
-    }
-
-    $isvVenta = intval($producto['isv_venta'] ?? 0);
-    $isv1 = intval($producto['isv1'] ?? 0);
-    $isv2 = intval($producto['isv2'] ?? 0);
-
-    if ($isvVenta === 1) {
-        if ($isv2 === 1) {
-            return [
-                'isv_id_aplicado' => 2,
-                'isv_rate_decimal' => 0.18,
-                'isv_label' => 'ISV 18.00%'
-            ];
-        }
-
-        if ($isv1 === 1) {
-            return [
-                'isv_id_aplicado' => 1,
-                'isv_rate_decimal' => 0.15,
-                'isv_label' => 'ISV 15.00%'
-            ];
-        }
-
-        return [
-            'isv_id_aplicado' => 1,
-            'isv_rate_decimal' => 0.15,
-            'isv_label' => 'ISV 15.00%'
-        ];
-    }
-
-    return [
-        'isv_id_aplicado' => 0,
-        'isv_rate_decimal' => 0,
-        'isv_label' => ''
-    ];
-}
-
-function normalizarProductoDetalle($conn, $producto) {
-    $producto_id = intValue($producto['productoId'] ?? $producto['productos_id'] ?? 0);
-    $precio = moneyValue($producto['precio'] ?? 0);
-    $cantidad = intValue($producto['cantidad'] ?? 0);
-    $descuento = moneyValue($producto['descuento'] ?? 0);
-    $medida = trim($producto['medida'] ?? 'Und');
-
-    if ($medida === '') {
-        $medida = 'Und';
-    }
-
-    if ($producto_id <= 0) {
-        throw new Exception('Hay un producto inválido en el detalle');
-    }
-
-    if ($cantidad <= 0) {
-        throw new Exception('La cantidad debe ser mayor a cero');
-    }
-
-    if ($precio <= 0) {
-        throw new Exception('El precio debe ser mayor a cero');
-    }
-
-    if ($descuento < 0) {
-        throw new Exception('El descuento no puede ser negativo');
-    }
-
-    $linea_bruta = moneyValue($precio * $cantidad);
-
-    if ($descuento > $linea_bruta) {
-        throw new Exception('El descuento no puede ser mayor al total de la línea');
-    }
-
-    $base_isv = moneyValue($linea_bruta - $descuento);
-    if ($base_isv < 0) {
-        $base_isv = 0;
-    }
-
-    $isvBD = obtenerIsvProductoDesdeBD($conn, $producto_id);
-    $isv_id_aplicado = intval($isvBD['isv_id_aplicado'] ?? 0);
-    $isv_rate = floatval($producto['isvRate'] ?? $producto['isv_rate_decimal'] ?? $isvBD['isv_rate_decimal']);
-
-    if ($isv_rate < 0) {
-        $isv_rate = 0;
-    }
-
-    if ($isv_rate > 1) {
-        $isv_rate = $isv_rate / 100;
-    }
-
-    if ($isv_id_aplicado <= 0 || $isv_rate <= 0) {
-        $isv_rate = 0;
-        $isv_total_linea = 0;
-        $isv_valor_unitario = 0;
-    } else {
-        // El ISV debe calcularse sobre la línea completa:
-        // (precio * cantidad) - descuento.
-        // Antes se calculaba por unidad y luego se guardaba solo una unidad en el detalle.
-        $isv_total_linea = moneyValue($base_isv * $isv_rate);
-        $isv_valor_unitario = $cantidad > 0 ? moneyValue($isv_total_linea / $cantidad) : 0;
-    }
-
-    $isv_valor = ($isv_id_aplicado === 1) ? $isv_total_linea : 0;
-    $isv_valor1 = ($isv_id_aplicado === 2) ? $isv_total_linea : 0;
-
-    return [
-        'producto_id' => $producto_id,
-        'precio' => $precio,
-        'cantidad' => $cantidad,
-        'descuento' => $descuento,
-        'linea_bruta' => $linea_bruta,
-        'base_isv' => $base_isv,
-        'isv_id_aplicado' => $isv_id_aplicado,
-        'isv_rate' => $isv_rate,
-        'isv_valor_unitario' => $isv_valor_unitario,
-        'isv_total_linea' => $isv_total_linea,
-        'isv_valor' => $isv_valor,
-        'isv_valor1' => $isv_valor1,
-        'medida' => $medida,
-        'producto_original' => $producto
-    ];
 }
 
 function insertarPagoDetalle($conn, $pagos_id, $tipo_pago_id, $monto, $descripcion1 = '', $descripcion2 = '', $descripcion3 = '') {
@@ -616,12 +359,14 @@ if (isset($_GET['getProductos'])) {
 // GET: CONFIG FACTURA MÓVIL
 // ===============================
 if (isset($_GET['getConfigFacturaMovil'])) {
+    require_once __DIR__.'/../../controladores/facturasControlador.php';
     $proformaActiva = obtenerConfigActivar($conn, 'Activar Proforma', 0);
     $proformaRebajarInventario = obtenerConfigActivar($conn, 'Activar Rebajar Inventario Proforma', 0);
 
     jsonResponse([
         'success' => true,
         'proforma_activa' => $proformaActiva,
+        'proforma_aplica_isv' => (new facturasControlador())->proformaAplicaISV(),
         'proforma_rebajar_inventario' => $proformaRebajarInventario
     ]);
 }
@@ -650,7 +395,7 @@ if (isset($_GET['getSecuenciaFactura'])) {
 // ===============================
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
-    && strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false
+    && ($entradaCompatible || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false)
     && isset($_GET['registrarPago'])
 ) {
     $data = getJsonInput();
@@ -808,287 +553,95 @@ if (
     }
 }
 
-// ===============================
-// POST JSON: PROCESAR FACTURA / PROFORMA
-// ===============================
+// Facturación móvil adapta el JSON al flujo fiscal compartido de Empresarial y POS.
 if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false
     && (isset($_GET['procesarFactura']) || !isset($_GET['registrarPago']))
 ) {
-    $data = getJsonInput();
-
-    $cliente_id = intValue($data['clienteId'] ?? 0);
-
-    $vendedor_id = intValue($data['vendedorId'] ?? 0);
-
-    if ($vendedor_id <= 0) {
-        $vendedor_id = intValue($_SESSION['colaborador_id_sd'] ?? 0);
-    }
-
-    if ($vendedor_id <= 0) {
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => 'No se pudo obtener el vendedor. Seleccione un vendedor o verifique la sesión del usuario.'
-        ]);
-    }
-
-    $tipo_factura = intValue($data['tipoFactura'] ?? 1);
-    $documento_id = intValue($data['documentoId'] ?? ($tipo_factura == 3 ? 4 : 1));
-    $bajar_inventario = intValue($data['bajarInventario'] ?? ($tipo_factura == 3 ? 0 : 1));
-    $productos = $data['productos'] ?? [];
-    $notas = trim($data['notas'] ?? '');
-
-    $empresa_id = intValue($_SESSION['empresa_id_sd'] ?? 1);
-    if ($empresa_id <= 0) {
-        $empresa_id = 1;
-    }
-
-    $usuario = intValue($_SESSION['colaborador_id_sd'] ?? 1);
-
-    if ($usuario <= 0) {
-        $usuario = 1;
-    }
-
-    if ($cliente_id <= 0) {
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => 'Cliente es requerido'
-        ]);
-    }
-
-    if (!is_array($productos) || count($productos) === 0) {
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => 'Debe agregar al menos un producto'
-        ]);
-    }
-
-    if (!in_array($tipo_factura, [1, 2, 3], true)) {
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => 'Tipo de factura inválido'
-        ]);
-    }
-
-    if ($tipo_factura == 3) {
-        $documento_id = 4;
-        $bajar_inventario = $bajar_inventario === 1 ? 1 : 0;
-    } else {
-        $documento_id = 1;
-        $bajar_inventario = 1;
-    }
-
-    $configProformaActiva = obtenerConfigActivar($conn, 'Activar Proforma', 0);
-
-    if ($tipo_factura == 3 && $configProformaActiva !== 1) {
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => 'La opción de Proforma no está activa en configuración'
-        ]);
-    }
+    require_once __DIR__.'/../../controladores/facturasControlador.php';
 
     try {
-        $conn->begin_transaction();
-
-        $apertura = stmtFetchOne(
-            $conn,
-            "SELECT apertura_id
-             FROM apertura
-             WHERE estado = 1
-               AND empresa_id = ?
-             ORDER BY apertura_id DESC
-             LIMIT 1",
-            "i",
-            [$empresa_id]
-        );
-
-        if (!$apertura) {
-            throw new Exception('No hay caja aperturada');
+        $data = $entradaCompatible && $_POST ? $_POST : getJsonInput();
+        $empresa = (int)$_SESSION['empresa_id_sd'];
+        $colaborador = (int)$_SESSION['colaborador_id_sd'];
+        $cliente = filter_var($data['clienteId'] ?? null,FILTER_VALIDATE_INT);
+        $vendedor = filter_var($data['vendedorId'] ?? 0,FILTER_VALIDATE_INT);
+        $tipo = filter_var($data['tipoFactura'] ?? 1,FILTER_VALIDATE_INT);
+        $factura = filter_var($data['facturaId'] ?? 0,FILTER_VALIDATE_INT);
+        $borrador = !$entradaCompatible && ($data['borrador'] ?? false) === true;
+        $productos = $data['productos'] ?? null;
+        if (!$cliente || $cliente < 0 || $vendedor === false || $vendedor < 0 || $factura === false || $factura < 0
+            || !in_array($tipo,$entradaCompatible ? [1,2] : [1,2,3],true) || !is_array($productos) || !$productos) {
+            throw new DomainException('Revise el cliente, vendedor, documento y productos.');
         }
-
-        $apertura_id = intval($apertura['apertura_id']);
-
-        $secuencia = obtenerSecuenciaActiva($conn, $documento_id, true);
-        validarSecuencia($secuencia, $documento_id);
-
-        $secuencia_id = intval($secuencia['secuencia_facturacion_id']);
-        $numero = intval($secuencia['siguiente']);
-
-        $incremento = intval($secuencia['incremento'] ?? 1);
-        if ($incremento <= 0) {
-            $incremento = 1;
+        $vendedor = $vendedor ?: $colaborador;
+        if (!$conn->execute_query('SELECT 1 FROM clientes WHERE clientes_id=? AND estado=1',[$cliente])->num_rows
+            || !$conn->execute_query('SELECT 1 FROM colaboradores WHERE colaboradores_id=? AND empresa_id=? AND estado=1',
+                [$vendedor,$empresa])->num_rows) {
+            throw new DomainException('El cliente o vendedor no está disponible.');
         }
-
-        $numero_documento = numeroDocumentoFormateado($secuencia, $numero);
-
-        $productosNormalizados = [];
-        $subtotal_bruto = 0;
-        $total_isv = 0;
-        $total_descuento = 0;
-
-        foreach ($productos as $producto) {
-            $detalle = normalizarProductoDetalle($conn, $producto);
-
-            $productosNormalizados[] = $detalle;
-            $subtotal_bruto += $detalle['linea_bruta'];
-            $total_descuento += $detalle['descuento'];
-            $total_isv += $detalle['isv_total_linea'];
+        if ($factura && (!$conn->execute_query('SELECT 1 FROM facturas f WHERE f.facturas_id=? AND f.empresa_id=? AND f.usuario=?
+            AND NOT EXISTS (SELECT 1 FROM factura_restaurante_cuentas r WHERE r.factura_id=f.facturas_id AND r.empresa_id=f.empresa_id)',
+            [$factura,$empresa,$colaborador])->num_rows)) {
+            throw new DomainException('El borrador no está disponible en Facturación móvil.');
         }
-
-        $subtotal_bruto = moneyValue($subtotal_bruto);
-        $total_descuento = moneyValue($total_descuento);
-        $total_isv = moneyValue($total_isv);
-        $subtotal_neto = moneyValue($subtotal_bruto - $total_descuento);
-        $total = moneyValue($subtotal_neto + $total_isv);
-
-        $fecha_actual = date('Y-m-d');
-        $fecha_registro = date('Y-m-d H:i:s');
-
-        $estado_factura = ($tipo_factura == 1) ? 2 : (($tipo_factura == 2) ? 3 : 4);
-
-        $factura_id = obtenerSiguienteIdManual($conn, 'facturas', 'facturas_id');
-
-        stmtExec(
-            $conn,
-            "INSERT INTO facturas (
-                facturas_id,
-                clientes_id,
-                secuencia_facturacion_id,
-                apertura_id,
-                number,
-                tipo_factura,
-                colaboradores_id,
-                importe,
-                notas,
-                fecha,
-                estado,
-                usuario,
-                empresa_id,
-                fecha_registro,
-                fecha_dolar
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            "iiiiiiidssiiiss",
-            [
-                $factura_id,
-                $cliente_id,
-                $secuencia_id,
-                $apertura_id,
-                $numero,
-                $tipo_factura,
-                $vendedor_id,
-                $total,
-                $notas,
-                $fecha_actual,
-                $estado_factura,
-                $usuario,
-                $empresa_id,
-                $fecha_registro,
-                $fecha_actual
-            ]
-        );
-
-        foreach ($productosNormalizados as $detalle) {
-            $facturas_detalle_id = obtenerSiguienteIdManual($conn, 'facturas_detalles', 'facturas_detalle_id');
-
-            stmtExec(
-                $conn,
-                "INSERT INTO facturas_detalles (
-                    facturas_detalle_id,
-                    facturas_id,
-                    productos_id,
-                    cantidad,
-                    precio,
-                    isv_valor,
-                    isv_valor1,
-                    descuento,
-                    medida
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                "iiiidddds",
-                [
-                    $facturas_detalle_id,
-                    $factura_id,
-                    $detalle['producto_id'],
-                    $detalle['cantidad'],
-                    $detalle['precio'],
-                    $detalle['isv_valor'],
-                    $detalle['isv_valor1'],
-                    $detalle['descuento'],
-                    $detalle['medida']
-                ]
-            );
+        if ($tipo === 3 && obtenerConfigActivar($conn,'Activar Proforma',0) !== 1) {
+            throw new DomainException('La opción de Proforma no está activa en configuración.');
         }
-
-        if ($tipo_factura == 1 || $tipo_factura == 2) {
-            registrarCuentaPorCobrarCliente(
-                $conn,
-                $cliente_id,
-                $factura_id,
-                $fecha_actual,
-                $total,
-                1,
-                $tipo_factura,
-                $usuario,
-                $empresa_id,
-                $fecha_registro
-            );
+        $fecha = date('Y-m-d');
+        $operacion = $data['operacion'] ?? '';
+        if (!is_string($operacion) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$operacion)) {
+            throw new DomainException('La referencia de emisión no es válida.');
         }
-
-        if ($bajar_inventario === 1) {
-            $comentario = ($tipo_factura == 3)
-                ? 'Salida inventario por proforma'
-                : 'Salida inventario por facturación';
-
-            foreach ($productosNormalizados as $detalle) {
-                $productoMovimiento = $detalle['producto_original'];
-                $productoMovimiento['productoId'] = $detalle['producto_id'];
-                $productoMovimiento['cantidad'] = $detalle['cantidad'];
-
-                registrarMovimientoSalida(
-                    $conn,
-                    $productoMovimiento,
-                    $numero_documento,
-                    $empresa_id,
-                    $cliente_id,
-                    $comentario
-                );
+        $formulario = [
+            'cliente_id'=>$cliente,'colaborador_id'=>$vendedor,'fecha'=>$fecha,'fecha_dolar'=>$fecha,
+            'facturas_activo'=>$tipo === 1 ? 1 : 0,'facturas_proforma'=>$tipo === 3 ? 1 : 0,
+            'notesBill'=>is_string($data['notas'] ?? '') ? ($data['notas'] ?? '') : '',
+            'facturas_id'=>$factura,'operacion_emision'=>$operacion
+        ];
+        $fichas = [];
+        foreach ($productos as $item) {
+            if (!is_array($item)) throw new DomainException('Revise los productos de la factura.');
+            $id = filter_var($item['productoId'] ?? $item['productos_id'] ?? null,FILTER_VALIDATE_INT);
+            $precio = filter_var($item['precio'] ?? null,FILTER_VALIDATE_FLOAT);
+            $descuento = filter_var($item['descuento'] ?? 0,FILTER_VALIDATE_FLOAT);
+            $cantidad = IzzyInventario::unidades($item['cantidad'] ?? null);
+            if (!$id || $id < 0 || $precio === false || !is_finite($precio) || $precio < 0 || (!$entradaCompatible && $precio === 0.0)
+                || $cantidad <= 0 || $descuento === false || !is_finite($descuento) || $descuento < 0
+                || $descuento > $precio * $cantidad / 1000000) {
+                throw new DomainException('Revise las cantidades, los precios y los descuentos.');
             }
+            $fichas[$id] ??= $conn->execute_query(
+                'SELECT p.nombre,p.almacen_id,m.nombre unidad FROM productos p LEFT JOIN medida m USING(medida_id)
+                 WHERE p.productos_id=? AND p.empresa_id=? AND p.estado=1',[$id,$empresa])->fetch_assoc();
+            $producto = $fichas[$id];
+            if (!$producto) throw new DomainException('Un producto no está disponible para esta empresa.');
+            $formulario['productos_id'][] = $id;
+            $formulario['productName'][] = $producto['nombre'];
+            $formulario['quantity'][] = IzzyInventario::decimal($cantidad);
+            $formulario['price'][] = $precio;
+            $formulario['discount'][] = $descuento;
+            $formulario['bodega'][] = (int)$producto['almacen_id'];
+            $formulario['medida'][] = $producto['unidad'] ?? 'Und';
         }
-
-        stmtExec(
-            $conn,
-            "UPDATE secuencia_facturacion
-             SET siguiente = siguiente + ?
-             WHERE secuencia_facturacion_id = ?",
-            "ii",
-            [$incremento, $secuencia_id]
-        );
-
-        $conn->commit();
-
-        jsonResponse([
-            'success' => true,
-            'estado' => true,
-            'factura_id' => $factura_id,
-            'numero_factura' => $numero_documento,
-            'total' => $total,
-            'tipo_factura' => $tipo_factura,
-            'documento_id' => $documento_id,
-            'bajo_inventario' => $bajar_inventario
-        ]);
-    } catch (Exception $e) {
-        $conn->rollback();
-
-        jsonResponse([
-            'success' => false,
-            'estado' => false,
-            'message' => $e->getMessage()
-        ]);
+        $entrada = $_POST;
+        try {
+            $_POST = $formulario;
+            $resultado = (new facturasControlador())->agregar_facturas_controlador(true,$borrador,!empty($data['bajarInventario']));
+        } finally {
+            $_POST = $entrada;
+        }
+        if ($entradaCompatible && $resultado['success']) {
+            $resultado['total'] = number_format($resultado['total'],2,'.','');
+        }
+        jsonResponse($resultado);
+    } catch (DomainException $error) {
+        jsonResponse(['success'=>false,'estado'=>false,'message'=>$error->getMessage()]);
+    } catch (Throwable $error) {
+        error_log('IZZY Facturación móvil: '.$error->getCode());
+        http_response_code(503);
+        jsonResponse(['success'=>false,'estado'=>false,'message'=>'No se pudo procesar la factura.']);
     }
 }
 

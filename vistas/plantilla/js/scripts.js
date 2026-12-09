@@ -12,7 +12,7 @@ window.izzyActualizarRutaActiva = (url = new URL(location.href)) => {
     const lateral = [...document.querySelectorAll('#sidenavAccordion a.nav-link, .izzy-sidebar-flyout a.nav-link')];
     const superior = [...document.querySelectorAll('.izzy-topbar .izzy-quick-items a.nav-link')];
     const eligible = link => {
-        if (link.matches('.perm-hidden,[data-sidebar-branch],[data-sidebar-env-switch],[data-pos-accion]')) return false;
+        if (link.matches('.perm-hidden,[data-sidebar-branch],[data-sidebar-env-switch],[data-pos-accion], [target]:not([target="_self"])')) return false;
         const href = link.getAttribute('href');
         return href && !href.startsWith('#');
     };

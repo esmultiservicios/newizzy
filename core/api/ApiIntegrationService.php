@@ -35,7 +35,13 @@ final class IzzyApiIntegrationService
             .'LEFT JOIN api_empresa_autorizacion a ON a.server_customers_id=s.server_customers_id '
             .'ORDER BY s.server_customers_id DESC');
         if (!$result) throw new RuntimeException('No se pudo consultar la autorización de empresas.');
-        return $result->fetch_all(MYSQLI_ASSOC);
+        require_once __DIR__.'/ApiServiceBillingConfig.php';
+        $config = new IzzyApiServiceBillingConfig();
+        $rows = $result->fetch_all(MYSQLI_ASSOC);
+        foreach ($rows as &$row) {
+            $row['alcances_facturacion_servicio'] = $config->scopes((int)$row['server_customers_id']);
+        }
+        return $rows;
     }
 
     public function autorizar(int $clienteId, bool $habilitar, int $operador): void
@@ -44,7 +50,9 @@ final class IzzyApiIntegrationService
         $stmt=$this->db->prepare('SELECT estado,sistema_id FROM server_customers WHERE server_customers_id=? LIMIT 1');
         $stmt->bind_param('i',$clienteId); $stmt->execute(); $cliente=$stmt->get_result()->fetch_assoc(); $stmt->close();
         if (!$cliente || ($habilitar && (int)$cliente['estado']!==1)) throw new InvalidArgumentException('La empresa debe existir y estar activa.');
-        if ($habilitar && (int)$cliente['sistema_id']!==1) throw new InvalidArgumentException('En esta fase solo puede autorizar empresas del sistema IZZY.');
+        if ($habilitar && (int)$cliente['sistema_id']!==1 && !$this->billingScopes($clienteId)) {
+            throw new InvalidArgumentException('Configure el vínculo de facturación antes de autorizar esta empresa.');
+        }
         $enabled=$habilitar?1:0;
         $this->db->begin_transaction();
         try {
@@ -61,31 +69,52 @@ final class IzzyApiIntegrationService
     public function permitido(int $clienteId): bool
     {
         if ($clienteId<=0) return false;
-        $stmt=$this->db->prepare('SELECT 1 FROM api_empresa_autorizacion a INNER JOIN server_customers s ON s.server_customers_id=a.server_customers_id WHERE a.server_customers_id=? AND a.habilitada=1 AND s.estado=1 AND s.sistema_id=1 LIMIT 1');
-        $stmt->bind_param('i',$clienteId); $stmt->execute(); $ok=(bool)$stmt->get_result()->fetch_assoc(); $stmt->close();
-        return $ok;
+        return $this->sistemaAutorizado($clienteId) === 1;
+    }
+
+    private function sistemaAutorizado(int $clienteId): ?int
+    {
+        $stmt=$this->db->prepare('SELECT s.sistema_id FROM api_empresa_autorizacion a INNER JOIN server_customers s ON s.server_customers_id=a.server_customers_id WHERE a.server_customers_id=? AND a.habilitada=1 AND s.estado=1 LIMIT 1');
+        $stmt->bind_param('i',$clienteId); $stmt->execute(); $row=$stmt->get_result()->fetch_assoc(); $stmt->close();
+        if (!$row) return null;
+        $sistema = (int)$row['sistema_id'];
+        return $sistema === 1 || $this->billingScopes($clienteId) ? $sistema : null;
+    }
+
+    private function billingScopes(int $clienteId): array
+    {
+        require_once __DIR__.'/ApiServiceBillingConfig.php';
+        return (new IzzyApiServiceBillingConfig())->scopes($clienteId);
     }
 
     public function listarCliente(int $clienteId): array
     {
-        $stmt=$this->db->prepare('SELECT id,nombre,client_id,scopes,expires_at,revoked_at,created_at FROM api_integrations WHERE server_customers_id=? ORDER BY id DESC LIMIT 100');
+        $stmt=$this->db->prepare('SELECT id,nombre,client_id,scopes,expires_at,revoked_at,created_at FROM api_integrations WHERE server_customers_id=?'.self::tenantIntegrationFilter().' ORDER BY id DESC LIMIT 100');
         $stmt->bind_param('i',$clienteId); $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         return $rows;
     }
 
-    public function crear(string $name, int $expiresInDays, int $createdBy, int $clienteId, array $scopes): array
+    public function crear(string $name, int $expiresInDays, int $createdBy, int $clienteId, array $scopes, bool $centralBilling = false): array
     {
         $name = trim($name);
         $nameLength = function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name);
         if ($name === '' || $nameLength > 100) throw new InvalidArgumentException('Escriba un nombre de hasta 100 caracteres.');
         if (!in_array($expiresInDays, [0, 30, 90, 365], true)) throw new InvalidArgumentException('El vencimiento seleccionado no es válido.');
         if ($createdBy <= 0) throw new InvalidArgumentException('No se pudo identificar al administrador actual.');
-        if (!$this->permitido($clienteId)) throw new DomainException('IZZY no ha autorizado el uso de integraciones para esta empresa.');
+        $sistema = $this->sistemaAutorizado($clienteId);
+        if ($sistema === null) throw new DomainException('IZZY no ha autorizado el uso de integraciones para esta empresa.');
         require_once __DIR__.'/ApiModuleCatalog.php';
-        $validos=array_map(static fn(array $module): string => $module['clave'].':read', IzzyApiModuleCatalog::items());
+        $validos=array_map(static fn(array $module): string => $module['clave'].':read', IzzyApiModuleCatalog::integrations());
         foreach (['clientes','proveedores'] as $escribible) $validos[]=$escribible.':write';
         $scopes=array_values(array_unique(array_map('strval',$scopes)));
         if (!$scopes || array_diff($scopes,$validos)) throw new InvalidArgumentException('Seleccione alcances autorizados válidos.');
+        require_once __DIR__.'/ApiServiceBillingConfig.php';
+        $billing = array_intersect($scopes, array_keys(IzzyApiServiceBillingConfig::SCOPES));
+        if ($billing || $sistema !== 1) {
+            if (!$centralBilling || count($scopes) !== 1 || !$billing || array_diff($billing,$this->billingScopes($clienteId))) {
+                throw new InvalidArgumentException('Seleccione exclusivamente un alcance de facturación habilitado para esta empresa.');
+            }
+        }
 
         $clientId = 'izzy_cli_' . bin2hex(random_bytes(12));
         $secret = 'izzy_sec_' . rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
@@ -108,7 +137,8 @@ final class IzzyApiIntegrationService
     public function revocar(int $id, ?int $clienteId = null): void
     {
         if ($id <= 0) throw new InvalidArgumentException('La integración seleccionada no es válida.');
-        $stmt = $this->db->prepare('UPDATE api_integrations SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = ?'.($clienteId!==null?' AND server_customers_id = ?':''));
+        $tenantFilter = $clienteId !== null ? ' AND server_customers_id = ?'.self::tenantIntegrationFilter() : '';
+        $stmt = $this->db->prepare('UPDATE api_integrations SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = ?'.$tenantFilter);
         if (!$stmt) throw new RuntimeException('No se pudo preparar la revocación.');
         if ($clienteId!==null) $stmt->bind_param('ii',$id,$clienteId);
         else $stmt->bind_param('i', $id);
@@ -116,7 +146,7 @@ final class IzzyApiIntegrationService
         $changed = $stmt->affected_rows;
         $stmt->close();
         if ($changed < 1) {
-            $check = $this->db->prepare('SELECT id FROM api_integrations WHERE id = ?'.($clienteId!==null?' AND server_customers_id = ?':'').' LIMIT 1');
+            $check = $this->db->prepare('SELECT id FROM api_integrations WHERE id = ?'.$tenantFilter.' LIMIT 1');
             if (!$check) throw new RuntimeException('No se pudo verificar la integración.');
             if ($clienteId!==null) $check->bind_param('ii',$id,$clienteId);
             else $check->bind_param('i',$id);
@@ -126,6 +156,13 @@ final class IzzyApiIntegrationService
         }
         $stmt=$this->db->prepare('UPDATE api_integration_tokens SET revoked_at=COALESCE(revoked_at,NOW()) WHERE integration_id=?');
         $stmt->bind_param('i',$id); $stmt->execute(); $stmt->close();
+    }
+
+    private static function tenantIntegrationFilter(): string
+    {
+        require_once __DIR__.'/ApiServiceBillingConfig.php';
+        $scopes = implode("','", array_keys(IzzyApiServiceBillingConfig::SCOPES));
+        return " AND TRIM(scopes) NOT IN ('$scopes')";
     }
 
     public function __destruct()

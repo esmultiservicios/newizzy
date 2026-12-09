@@ -2404,3 +2404,49 @@ PREPARE izzy_pos_stmt FROM @izzy_pos_ocupacion;
 EXECUTE izzy_pos_stmt;
 DEALLOCATE PREPARE izzy_pos_stmt;
 -- END pos-fecha-ocupacion
+
+
+-- IZZY BLOQUE INICIO motor-comercial-trazabilidad (clientes)
+CREATE TABLE IF NOT EXISTS inventario_traza_comercial (
+  movimiento_id INT NOT NULL,
+  empresa_id INT NOT NULL,
+  factura_id INT NULL,
+  detalle_id INT NULL,
+  produccion_id BIGINT UNSIGNED NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  evento VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  producto_id INT NOT NULL,
+  almacen_id INT NOT NULL,
+  lote_id INT NOT NULL,
+  costo_unitario DECIMAL(18,6) NOT NULL,
+  PRIMARY KEY (movimiento_id),
+  KEY idx_traza_comercial_factura (empresa_id,factura_id,detalle_id),
+  KEY idx_traza_comercial_produccion (empresa_id,produccion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+CREATE TABLE IF NOT EXISTS factura_operacion_emision (
+  empresa_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  operacion CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  firma CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  factura_id INT NULL,
+  PRIMARY KEY (empresa_id,usuario_id,operacion)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- La configuración se activa explícitamente por versión de receta.
+SET @izzy_motor_ddl := IF(EXISTS(
+  SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+  AND TABLE_NAME='pos_recetas' AND COLUMN_NAME='armar_al_vender'
+), 'SELECT 1', 'ALTER TABLE pos_recetas ADD COLUMN armar_al_vender TINYINT(1) NOT NULL DEFAULT 0 AFTER modo');
+PREPARE izzy_motor_stmt FROM @izzy_motor_ddl;
+EXECUTE izzy_motor_stmt;
+DEALLOCATE PREPARE izzy_motor_stmt;
+-- IZZY BLOQUE FIN motor-comercial-trazabilidad
+
+-- IZZY BLOQUE INICIO compras-cantidad-decimal (clientes)
+SET @izzy_compra_decimal = IF(EXISTS (
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+      AND TABLE_NAME='compras_detalles' AND COLUMN_NAME='cantidad' AND DATA_TYPE IN ('tinyint','smallint','mediumint','int')
+), 'ALTER TABLE compras_detalles MODIFY cantidad DECIMAL(18,6) NOT NULL', 'SELECT 1');
+PREPARE izzy_compra_stmt FROM @izzy_compra_decimal;
+EXECUTE izzy_compra_stmt;
+DEALLOCATE PREPARE izzy_compra_stmt;
+-- IZZY BLOQUE FIN compras-cantidad-decimal

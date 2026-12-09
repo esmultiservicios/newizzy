@@ -109,7 +109,7 @@
                                         <button type="button" class="btn btn-cantidad-minus btn-sm p-0" style="width: 28px; height: 28px;">
                                             <i class="fas fa-minus"></i>
                                         </button>
-                                        <input type="number" min="1" value="1" class="form-control input-cantidad" id="cantidad" style="width: 50px;">
+                                        <input type="number" min="0.000001" step="0.000001" value="1" class="form-control input-cantidad" id="cantidad" style="width: 50px;">
                                         <button type="button" class="btn btn-cantidad-plus btn-sm p-0" style="width: 28px; height: 28px;">
                                             <i class="fas fa-plus"></i>
                                         </button>
@@ -168,6 +168,9 @@
                         <div class="action-buttons-bottom d-grid gap-2">
                             <button type="button" class="btn btn-danger" id="cancelar-factura-bottom" disabled>
                                 <i class="fas fa-times"></i> Cancelar
+                            </button>
+                            <button type="button" class="btn btn-primary" id="guardar-borrador-movil" disabled>
+                                <i class="fas fa-file-alt" aria-hidden="true"></i> Guardar borrador
                             </button>
                             <button type="submit" class="btn btn-success" id="procesar-factura-bottom" disabled>
                                 <i class="fas fa-save"></i> Registrar Factura

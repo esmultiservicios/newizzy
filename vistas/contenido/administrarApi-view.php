@@ -44,6 +44,7 @@ $apiBase = rtrim(SERVERURL, '/') . '/api/v1/';
             <?php require_once dirname(__DIR__, 2).'/core/api/ApiModuleCatalog.php'; foreach (IzzyApiModuleCatalog::items() as $apiModule): $apiKey=htmlspecialchars($apiModule['clave'],ENT_QUOTES,'UTF-8'); ?>
             <div><strong><i class="<?php echo htmlspecialchars($apiModule['icono'],ENT_QUOTES,'UTF-8'); ?>"></i> <?php echo htmlspecialchars($apiModule['nombre'],ENT_QUOTES,'UTF-8'); ?></strong><span class="api-inline-method">GET · <?php echo $apiKey; ?>:read</span><code><?php echo htmlspecialchars($apiBase,ENT_QUOTES,'UTF-8'); ?>data/<?php echo $apiKey; ?>.php</code><?php if(in_array($apiModule['clave'],['clientes','proveedores'],true)): ?><span class="api-inline-method is-write">POST / PATCH · <?php echo $apiKey; ?>:write</span><small>POST para crear · PATCH con <code>?id=N</code> para editar · Cuerpo JSON</small><?php endif; ?></div>
             <?php endforeach; ?>
+            <div><strong><i class="fas fa-file-invoice"></i> Facturación de servicios</strong><span class="api-inline-method">GET · Credencial exclusiva CAMI o ZYNKO</span><code><?= htmlspecialchars($apiBase,ENT_QUOTES,'UTF-8') ?>integrations/billing.php</code></div>
             <p>Las rutas son comunes para APK e integraciones autorizadas; el token determina la empresa. Solo clientes y proveedores admiten POST y PATCH; facturas, productos, empresa y secuencias continúan como consulta GET. Ninguna lectura de secuencia reserva números fiscales.</p>
         </div>
         <div class="api-results-toolbar" data-api-results="integrations" aria-label="Herramientas de resultados">
@@ -344,7 +345,7 @@ Authorization: Bearer TOKEN</pre><p>Para consultar un registro use <code>?id=N</
                 <div class="api-scopes">
                     <?php
                     require_once dirname(__DIR__, 2).'/core/api/ApiModuleCatalog.php';
-                    foreach (IzzyApiModuleCatalog::items() as $apiModule):
+                    foreach (IzzyApiModuleCatalog::integrations() as $apiModule):
                         $checked = in_array($apiModule['clave'], ['clientes', 'productos'], true);
                     ?>
                     <label><input type="checkbox" name="api_scope" value="<?php echo htmlspecialchars($apiModule['clave'].':read', ENT_QUOTES, 'UTF-8'); ?>" <?php echo $checked ? 'checked' : ''; ?>><i class="<?php echo htmlspecialchars($apiModule['icono'], ENT_QUOTES, 'UTF-8'); ?>"></i><span><?php echo htmlspecialchars($apiModule['nombre'], ENT_QUOTES, 'UTF-8'); ?></span><small>Consultar</small></label>

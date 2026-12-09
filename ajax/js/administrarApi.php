@@ -114,7 +114,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($action === 'create_integration') {
             $scopes=$_POST['scopes'] ?? [];
             if (!is_array($scopes)) $respond(false,'Alcances inválidos.',[],422);
-            $created = $integrations->crear((string)($_POST['name'] ?? ''), (int)($_POST['expires_in'] ?? 90), (int)($_SESSION['users_id_sd'] ?? 0), (int)($_POST['cliente_id'] ?? 0), $scopes);
+            $created = $integrations->crear((string)($_POST['name'] ?? ''), (int)($_POST['expires_in'] ?? 90), (int)($_SESSION['users_id_sd'] ?? 0), (int)($_POST['cliente_id'] ?? 0), $scopes, true);
             $respond(true, 'Integración creada. Copie el secreto ahora; no se volverá a mostrar.', ['integracion' => $created]);
         }
         if ($action === 'revoke_integration') {
@@ -607,8 +607,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $('#api_authorizations_rows').html(rows.map((row,index)=>{
             const enabled=Number(row.habilitada)===1,active=Number(row.estado)===1;
             const isIzzy=Number(row.sistema_id)===1;
+            const eligible=isIzzy||row.alcances_facturacion_servicio?.length>0;
             const name=esc(row.nombre_empresa||'Empresa sin nombre');
-            return '<article class="api-record-card api-company-card"><div class="api-record-main"><span class="api-record-icon api-record-number">'+(index+1)+'</span><div class="api-record-title"><strong>'+name+'</strong><span>Código '+esc(row.codigo_cliente||row.server_customers_id)+' · <code>'+esc(row.db)+'</code></span><span class="api-system-chip '+(isIzzy?'is-izzy':'is-other')+'"><i class="fas fa-cubes"></i> '+esc(row.sistema_nombre||'Sin sistema')+'</span></div></div><div class="api-record-meta"><div><small>Estado empresa</small><span class="api-status '+(active?'is-active':'is-expired')+'"><i class="fas '+(active?'fa-check-circle':'fa-pause-circle')+'"></i> '+(active?'Activa':'Inactiva')+'</span></div><div><small>Acceso API</small><span class="api-status '+(enabled?'is-active':'is-revoked')+'"><i class="fas '+(enabled?'fa-shield-alt':'fa-ban')+'"></i> '+(enabled?'Autorizado':'Denegado')+'</span></div></div><div class="api-record-actions">'+(!isIzzy&&!enabled?'<span class="api-system-unavailable"><i class="fas fa-lock"></i> API solo IZZY</span>':'<button type="button" class="btn '+(enabled?'btn-danger':'btn-primary')+'" data-api-grant="'+Number(row.server_customers_id)+'" data-api-enable="'+(enabled?0:1)+'" '+(!active&&!enabled?'disabled':'')+'><i class="fas '+(enabled?'fa-ban':'fa-shield-alt')+'"></i> '+(enabled?'Suspender':'Autorizar')+'</button>')+'</div></article>';
+            return '<article class="api-record-card api-company-card"><div class="api-record-main"><span class="api-record-icon api-record-number">'+(index+1)+'</span><div class="api-record-title"><strong>'+name+'</strong><span>Código '+esc(row.codigo_cliente||row.server_customers_id)+' · <code>'+esc(row.db)+'</code></span><span class="api-system-chip '+(isIzzy?'is-izzy':'is-other')+'"><i class="fas fa-cubes"></i> '+esc(row.sistema_nombre||'Sin sistema')+'</span></div></div><div class="api-record-meta"><div><small>Estado empresa</small><span class="api-status '+(active?'is-active':'is-expired')+'"><i class="fas '+(active?'fa-check-circle':'fa-pause-circle')+'"></i> '+(active?'Activa':'Inactiva')+'</span></div><div><small>Acceso API</small><span class="api-status '+(enabled?'is-active':'is-revoked')+'"><i class="fas '+(enabled?'fa-shield-alt':'fa-ban')+'"></i> '+(enabled?'Autorizado':'Denegado')+'</span></div></div><div class="api-record-actions">'+(!eligible&&!enabled?'<span class="api-system-unavailable"><i class="fas fa-lock"></i> Sin vínculo de facturación</span>':'<button type="button" class="btn '+(enabled?'btn-danger':'btn-primary')+'" data-api-grant="'+Number(row.server_customers_id)+'" data-api-enable="'+(enabled?0:1)+'" '+(!active&&!enabled?'disabled':'')+'><i class="fas '+(enabled?'fa-ban':'fa-shield-alt')+'"></i> '+(enabled?'Suspender':'Autorizar')+'</button>')+'</div></article>';
         }).join('')||'<div class="api-empty-state"><i class="fas fa-building"></i><strong>No hay empresas autorizadas para mostrar</strong><span>Autorice una empresa o cambie los filtros de búsqueda.</span></div>');
     }
     function loadAuthorizations(){
@@ -625,16 +626,37 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             systemSelect.val(systems.has(selectedSystem)||selectedSystem==='all'?selectedSystem:(systems.has('1')?'1':'all'));
             if(systemSelect.hasClass('select2-hidden-accessible'))systemSelect.trigger('change.select2');
             const select=$('#api_integration_customer');
-            const eligible=authorizedCompanies.filter(x=>Number(x.habilitada)===1&&Number(x.estado)===1&&Number(x.sistema_id)===1);
+            const eligible=authorizedCompanies.filter(x=>Number(x.habilitada)===1&&Number(x.estado)===1
+                &&(Number(x.sistema_id)===1||x.alcances_facturacion_servicio?.length>0));
             select.empty().append($('<option>').val('').text(eligible.length?'Seleccione una empresa autorizada':'No hay empresas autorizadas'));
             eligible.forEach(x=>select.append($('<option>').val(x.server_customers_id).text((x.nombre_empresa||'Empresa sin nombre')+' · '+(x.codigo_cliente||x.server_customers_id))));
             $('#api_no_authorized_hint').prop('hidden',eligible.length>0);
             $('#api_create_integration').prop('disabled',eligible.length===0);
             if(select.hasClass('select2-hidden-accessible'))select.trigger('change.select2');
+            updateIntegrationScopes();
             renderAuthorizations();
         }).fail(xhr=>$('#api_authorizations_rows').html('<div class="api-error-state">'+esc(xhr.responseJSON?.mensaje||'No se pudieron cargar las empresas.')+'</div>'));
     }
     $('#api_refresh_authorizations').on('click',loadAuthorizations);
+    function updateIntegrationScopes(){
+        const id=Number($('#api_integration_customer').val());
+        const account=authorizedCompanies.find(row=>Number(row.server_customers_id)===id);
+        const billing=account?.alcances_facturacion_servicio||[];
+        $('[name="api_scope"]').each(function(){
+            const dedicated=this.value.startsWith('facturacion-');
+            const enabled=dedicated ? billing.includes(this.value) : Number(account?.sistema_id)===1;
+            $(this).prop('disabled',!enabled);
+            if(!enabled&&account) this.checked=false;
+        });
+    }
+    $('#api_integration_customer').on('change',updateIntegrationScopes);
+    $('[name="api_scope"]').on('change',function(){
+        if(!this.checked) return;
+        const dedicated=this.value.startsWith('facturacion-');
+        $('[name="api_scope"]:checked').not(this).filter(function(){
+            return dedicated||this.value.startsWith('facturacion-');
+        }).prop('checked',false);
+    });
     
     $('#api_authorizations_status').on('change',renderAuthorizations);
     $('#api_authorizations_system').on('change',renderAuthorizations);
@@ -757,7 +779,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $(document).on('keydown',event=>{if(event.key==='Escape'){if($('#api_external_modal').hasClass('is-open'))return; if(routeModal.hasClass('is-open'))closeModal(routeModal);else if(secretModal.hasClass('is-open'))closeModal(secretModal);else if(integrationModal.hasClass('is-open'))closeModal(integrationModal);}});
     $('#api_integration_form').on('submit',function(event){
         event.preventDefault();if(!$('#api_integration_customer').val()){notify('Primero seleccione una empresa activa y autorizada.','error');return;}const button=$('#api_create_integration');button.prop('disabled',true).html('<i class="fas fa-spinner fa-spin"></i> Creando…');
-        const scopes=$('[name="api_scope"]:checked').map(function(){return this.value;}).get();
+        const scopes=$('[name="api_scope"]:checked:enabled').map(function(){return this.value;}).get();
         post({action:'create_integration',name:$('#api_integration_name').val(),expires_in:$('#api_integration_expiry').val(),cliente_id:$('#api_integration_customer').val(),scopes}).done(response=>{
             const item=response.datos.integracion||{};$('#api_created_client_id').text(item.client_id||'');$('#api_created_client_secret').text(item.client_secret||'');closeModal(integrationModal);openModal(secretModal,'[data-copy-api-value="client"]');notify(response.mensaje,'success');loadIntegrations();
         }).fail(xhr=>notify(xhr.responseJSON?.mensaje||'No se pudo crear la integración.','error')).always(()=>button.prop('disabled',false).html('<i class="fas fa-key"></i> Crear credenciales'));

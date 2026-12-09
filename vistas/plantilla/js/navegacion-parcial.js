@@ -145,7 +145,7 @@
             else if (!agregar) orden = destinoHistorial;
             document.dispatchEvent(new Event('izzy:entrar-vista'));
             actual = new URL(location.href);
-            const encabezado = (vista.querySelector('h1,h2') || vista.querySelector('.breadcrumb-item.active, .breadcrumb-item:last-child'))?.textContent.trim();
+            const encabezado = vista.dataset.izzyTitulo;
             if (encabezado) document.title = encabezado + ' | IZZY';
             seleccionarRuta(url);
             if (saliendo) {

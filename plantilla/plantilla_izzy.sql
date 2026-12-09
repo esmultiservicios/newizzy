@@ -271,7 +271,7 @@ CREATE TABLE `compras_detalles` (
   `compras_detalles_id` int NOT NULL,
   `compras_id` int NOT NULL,
   `productos_id` int NOT NULL,
-  `cantidad` int NOT NULL,
+  `cantidad` decimal(18,6) NOT NULL,
   `precio` float(12,2) NOT NULL,
   `isv_valor` float(12,2) NOT NULL,
   `descuento` float(12,2) NOT NULL,
@@ -1102,6 +1102,7 @@ CREATE TABLE IF NOT EXISTS pos_recetas (
   productos_id INT NOT NULL,
   version INT UNSIGNED NOT NULL,
   modo ENUM('preparacion','produccion') NOT NULL,
+  armar_al_vender TINYINT(1) NOT NULL DEFAULT 0,
   rendimiento DECIMAL(18,6) NOT NULL,
   activa TINYINT NOT NULL DEFAULT 1,
   usuario_id INT NOT NULL,
@@ -3002,6 +3003,33 @@ CREATE TABLE IF NOT EXISTS pos_link_pago_referencia (
   PRIMARY KEY (empresa_id,referencia)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 -- IZZY BLOQUE FIN referencias-link-pago
+
+-- IZZY BLOQUE INICIO motor-comercial-trazabilidad (clientes)
+CREATE TABLE IF NOT EXISTS inventario_traza_comercial (
+  movimiento_id INT NOT NULL,
+  empresa_id INT NOT NULL,
+  factura_id INT NULL,
+  detalle_id INT NULL,
+  produccion_id BIGINT UNSIGNED NULL,
+  linea CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  evento VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  producto_id INT NOT NULL,
+  almacen_id INT NOT NULL,
+  lote_id INT NOT NULL,
+  costo_unitario DECIMAL(18,6) NOT NULL,
+  PRIMARY KEY (movimiento_id),
+  KEY idx_traza_comercial_factura (empresa_id,factura_id,detalle_id),
+  KEY idx_traza_comercial_produccion (empresa_id,produccion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+CREATE TABLE IF NOT EXISTS factura_operacion_emision (
+  empresa_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  operacion CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  firma CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  factura_id INT NULL,
+  PRIMARY KEY (empresa_id,usuario_id,operacion)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+-- IZZY BLOQUE FIN motor-comercial-trazabilidad
 
 SET SESSION foreign_key_checks = @IZZY_OLD_FK;
 

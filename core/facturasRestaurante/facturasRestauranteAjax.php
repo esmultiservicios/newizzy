@@ -836,7 +836,7 @@ try {
         case 'loadConfiguracionOperacion':
             $respuesta = ['status'=>true,'config'=>$m->obtenerConfiguracionOperacion()];
             if ($action === 'loadConfiguracionOperacion' && (int)AjaxHelper::in('incluir_isv',0) === 1) {
-                $respuesta['isv'] = $m->obtenerISVTiposPublico(true);
+                $respuesta['isv'] = $m->obtenerISVTiposPublico();
             }
             AjaxHelper::json($respuesta);
             break;

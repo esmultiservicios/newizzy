@@ -1055,6 +1055,26 @@ CREATE TABLE `privilegio` (
   `fecha_registro` datetime NOT NULL
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
+CREATE TABLE IF NOT EXISTS producto_config_comercial (
+  empresa_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  modo ENUM('individual','kit','receta','combo') NOT NULL DEFAULT 'individual',
+  empresarial TINYINT(1) NOT NULL DEFAULT 1,
+  pos TINYINT(1) NOT NULL DEFAULT 0,
+  qr TINYINT(1) NOT NULL DEFAULT 0,
+  revision INT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY (empresa_id,productos_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS producto_unidades (
+  empresa_id INT NOT NULL,
+  productos_id INT NOT NULL,
+  medida_id INT NOT NULL,
+  factor DECIMAL(18,6) NOT NULL,
+  PRIMARY KEY (empresa_id,productos_id,medida_id),
+  CONSTRAINT chk_producto_unidades_factor CHECK (factor>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
 CREATE TABLE `productos` (
   `productos_id` int NOT NULL,
   `barCode` char(100) COLLATE utf8mb4_spanish_ci NOT NULL,
@@ -1063,6 +1083,7 @@ CREATE TABLE `productos` (
   `categoria_id` int NOT NULL,
   `nombre` char(150) COLLATE utf8mb4_spanish_ci NOT NULL,
   `descripcion` char(100) COLLATE utf8mb4_spanish_ci NOT NULL,
+  `descripcion_html` text COLLATE utf8mb4_spanish_ci DEFAULT NULL,
   `tipo_producto_id` int NOT NULL,
   `precio_compra` float(12,2) NOT NULL,
   `porcentaje_venta` float(12,2) NOT NULL COMMENT 'Porcentaje de Ganacia',
@@ -3116,3 +3137,27 @@ CREATE TABLE IF NOT EXISTS pos_menu_qr_pedidos (
     KEY ix_pos_menu_qr_mesa (empresa_id, mesa_id, factura_id, creado)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 -- END pos-menu-digital-qr
+
+-- IZZY BLOQUE INICIO producto-superior-conciliacion (clientes)
+CREATE TABLE IF NOT EXISTS producto_superior_conciliacion (
+  conciliacion_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  empresa_id INT NOT NULL,
+  producto_referencia_id INT NOT NULL,
+  firma CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  operador VARCHAR(120) NOT NULL,
+  evidencia JSON NOT NULL,
+  decision JSON NOT NULL,
+  resultado JSON NOT NULL,
+  fecha_registro DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (conciliacion_id),
+  UNIQUE KEY uq_superior_conciliacion_firma (empresa_id,firma)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+SET @izzy_superior_ddl := IF(EXISTS(
+  SELECT 1 FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='productos' AND INDEX_NAME='idx_productos_superior'
+), 'SELECT 1', 'ALTER TABLE productos ADD INDEX idx_productos_superior (id_producto_superior)');
+PREPARE izzy_superior_stmt FROM @izzy_superior_ddl;
+EXECUTE izzy_superior_stmt;
+DEALLOCATE PREPARE izzy_superior_stmt;
+-- IZZY BLOQUE FIN producto-superior-conciliacion

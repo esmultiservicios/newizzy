@@ -4,6 +4,7 @@ require_once __DIR__ . '/../mainModel.php';
 require_once __DIR__ . '/../services/IzzyInventario.php';
 require_once __DIR__ . '/../services/IzzyRecetas.php';
 require_once __DIR__ . '/../services/IzzyCombosVenta.php';
+require_once __DIR__ . '/../services/IzzyCanalesProducto.php';
 
 class facturasRestauranteModelo extends mainModel {
 
@@ -55,12 +56,8 @@ class facturasRestauranteModelo extends mainModel {
     }
 
     private function consultarTasasISV(bool $valoresRegistrados, ?mysqli $db = null): array {
-        $map = [1=>15.0, 2=>18.0];
-        $sql = 'SELECT isv_id, valor FROM isv WHERE isv_id IN (1,2)'
-            . ($valoresRegistrados ? ' AND valor>0' : ' AND activar=1');
-        $rs = $db ? $db->query($sql) : $this->ejecutar_consulta_simple($sql);
-        if ($rs) while($r=$rs->fetch_assoc()){ $map[intval($r['isv_id'])] = floatval($r['valor']); }
-        return $map; // porcentajes
+        require_once __DIR__.'/../services/IzzyTasasFiscales.php';
+        return IzzyTasasFiscales::ventas($db ?? $this->connection(), $valoresRegistrados);
     }
 
     public function obtenerISVTiposPublico(bool $valoresRegistrados = false) {
@@ -611,7 +608,8 @@ class facturasRestauranteModelo extends mainModel {
     }
 
     /** Trae productos restaurante=1 + flags ISV y estación por categoría si existe */
-    public function obtenerProductos(bool $gestion=false){
+    public function obtenerProductos(bool $gestion=false, string $canal='pos'){
+        $disponibilidad = IzzyCanalesProducto::filtro($this->connection(), $canal, 'p.restaurante');
         $tieneEstCat  = $this->hasColumn('categoria','estacion');
         $tieneEstProd = $this->hasColumn('productos','estacion');
         $catEstSel    = $tieneEstCat ? "LOWER(TRIM(COALESCE(NULLIF(c.estacion,''),'ninguna')))" : "'ninguna'";
@@ -642,7 +640,7 @@ class facturasRestauranteModelo extends mainModel {
               INNER JOIN categoria c ON c.categoria_id = p.categoria_id
               LEFT JOIN medida me ON me.medida_id = p.medida_id
               LEFT JOIN almacen a ON a.almacen_id=p.almacen_id AND a.empresa_id=p.empresa_id
-              WHERE p.empresa_id=? AND p.estado=1 AND p.restaurante=1
+              WHERE p.empresa_id=? AND p.estado=1 AND $disponibilidad
               ORDER BY p.nombre ASC";
         $rs=$this->ejecutar_consulta_simple_preparada($sql, 'i', [$this->empresaId()]);
         $out=[];
@@ -2039,11 +2037,12 @@ class facturasRestauranteModelo extends mainModel {
 
         // Detalle (receta)
         $sql="SELECT d.combo_detalle_id, d.productos_id,
-                     pr.nombre, pr.precio_venta,
+                     pr.nombre, pr.precio_venta, pr.medida_id AS medida_base_id, m.nombre AS medida_base,
                      d.cantidad_por_porcion, d.unidad, d.merma_pct, d.obligatorio,
                      d.precio_extra, d.version, d.orden
               FROM combo_detalle d
               INNER JOIN productos pr ON pr.productos_id = d.productos_id
+              LEFT JOIN medida m ON m.medida_id=pr.medida_id
               WHERE d.combo_id = ? AND d.version=? AND pr.empresa_id=?
               ORDER BY d.obligatorio DESC, d.orden ASC, pr.nombre ASC";
         $rs = $this->ejecutar_consulta_simple_preparada($sql,"iii",[$combo_id,(int)$head['version_actual'],$this->empresaId()]);
@@ -2057,6 +2056,8 @@ class facturasRestauranteModelo extends mainModel {
                 'precio_venta'        => floatval($r['precio_venta']),
                 'cantidad_por_porcion'=> floatval($r['cantidad_por_porcion']),
                 'unidad'              => $r['unidad'],
+                'medida_base_id'      => (int)$r['medida_base_id'],
+                'medida_base'         => $r['medida_base'],
                 'merma_pct'           => floatval($r['merma_pct']),
                 'obligatorio'         => intval($r['obligatorio']) ? 1 : 0,
                 'precio_extra'        => floatval($r['precio_extra']),
@@ -2161,12 +2162,12 @@ class facturasRestauranteModelo extends mainModel {
         return $this->guardarComposicionCombo($combo, $payload);
     }
 
-    private function guardarComposicionCombo(int $combo, array $datos): array {
-        $db = $this->connection();
+    public function guardarComposicionCombo(int $combo, array $datos, ?mysqli $conexion = null): array {
+        $db = $conexion ?? $this->connection();
         $edicion = $combo > 0;
         $empresa = $this->empresaId();
         try {
-            $db->begin_transaction();
+            if ($conexion === null) $db->begin_transaction();
             $anterior = [];
             if ($edicion) {
                 $anterior = $this->ejecutar_consulta_simple_preparada(
@@ -2197,6 +2198,12 @@ class facturasRestauranteModelo extends mainModel {
             $version = (int)($datos['version'] ?? $anterior['version_actual'] ?? 1);
 
             $items = $datos['items'] ?? null;
+            if ($edicion && $conexion !== null && $items !== null) {
+                if ($version !== (int)$anterior['version_actual']) {
+                    throw new DomainException('El combo cambió. Reabre el producto antes de guardar.');
+                }
+                ++$version;
+            }
             $reglas = $datos['reglas'] ?? null;
             if (($items !== null && !is_array($items)) || ($reglas !== null && !is_array($reglas))) {
                 throw new DomainException('El detalle del combo no es válido');
@@ -2235,7 +2242,9 @@ class facturasRestauranteModelo extends mainModel {
                 } elseif (array_filter($horario)) throw new DomainException('Aplique la actualización de vigencias de combos antes de programar horarios.');
             }
             if ($items !== null) {
-                $this->ejecutar_consulta_simple_preparada('DELETE FROM combo_detalle WHERE combo_id=?', 'i', [$combo], $db);
+                if ($conexion === null) {
+                    $db->execute_query('DELETE FROM combo_detalle WHERE combo_id=? AND version=?', [$combo,$version]);
+                }
                 $this->escribirComponentesCombo($db, $combo, $version, array_values($items));
             }
             if ($reglas !== null) {
@@ -2243,15 +2252,16 @@ class facturasRestauranteModelo extends mainModel {
                 $this->escribirReglasCombo($db, $combo, $reglas);
             }
 
-            $db->commit();
+            if ($conexion === null) $db->commit();
             return ['status'=>true, 'message'=>$edicion ? 'Combo actualizado' : 'Combo creado', 'combo_id'=>$combo];
         } catch (Throwable $error) {
+            if ($conexion !== null) throw $error;
             $db->rollback();
             if ($error instanceof DomainException) return ['status'=>false, 'message'=>$error->getMessage()];
             error_log('IZZY: fallo al guardar combo. Código '.$error->getCode());
             return ['status'=>false, 'message'=>'No se pudo guardar el combo.'];
         } finally {
-            $db->close();
+            if ($conexion === null) $db->close();
         }
     }
 
@@ -2784,23 +2794,35 @@ class facturasRestauranteModelo extends mainModel {
     }
     
     /** Crear factura en BORRADOR (estado=1) + detalle, sin usar $db externo */
-    private function prepararDetalleBorrador(array $items, mysqli $db, int $factura = 0): array {
+    private function prepararDetalleBorrador(array $items, mysqli $db, int $factura = 0, string $canal = 'pos'): array {
         if (!$items) throw new DomainException('El detalle de la venta está vacío.');
         $ids = array_values(array_unique(array_map(static fn(array $item) =>
             (int)($item['productos_id'] ?? $item['producto_id'] ?? 0), $items)));
+        IzzySuperiorPendiente::validar($db, $this->empresaId(), $ids);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $recetaActual = $this->hasColumn('pos_recetas','activa')
             ? "(SELECT IF(r.activa=1 AND r.modo='preparacion',r.receta_id,0) FROM pos_recetas r
                  WHERE r.empresa_id=p.empresa_id AND r.productos_id=p.productos_id ORDER BY version DESC LIMIT 1)"
             : '0';
+        $disponibilidad = IzzyCanalesProducto::filtro($db, $canal);
         $productos = $this->ejecutar_consulta_simple_preparada(
             "SELECT p.productos_id, COALESCE(c.precio_venta,p.precio_venta) precio_venta,
+                ($disponibilidad) AS disponible_canal,
                 p.isv_venta,p.isv1,p.isv2,c.combo_id,$recetaActual receta_actual
              FROM productos p LEFT JOIN combos c ON c.productos_id=p.productos_id AND c.activo=1
              WHERE p.empresa_id=? AND p.estado=1 AND p.productos_id IN ($placeholders)",
             str_repeat('i', count($ids) + 1), [$this->empresaId(), ...$ids], $db
         )->fetch_all(MYSQLI_ASSOC);
         $impuestos = array_column($productos, null, 'productos_id');
+        $pendientesQr = [];
+        if ($factura > 0 && $canal === 'pos' && $this->hasTable('pos_menu_qr_pedidos')
+            && $db->execute_query('SELECT 1 FROM pos_menu_qr_pedidos WHERE empresa_id=? AND factura_id=?',
+                [$this->empresaId(),$factura])->fetch_row()) {
+            $pendientesQr = array_column($db->execute_query(
+                'SELECT productos_id, SUM(cantidad) cantidad FROM facturas_detalles WHERE facturas_id=? GROUP BY productos_id',
+                [$factura]
+            )->fetch_all(MYSQLI_ASSOC),'cantidad','productos_id');
+        }
         $tasas = $this->getISVActivosMap($db);
         $conOferta = array_values(array_unique(array_map(static fn(array $item): int =>
             (int)($item['productos_id'] ?? $item['producto_id'] ?? 0),
@@ -2826,6 +2848,12 @@ class facturasRestauranteModelo extends mainModel {
             $precio = filter_var($item['precio'] ?? null, FILTER_VALIDATE_FLOAT);
             $descuento = filter_var($item['descuento'] ?? 0, FILTER_VALIDATE_FLOAT);
             if (!isset($impuestos[$id])) throw new DomainException('Un producto no está disponible para esta empresa.');
+            if ((int)$impuestos[$id]['disponible_canal'] !== 1) {
+                $restante = isset($pendientesQr[$id]) ? IzzyInventario::unidades($pendientesQr[$id]) : 0;
+                $solicitado = IzzyInventario::unidades($item['cantidad'] ?? null);
+                if ($solicitado > $restante) throw new DomainException('No se puede agregar este producto en el canal de venta actual.');
+                $pendientesQr[$id] = IzzyInventario::decimal($restante - $solicitado);
+            }
             if ($cantidad <= 0 || $precio === false || $descuento === false || $precio < 0 || $descuento < 0
                 || $descuento > $cantidad * $precio) throw new DomainException('Revise las cantidades, precios y descuentos.');
             $personalizacion = null;
@@ -2994,9 +3022,9 @@ class facturasRestauranteModelo extends mainModel {
         }
     }
 
-    private function insertarBorrador(mysqli $db, array $params): int
+    private function insertarBorrador(mysqli $db, array $params, string $canal = 'pos'): int
     {
-        [$importe, $detalle] = $this->prepararDetalleBorrador($params['detalle'] ?? [], $db);
+        [$importe, $detalle] = $this->prepararDetalleBorrador($params['detalle'] ?? [], $db, 0, $canal);
         $ultimo = $db->query('SELECT facturas_id FROM facturas ORDER BY facturas_id DESC LIMIT 1 FOR UPDATE')->fetch_row();
         $factura = (int)($ultimo[0] ?? 0) + 1;
         $fecha = date('Y-m-d');
@@ -3045,7 +3073,7 @@ class facturasRestauranteModelo extends mainModel {
                 'detalle'=>$items, 'clientes_id'=>(int)$cliente[0], 'secuencia_facturacion_id'=>1,
                 'apertura_id'=>(int)$caja['apertura_id'], 'tipo_factura'=>1,
                 'notas'=>$pedido['observaciones'], 'mesa_id'=>(int)$pedido['mesa_id'], 'servicio_tipo'=>'mesa',
-            ]);
+            ], 'qr');
             $db->execute_query('UPDATE pos_menu_qr_pedidos SET factura_id=? WHERE empresa_id=? AND pedido_id=?', [$factura,$empresa,$id]);
             $db->commit();
             return $factura;
@@ -3108,7 +3136,7 @@ class facturasRestauranteModelo extends mainModel {
 
     public function catalogoMenuQr(): array
     {
-        return array_values(array_filter($this->obtenerProductos(), static fn(array $producto): bool => !$producto['combo_id']));
+        return array_values(array_filter($this->obtenerProductos(false, 'qr'), static fn(array $producto): bool => !$producto['combo_id']));
     }
 
     /** Cambiar estado de mesa a ocupada/disponible – sin $db externo */
@@ -4162,6 +4190,11 @@ public function crearPagoContado(array $data){
                 'ii', [$factura, $empresa], $db
             );
             if (!$cuenta->num_rows) throw new DomainException('La cuenta no está disponible.');
+
+            $productosCuenta = $db->execute_query(
+                'SELECT DISTINCT productos_id FROM facturas_detalles WHERE facturas_id=?', [$factura]
+            )->fetch_all(MYSQLI_ASSOC);
+            IzzySuperiorPendiente::validar($db, $empresa, array_column($productosCuenta,'productos_id'));
 
             $hayCombos = $this->hasTable('pos_venta_combo');
             $omitirCombos = $hayCombos ? 'AND NOT EXISTS (

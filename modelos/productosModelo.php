@@ -1,6 +1,8 @@
 <?php
 // productosModelo.php
 require_once __DIR__ . '/../core/mainModel.php';
+require_once __DIR__ . '/../core/services/IzzyUnidadesProducto.php';
+require_once __DIR__ . '/../core/services/IzzyFichaComercial.php';
 
 class productosModelo extends mainModel{
     private function estacionProducto(mysqli $db, array $datos): array
@@ -12,6 +14,21 @@ class productosModelo extends mainModel{
             throw new DomainException('Actualiza el esquema de Restaurante antes de asignar la estación.');
         }
         return ['estacion'=>$estacion];
+    }
+
+    private function descripcionEnriquecida(mysqli $db, array $datos): array
+    {
+        if (!array_key_exists('descripcion_html', $datos)) {
+            return [];
+        }
+        if (!$db->query("SHOW COLUMNS FROM productos LIKE 'descripcion_html'")->num_rows) {
+            $html = $datos['descripcion_html'];
+            if ($html !== null && $html !== strip_tags($html)) {
+                throw new DomainException('Aplica la migración producto-descripcion-enriquecida para guardar el formato.');
+            }
+            return [];
+        }
+        return ['descripcion_html' => $datos['descripcion_html']];
     }
 
     protected function agregar_productos_modelo($datos){
@@ -30,9 +47,9 @@ class productosModelo extends mainModel{
                 'cantidad_maxima'=>$datos['cantidad_maxima'],'estado'=>$datos['estado'],'isv_venta'=>$datos['isv_venta'],
                 'isv_compra'=>$datos['isv_compra'],'colaborador_id'=>$datos['colaborador_id'],'file_name'=>$datos['file'],
                 'empresa_id'=>$datos['empresa'],'fecha_registro'=>$datos['fecha_registro'],
-                'id_producto_superior'=>$datos['id_producto_superior'],'restaurante'=>$datos['restaurante'],
+                'id_producto_superior'=>0,'restaurante'=>$datos['restaurante'],
                 'isv1'=>$datos['isv1'],'isv2'=>$datos['isv2'],
-            ] + $this->estacionProducto($db,$datos);
+            ] + $this->estacionProducto($db,$datos) + $this->descripcionEnriquecida($db,$datos);
             $columnas=implode(',',array_keys($campos));
             $marcas=implode(',',array_fill(0,count($campos),'?'));
             $db->execute_query("INSERT INTO productos ($columnas) VALUES ($marcas)",array_values($campos));
@@ -42,6 +59,13 @@ class productosModelo extends mainModel{
                     'productos_id'=>$id,'almacen_id'=>$datos['almacen_id'],'cantidad'=>$datos['inventario_inicial'],
                     'fecha_vencimiento'=>$datos['vencimiento'],'comentario'=>'Inventario inicial al registrar producto',
                 ],$db);
+            }
+            if (isset($datos['equivalencias'])) {
+                (new IzzyUnidadesProducto($db, (int)$datos['empresa']))->guardar($id, $datos['equivalencias']);
+            }
+            if (isset($datos['ficha_comercial'])) {
+                (new IzzyFichaComercial($db,(int)$datos['empresa'],(int)$_SESSION['users_id_sd']))
+                    ->guardar($id,$datos['ficha_comercial']);
             }
             $db->commit();
             return $id;
@@ -85,15 +109,34 @@ class productosModelo extends mainModel{
 
     protected function edit_productos_modelo($datos){
         $db=$this->connection();
-        $campos=array_intersect_key($datos,array_flip([
-            'nombre','descripcion','precio_compra','porcentaje_venta','precio_venta','precio_mayoreo',
-            'cantidad_mayoreo','cantidad_minima','cantidad_maxima','estado','isv_venta','isv_compra',
-            'restaurante','isv1','isv2','almacen_id','medida_id','categoria_id',
-        ])) + $this->estacionProducto($db,$datos);
-        if ($datos['cargarLogo']) $campos['file_name']=$datos['file'];
-        $asignaciones=implode(',',array_map(static fn($campo)=>"$campo=?",array_keys($campos)));
-        return $db->execute_query("UPDATE productos SET $asignaciones WHERE productos_id=? AND empresa_id=?",
-            [...array_values($campos),(int)$datos['productos_id'],(int)$_SESSION['empresa_id_sd']]);
+        $empresa = (int)$_SESSION['empresa_id_sd'];
+        $producto = (int)$datos['productos_id'];
+        $db->begin_transaction();
+        try {
+            $campos=array_intersect_key($datos,array_flip([
+                'nombre','descripcion','precio_compra','porcentaje_venta','precio_venta','precio_mayoreo',
+                'cantidad_mayoreo','cantidad_minima','cantidad_maxima','estado','isv_venta','isv_compra',
+                'restaurante','isv1','isv2','almacen_id','medida_id','categoria_id',
+            ])) + $this->estacionProducto($db,$datos) + $this->descripcionEnriquecida($db,$datos);
+            if ($datos['cargarLogo']) $campos['file_name']=$datos['file'];
+            $asignaciones=implode(',',array_map(static fn($campo)=>"$campo=?",array_keys($campos)));
+            $ok = $db->execute_query("UPDATE productos SET $asignaciones WHERE productos_id=? AND empresa_id=?",
+                [...array_values($campos), $producto, $empresa]);
+            if (isset($datos['equivalencias'])) {
+                (new IzzyUnidadesProducto($db, $empresa))->guardar($producto, $datos['equivalencias']);
+            }
+            if (isset($datos['ficha_comercial'])) {
+                (new IzzyFichaComercial($db,$empresa,(int)$_SESSION['users_id_sd']))
+                    ->guardar($producto,$datos['ficha_comercial']);
+            }
+            $db->commit();
+            return $ok;
+        } catch (Throwable $error) {
+            $db->rollback();
+            throw $error;
+        } finally {
+            $db->close();
+        }
     }
 
     protected function edit_bodega_productos_modelo($datos){
@@ -131,15 +174,7 @@ class productosModelo extends mainModel{
         return $sql;					
     }
 
-    protected function consultar_productos_superior($id_producto){
-        $query = "SELECT productos.productos_id
-        FROM productos
-        WHERE id_producto_superior = '$id_producto'";
-            
-        $sql = mainModel::connection()->query($query) or die(mainModel::connection()->error);
-        return $sql;					
-    }
-    
+
     protected function tipo_producto_modelo($productos_id){
         $result = mainModel::getTipoProducto($productos_id);
         

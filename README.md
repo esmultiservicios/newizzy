@@ -1,6 +1,6 @@
 # NEWIZZY
 
-## Sistema IZZY 7.1.0
+## Sistema IZZY 7.2.0
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -100,11 +100,51 @@ Incluya DEMO si cumple el papel de cliente operativo y DB_MAIN únicamente si es
 3. En la copia, seleccione el esquema cliente con `USE` y compruébelo con `SELECT DATABASE()`. Ejecute los bloques pendientes en su orden. En una validación de actualización, compruebe idempotencia en la copia. Verifique `SHOW CREATE TABLE inventario_traza_comercial`, `SHOW CREATE TABLE factura_operacion_emision`, `SHOW COLUMNS FROM pos_recetas LIKE 'armar_al_vender'` y `SHOW COLUMNS FROM compras_detalles LIKE 'cantidad'`. Las recetas anteriores conservan sus versiones y quedan con armado al vender desactivado. Los movimientos previos conservan sus saldos y quedan sin trazas retroactivas. Las cantidades anteriores de Compras se conservan con el tipo `DECIMAL(18,6)`.
 4. Use el mismo procedimiento por esquema en una ventana autorizada. Si aparecen diferencias de estructura o datos, detenga la actualización antes de continuar con otra base. Conserve el respaldo y reconcilie cualquier escritura posterior antes de restaurar.
 
-**Producto Superior** sigue disponible para las conversiones heredadas de Compras y Facturación. Use Combos o Recetas para composiciones nuevas. Consulte en `Continuidad.md` las dependencias, el procedimiento de sustitución reservado para la Fase 2 y el resultado de las pruebas de 7.1.0.
+La consolidación de relaciones heredadas de Producto Superior se describe en [Conciliación de Producto Superior](#conciliación-de-producto-superior).
 
 La emisión y el consumo de inventario se comparten entre Facturación Empresarial de escritorio, Facturación Empresarial móvil y Restaurante POS. En móvil, **Guardar borrador** conserva el documento sin tomar número fiscal ni descontar existencias. Si cambia el detalle guardado, guarde sus cambios antes de registrar. Los borradores quedan en el listado institucional de Facturas.
 
 La entrada de compatibilidad `core/facturas/procesarFactura.php` utiliza el mismo motor. Si un consumidor local sigue usándola, debe enviar `operacion` con un UUID nuevo por operación y conservarlo cuando reintente la misma solicitud. El importe `total` conserva el formato de dos decimales de esa entrada.
+
+## Conciliación de Producto Superior
+
+Compras, Facturación e Inventario operan sobre el producto y sus unidades o su composición registrada. Una relación heredada pendiente restringe únicamente sus fichas vinculadas. Las consultas históricas siguen disponibles.
+
+1. Haga un respaldo verificable del esquema cliente y restaure una copia aislada con el procedimiento anterior. Reserve una ventana sin escrituras sobre el grupo para el conteo y la aplicación. Ejecute los bloques `producto-descripcion-enriquecida`, `producto-unidades`, `producto-config-comercial` y `producto-superior-conciliacion` en ese orden si faltan. Aplique la conciliación en el esquema que contiene la empresa y sus movimientos. Incluya DB_MAIN solo si también opera inventario propio. La plantilla ya contiene la estructura para nuevas instalaciones.
+2. Ejecute `scripts/diagnostico_producto_superior.sql` en la copia. El diagnóstico identifica candidatos, vínculos rotos, ciclos y posibles equivalencias. Luego consulte el grupo desde la consola local con una cuenta MySQL autorizada para ese esquema. Configure `IZZY_CONCILIACION_USER` y, si aplica, `IZZY_CONCILIACION_PASSWORD` y `IZZY_CONCILIACION_PORT` de forma privada. Conserve la salida en una ubicación de acceso restringido.
+
+   ```powershell
+   php scripts/conciliar_producto_superior.php consultar CLIENTE_QA 91 910
+   php scripts/conciliar_producto_superior.php aplicar CLIENTE_QA 91 910 C:/Respaldos/acta-superior.json
+   ```
+
+3. Compare movimientos, existencia física, costo configurado, unidad, almacén, lote, estado y vencimiento de cada ficha. Confirme también los almacenes donde el grupo carece de saldo y documente el recuento en el acta. Use la firma de la consulta y escoja el tratamiento adecuado.
+
+   - `conversion` usa un solo SKU base que ya representa todo el inventario contado. Indique `canonico` y la lista `equivalencias` con `medida_id` y `factor` en unidades base por unidad alternativa. Confirme cero existencia física independiente en cada réplica. La herramienta conserva las equivalencias vigentes compatibles, desactiva las fichas replicadas y asienta bajas exactas por almacén y lote. Atienda primero cualquier composición, promoción o borrador que todavía use una ficha que va a desactivar.
+   - `composicion` conserva las existencias por separado y exige que la receta, kit o combo vigente incluya los componentes aprobados. Configure la composición en el formulario institucional antes de liberar el grupo.
+   - `independientes` conserva cada saldo independiente cuando el acta confirma la separación. Una referencia inexistente o que apunte a otra empresa exige esta clasificación explícita y revisión de la empresa propietaria de cada vínculo. Una referencia entrante no autoriza cambios en otra empresa.
+   - Si el conteo no coincide con la ficha física elegida o los movimientos contradicen al lote, conserve el grupo pendiente. Documente la diferencia y obtenga una corrección de inventario autorizada y trazable con evidencia del conteo. Repita el diagnóstico y genere otra firma después de la corrección.
+
+4. Incluya todos los costos por ficha y los conteos con clave `producto/almacén/lote`. Use lote `0` para existencias sin lote. Guarde decimales como cadenas. Ejemplo ficticio de acta para una conversión:
+
+   ```json
+   {
+     "esquema": "CLIENTE_QA",
+     "empresa": 91,
+     "producto_referencia": 910,
+     "firma": "<firma generada por consultar>",
+     "operador": "Responsable identificado del inventario",
+     "acta": "Referencia al conteo firmado y verificado en bodega",
+     "tipo": "conversion",
+     "canonico": 910,
+     "costos": {"910": "4.00", "911": "96.00"},
+     "conteos": {"910/91/0": "48.000000", "911/91/911": "0.000000"},
+     "equivalencias": [{"medida_id": 891, "factor": "24.000000"}]
+   }
+   ```
+
+5. Verifique el acta en `producto_superior_conciliacion`, el factor en `producto_unidades`, los saldos por almacén y lote y las nuevas trazas con evento `conciliacion_superior`. El acta idéntica devuelve el resultado previo. Ante un fallo durante la aplicación, la transacción revierte todo el grupo.
+6. Si se debe revertir una conciliación ya confirmada, suspenda sus operaciones y restaure el respaldo primero en un esquema aislado para comparar con la bitácora. Si hubo operaciones posteriores, concílielas y registre movimientos compensatorios aprobados manteniendo las facturas y movimientos originales. Use la copia previa para reconstruir la situación pendiente y validar los saldos. La reversión conserva el código que prohíbe la replicación operativa.
 
 ## Actualización 7.0.16
 

@@ -5,10 +5,18 @@ $peticionAjax = true;
 
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/../mainModel.php';
+require_once __DIR__ . '/../services/IzzyTasasFiscales.php';
+require_once __DIR__ . '/../services/IzzyCanalesProducto.php';
 
 $mainModel = new mainModel();
-$db = $mainModel->connection();
-if (!$db) { echo json_encode([]); exit; }
+if (mainModel::validarSesion()['error']) {
+    http_response_code(401);
+    echo json_encode([]);
+    exit;
+}
+$conexionProductos = $mainModel->connection();
+$tasas = IzzyTasasFiscales::ventas($conexionProductos);
+$filtroCanal = IzzyCanalesProducto::filtro($conexionProductos, 'empresarial');
 
 /*
   Regla exacta:
@@ -25,15 +33,13 @@ SELECT
   p.precio_venta,
   p.isv_venta,
   p.isv1,
-  p.isv2,
-  (SELECT valor FROM isv WHERE isv_id = 1 LIMIT 1) AS isv1_valor,
-  (SELECT valor FROM isv WHERE isv_id = 2 LIMIT 1) AS isv2_valor
+  p.isv2
 FROM productos p
-WHERE p.estado = 1
+WHERE p.estado = 1 AND p.empresa_id=? AND $filtroCanal
 ORDER BY p.nombre ASC
 ";
 
-$res = $db->query($sql);
+$res = $conexionProductos->execute_query($sql, [(int)$_SESSION['empresa_id_sd']]);
 $out = [];
 
 if ($res) {
@@ -46,11 +52,11 @@ if ($res) {
 
     if ($aplica) {
       if ((int)$r['isv2'] === 1) {                     // prioridad isv2
-        $porc  = (float)($r['isv2_valor'] ?? 0);
+        $porc  = $tasas[2];
         $isvId = 2; $rate = $porc / 100.0;
         $label = 'ISV ' . number_format($porc, 2, '.', '') . '%';
       } elseif ((int)$r['isv1'] === 1) {               // luego isv1
-        $porc  = (float)($r['isv1_valor'] ?? 0);
+        $porc  = $tasas[1];
         $isvId = 1; $rate = $porc / 100.0;
         $label = 'ISV ' . number_format($porc, 2, '.', '') . '%';
       }

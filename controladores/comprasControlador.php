@@ -48,14 +48,30 @@ class comprasControlador extends comprasModelo{
 			
 		}
 
+        $conversiones = [];
+        $catalogoUnidades = null;
         try {
+            IzzySuperiorPendiente::validar($this->connection(), (int)$_SESSION['empresa_id_sd'],
+                (array)($_POST['productos_idPurchase'] ?? []));
             foreach (($_POST['productos_idPurchase'] ?? []) as $indice => $producto) {
-                if ($producto && IzzyInventario::unidades($_POST['quantityPurchase'][$indice] ?? null) <= 0) {
-                    throw new DomainException('La cantidad debe ser mayor que cero.');
-                }
+                if (!$producto) continue;
+                $cantidad = IzzyInventario::unidades($_POST['quantityPurchase'][$indice] ?? null);
+                if ($cantidad <= 0) throw new DomainException('La cantidad debe ser mayor que cero.');
+                $medida = (string)($_POST['unidadPurchase'][$indice] ?? '');
+                if ($medida === '') continue;
+
+                $catalogoUnidades ??= (new IzzyUnidadesProducto($this->connection(), (int)$_SESSION['empresa_id_sd']))->catalogo();
+                $opciones = array_column($catalogoUnidades[(int)$producto] ?? [], null, 'medida_id');
+                $equivalencia = $opciones[$medida] ?? null;
+                if (!$equivalencia) throw new DomainException('La unidad de compra no está configurada para este producto.');
+                $conversiones[$indice] = [
+                    'medida' => $equivalencia['nombre'],
+                    'factor' => $equivalencia['factor'],
+                    'cantidad' => IzzyUnidadesProducto::convertir($cantidad, IzzyInventario::unidades($equivalencia['factor'])),
+                ];
             }
         } catch (DomainException $error) {
-            return $this->showNotification(['type'=>'error','title'=>'Cantidad de compra inválida','text'=>$error->getMessage()]);
+            return $this->showNotification(['type'=>'error','title'=>'Unidad o cantidad de compra inválida','text'=>$error->getMessage()]);
         }
 
         $usuario = $_SESSION['colaborador_id_sd'];
@@ -137,7 +153,7 @@ class comprasControlador extends comprasModelo{
                                 $productName = $_POST['productNamePurchase'][$i];
                                 $quantity = $_POST['quantityPurchase'][$i];
                                 $price = $_POST['pricePurchase'][$i];
-                                $medida= $_POST['medidaPurchase'][$i];
+                                $medida = $conversiones[$i]['medida'] ?? $_POST['medidaPurchase'][$i];
                                 $bodega = $_POST['almacenPurchase'][$i] === "" ? 0 : $_POST['almacenPurchase'][$i];
                                 $fecha_vencimiento = $_POST['vencimientoPurchase'][$i] === "" ? null : $_POST['vencimientoPurchase'][$i];
 
@@ -183,13 +199,13 @@ class comprasControlador extends comprasModelo{
                                         if($categoria_producto == "Producto" || $categoria_producto == "Insumos"){	
                                             $this->registrarEntradaCompra(
                                                 (int)$productos_id, (int)$bodega, (int)$empresa_id,
-                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento
+                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento, $conversiones[$i]['cantidad'] ?? null
                                             );
 
                                             $datos_prices_list = [
                                                 "compras_id" => $compras_id,
                                                 "productos_id" => $productos_id,
-                                                "prices" => $price,
+                                                "prices" => isset($conversiones[$i]) ? round((float)$price / (float)$conversiones[$i]['factor'], 2) : $price,
                                                 "fecha" => $fecha,				
                                                 "usuario" => $usuario,
                                                 "fecha_registro" => $fecha_registro,				
@@ -294,7 +310,7 @@ class comprasControlador extends comprasModelo{
                                 $productos_id = $_POST['productos_idPurchase'][$i];
                                 $productName = $_POST['productNamePurchase'][$i];
                                 $quantity = $_POST['quantityPurchase'][$i];
-                                $medida= $_POST['medidaPurchase'][$i];
+                                $medida = $conversiones[$i]['medida'] ?? $_POST['medidaPurchase'][$i];
                                 $price = $_POST['pricePurchase'][$i];
                                 $bodega = $_POST['almacenPurchase'][$i] === "" ? 0 : $_POST['almacenPurchase'][$i];
                                 $fecha_vencimiento = $_POST['vencimientoPurchase'][$i] === "" ? null : $_POST['vencimientoPurchase'][$i];
@@ -348,13 +364,13 @@ class comprasControlador extends comprasModelo{
                                         if($tipo_producto == "Producto" || $tipo_producto == "Insumos"){
                                             $this->registrarEntradaCompra(
                                                 (int)$productos_id, (int)$bodega, (int)$empresa_id,
-                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento
+                                                (int)$proveedores_id, $quantity, $medida, $fecha_vencimiento, $conversiones[$i]['cantidad'] ?? null
                                             );
 
                                             $datos_prices_list = [
                                                 "compras_id" => $compras_id,
                                                 "productos_id" => $productos_id,
-                                                "prices" => $price,
+                                                "prices" => isset($conversiones[$i]) ? round((float)$price / (float)$conversiones[$i]['factor'], 2) : $price,
                                                 "fecha" => $fecha,				
                                                 "usuario" => $usuario,
                                                 "fecha_registro" => $fecha_registro,				

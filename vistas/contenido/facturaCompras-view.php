@@ -167,6 +167,7 @@
                                             </select>
                                         </td>
                                         <td>
+                                            <input type="hidden" name="unidadPurchase[]" id="unidadPurchase_0" value="">
                                             <input type="hidden" name="medidaPurchase[]" id="medidaPurchase_0" readonly
                                                 class="form-control buscar_medida_purchase" autocomplete="off">
                                             <input type="date" name="vencimientoPurchase[]" id="vencimientoPurchase_0"

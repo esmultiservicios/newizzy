@@ -76,7 +76,7 @@ if ($result) {
             "bodega"         => $bodega_nombre,
             "id_bodega"      => (int)$row['almacen_id'],
             "productos_id"   => (int)$row['productos_id'],
-            "superior"       => isset($row['id_producto_superior']) ? (int)$row['id_producto_superior'] : 0,
+            "conciliacion_pendiente" => (bool)$row['conciliacion_pendiente'],
             "image"          => $row['image'],
             "numero_lote"    => $row['numero_lote'],
             "empresa_id"     => (int)$row['empresa_id'],

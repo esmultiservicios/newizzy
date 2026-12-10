@@ -562,7 +562,7 @@
                                     </div>
                                     <div class="row">
                                         <div class="col-sm-3 form-inline">
-                                            <label>ISV 15%:</label>
+                                            <label>ISV:</label>
                                         </div>
                                         <div class="col-sm-9">
                                             <div class="input-group mb-1">
@@ -577,7 +577,7 @@
                                     </div>
                                     <div class="row">
                                         <div class="col-sm-3 form-inline">
-                                            <label>ISV 18%:</label>
+                                            <label>ISV:</label>
                                         </div>
                                         <div class="col-sm-9">
                                             <div class="input-group mb-1">

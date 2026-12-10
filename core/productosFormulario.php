@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 require_once __DIR__.'/IzzyNavigationPermissions.php';
 
+function izzyPuedeAdministrarProductoEmpresarial(mainModel $modelo, int $rol): bool
+{
+    return $rol > 0 && (
+        $modelo->getMenuAccesoLoginConsulta($rol, 'productos')->num_rows > 0
+        || $modelo->getSubMenuAccesoLoginConsulta($rol, 'productos')->num_rows > 0
+        || $modelo->getSubMenu1AccesoLoginConsulta($rol, 'productos')->num_rows > 0
+    );
+}
+
 function izzyAutorizarFormularioProducto(bool $mutacion, int $id = 0): int
 {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') return 405;
@@ -21,9 +30,7 @@ function izzyAutorizarFormularioProducto(bool $mutacion, int $id = 0): int
             if ((int)$config['solicitar_clave_gestion'] === 1
                 && (int)($_SESSION['admin_config_token_expira'] ?? 0) <= time()) return 403;
         }
-    } elseif (!$m->getMenuAccesoLoginConsulta($rol,'productos')->num_rows
-        && !$m->getSubMenuAccesoLoginConsulta($rol,'productos')->num_rows
-        && !$m->getSubMenu1AccesoLoginConsulta($rol,'productos')->num_rows) {
+    } elseif (!izzyPuedeAdministrarProductoEmpresarial($m, $rol)) {
         return 403;
     }
 

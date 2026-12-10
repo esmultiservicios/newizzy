@@ -15,11 +15,40 @@
 	$result = $insMainModel->getTipoProductosEdit($productos_id);
 	$valores2 = $result->fetch_assoc();
 	
-	$datos = array(
+    if (!$valores2) {
+        http_response_code(404);
+        exit;
+    }
+
+    $composicion = null;
+    try {
+        require_once __DIR__.'/services/IzzyFichaComercial.php';
+        $conexionProducto = $insMainModel->connection();
+        $empresa = (int)$_SESSION['empresa_id_sd'];
+        $composicion = (new IzzyFichaComercial($conexionProducto,$empresa,(int)$_SESSION['users_id_sd']))
+            ->ficha($productos_id);
+    } catch (mysqli_sql_exception $error) {
+        // Un esquema anterior puede permitir editar la ficha sin contar con las tablas de composición.
+        if ($error->getCode() !== 1146) throw $error;
+    }
+
+    $descripcionHtml = null;
+    if (!empty($valores2['descripcion_html'])) {
+        require_once __DIR__.'/IzzyDescripcionProducto.php';
+        try {
+            [$descripcionHtml] = IzzyDescripcionProducto::limpiar($valores2['descripcion_html']);
+        } catch (DomainException) {
+            $descripcionHtml = null;
+        }
+    }
+
+    require_once __DIR__.'/services/IzzyUnidadesProducto.php';
+    $unidades = new IzzyUnidadesProducto($insMainModel->connection(), (int)$_SESSION['empresa_id_sd']);
+    $datos = array(
 		0 => $valores2['almacen_id'],
 		1 => $valores2['medida_id'],
 		2 => $valores2['nombre'],
-		3 => $valores2['descripcion'],
+		3 => html_entity_decode($valores2['descripcion'], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
 		4 => $valores2['precio_compra'],
 		5 => $valores2['precio_venta'],
 		6 => $valores2['tipo_producto_id'],
@@ -43,6 +72,9 @@
         24 => (int)$valores2['restaurante'],
         25 => (int)$valores2['isv1'],
         26 => (int)$valores2['isv2'],
-        27 => $valores2['estacion'] ?? 'ninguna'
+        27 => $valores2['estacion'] ?? 'ninguna',
+        28 => $descripcionHtml,
+        29 => $composicion,
+        30 => $unidades->catalogo($productos_id)[$productos_id] ?? []
 	);
 	echo json_encode($datos);

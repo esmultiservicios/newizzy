@@ -424,6 +424,7 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
             $('#purchase-form #purchaseItem #quantityPurchase_' + row).focus();
             //$('#purchase-form #purchaseItem #pricePurchase_' + row).val(data.precio_compra);
             $('#purchase-form #purchaseItem #medidaPurchase_' + row).val(data.medida);
+        izzyComprasUnidad(row, data.medida, data.unidades_compra);
             $('#purchase-form #purchaseItem #bodegaPurchase_' + row).val(data.almacen_id);
             $('#purchase-form #purchaseItem #discountPurchase_' + row).val(0);
             $('#purchase-form #purchaseItem #isvPurchase_' + row).val(data.isv_compra);
@@ -770,7 +771,8 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
             '" name="almacenPurchase[]" class="selectpicker" required title="Almacén" data-live-search="true" data-size="5"></select></td>';
 
         // Campos ocultos y fecha de vencimiento
-        htmlRow += '<td style="display: none;"><input type="hidden" name="medidaPurchase[]" id="medidaPurchase_' +
+        htmlRow += '<td style="display: none;"><input type="hidden" name="unidadPurchase[]" id="unidadPurchase_' + count + '" value="">';
+        htmlRow += '<input type="hidden" name="medidaPurchase[]" id="medidaPurchase_' +
             count + '" readonly class="form-control buscar_medida_purchase" autocomplete="off">';
         htmlRow += '<input type="hidden" name="bodegaPurchase[]" id="bodegaPurchase_' + count +
             '" class="buscar_bodega_purchase form-control"></td>';
@@ -1311,12 +1313,11 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
             $.ajax({
                 type: 'POST',
                 url: url,
-                data: 'barcode=' + barcodeValue,
-                async: true,
-                success: function (registro) {
-                    var valores = eval(registro);
+                data: {barcode: barcodeValue, contexto: 'compras'},
+                dataType: 'json',
+                success: function (producto) {
 
-                    if (valores[0]) {
+                    if (producto.productos_id) {
                         $("#purchase-form #purchaseItem #bar-code-idPurchase_" + row_index).val(barcode);
 
                         // Verificar si el valor ingresado contiene un '*'
@@ -1336,13 +1337,13 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
                             barcode);
                         }
 
-                        $("#purchase-form #purchaseItem #productNamePurchase_" + row_index).val(valores[0]);
-                        $("#purchase-form #purchaseItem #pricePurchase_" + row_index).val(valores[1]);
-                        $("#purchase-form #purchaseItem #precio_real_" + row_index).val(valores[1]);
-                        $("#purchase-form #purchaseItem #productos_idPurchase_" + row_index).val(valores[
-                        2]);
-                        $("#purchase-form #purchaseItem #isvPurchaseWrite_" + row_index).val(valores[3]);
-                        $('#purchase-form #purchaseItem #medidaPurchase_' + row_index).val(valores[8]);
+                        $("#purchase-form #purchaseItem #productNamePurchase_" + row_index).val(producto.nombre);
+                        $("#purchase-form #purchaseItem #pricePurchase_" + row_index).val(producto.precio_compra);
+                        $("#purchase-form #purchaseItem #precio_real_" + row_index).val(producto.precio_compra);
+                        $("#purchase-form #purchaseItem #productos_idPurchase_" + row_index).val(producto.productos_id);
+                        $("#purchase-form #purchaseItem #isvPurchaseWrite_" + row_index).val(producto.isv_compra);
+                        $('#purchase-form #purchaseItem #medidaPurchase_' + row_index).val(producto.medida);
+                        izzyComprasUnidad(row_index, producto.medida, producto.unidades_compra);
                         $('#purchase-form #purchaseItem #discountPurchase_' + row_index).val(0);
 
                         var impuesto_venta = parseFloat($(
@@ -1730,6 +1731,31 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
         }
     }
 
+    function izzyComprasUnidad(index, base, equivalencias = []) {
+        const almacenada = document.getElementById('unidadPurchase_' + index);
+        const cantidad = document.getElementById('quantityPurchase_' + index);
+        if (!almacenada || !cantidad) return;
+        almacenada.value = '';
+        const previa = cantidad.parentElement.querySelector('[data-compra-unidad]');
+        if (previa) {
+            if ($(previa).data('select2')) $(previa).select2('destroy');
+            previa.remove();
+        }
+        if (!equivalencias.length) return;
+        const select = document.createElement('select');
+        select.className = 'form-control izzy-select2 mt-1';
+        select.dataset.compraUnidad = '';
+        select.dataset.noEmptyOption = '1';
+        select.setAttribute('aria-label','Unidad de compra');
+        select.add(new Option(base, ''));
+        equivalencias.forEach(unidad => {
+            select.add(new Option(unidad.nombre + ' · ' + Number(unidad.factor) + ' ' + base, unidad.medida_id));
+        });
+        $(select).on('change', () => { almacenada.value = select.value; });
+        cantidad.after(select);
+        izzyInitSelect2(select);
+    }
+
     function izzyComprasSeleccionarProducto(data) {
         $('#purchase-form #purchaseItem #bar-code-idPurchase_' + row).val(data.barCode);
         $('#purchase-form #purchaseItem #productos_idPurchase_' + row).val(data.productos_id);
@@ -1737,6 +1763,7 @@ for (const [nombre, fn] of Object.entries({limpiarTablaCompras, getColaboradorCo
         $('#purchase-form #purchaseItem #quantityPurchase_' + row).val(1);
         $('#purchase-form #purchaseItem #quantityPurchase_' + row).focus();
         $('#purchase-form #purchaseItem #medidaPurchase_' + row).val(data.medida);
+        izzyComprasUnidad(row, data.medida, data.unidades_compra);
         $('#purchase-form #purchaseItem #bodegaPurchase_' + row).val(data.almacen_id);
         $('#purchase-form #purchaseItem #discountPurchase_' + row).val(0);
         $('#purchase-form #purchaseItem #isvPurchase_' + row).val(data.isv_compra);

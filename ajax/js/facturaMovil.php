@@ -60,20 +60,6 @@ $(() => {
     return isNaN(numero) ? 0 : numero;
   }
 
-  function formatearPorcentajeISVFacturaMovil(valor) {
-    valor = normalizarNumeroISVFacturaMovil(valor);
-
-    if (valor <= 0) {
-      return '';
-    }
-
-    if (Number.isInteger(valor)) {
-      return valor.toString();
-    }
-
-    return valor.toFixed(2).replace(/\.?0+$/, '');
-  }
-
   function fetchISVFacturaMovilSync(isv_id) {
     isv_id = parseInt(isv_id, 10);
 
@@ -108,8 +94,9 @@ $(() => {
           porcentaje = normalizarNumeroISVFacturaMovil(response);
         }
 
-        cacheISVFacturaMovil[isv_id] = porcentaje;
-        return porcentaje;
+        const activo = Number(response?.activar ?? 1) === 1 ? porcentaje : 0;
+        cacheISVFacturaMovil[isv_id] = activo;
+        return activo;
       }, function(xhr) {
         console.log(xhr.responseText);
         cacheISVFacturaMovil[isv_id] = 0;
@@ -119,8 +106,7 @@ $(() => {
 
   function getTextoISVFacturaMovil(isv_id) {
     return fetchISVFacturaMovilSync(isv_id).then(function(porcentaje) {
-      const texto = formatearPorcentajeISVFacturaMovil(porcentaje);
-      return texto !== '' ? 'ISV ' + texto + '%' : 'ISV';
+      return izzyEtiquetaISV(porcentaje);
     });
   }
 
@@ -185,6 +171,20 @@ $(() => {
   // 2. EVENTOS PRINCIPALES
   // ===============================
   $('#agregar-producto').click(agregarProducto);
+  $('#fm-nuevo-producto').on('click', () => modal_productos());
+  $('#fm-editar-producto').on('click', () => {
+    const id = Number($('#producto-select').val());
+    if (Number.isSafeInteger(id) && id > 0) productosEditar({productos_id: id});
+  });
+  $('#producto-select').on('change.productoMovil', actualizarAccionEditarProducto);
+  if (document.getElementById('fm-nuevo-producto')) {
+    document.addEventListener('izzy:producto-guardado', cargarProductos);
+  }
+
+  function actualizarAccionEditarProducto() {
+    const id = Number($('#producto-select').val());
+    $('#fm-editar-producto').prop('disabled', !Number.isSafeInteger(id) || id <= 0);
+  }
   $('#procesar-factura-top, #procesar-factura-bottom').click(procesarFactura);
   $('#guardar-borrador-movil').click(e => procesarFactura(e,true));
   $('#cancelar-factura-top, #cancelar-factura-bottom').click(cancelarFactura);
@@ -765,6 +765,16 @@ $(() => {
   // 5. PRODUCTOS Y FACTURACIÓN
   // ===============================
 
+  function resolverIdISVFacturaMovil(id, tasa) {
+    const configurado = Number(id);
+    if (configurado === 1 || configurado === 2) return configurado;
+    if (!(tasa > 0)) return 0;
+    const candidatos = [1, 2].filter(tipo =>
+      Math.abs((cacheISVFacturaMovil[tipo] || 0) / 100 - tasa) < 0.000001
+    );
+    return candidatos.length === 1 ? candidatos[0] : 0;
+  }
+
   function agregarProducto() {
     const $opt = $('#producto-select option:selected');
     const productoId   = $opt.val();
@@ -775,9 +785,9 @@ $(() => {
 
     // Nuevos data-* desde getProductos.php
     const isvVenta   = parseInt($opt.data('isvventa')) === 1;     // 1 = sí aplica
-    const isvRate    = parseFloat($opt.data('isvrate')) || 0;     // 0.15 / 0.18 / 0
-    const isvLabel   = ($opt.data('isvlabel') || '').toString();  // "ISV 15.00%" / "ISV 18.00%" / ""
-    let   isvId      = parseInt($opt.data('isvid') || 0);         // 1 ó 2 (si viene)
+    const isvRate    = parseFloat($opt.data('isvrate')) || 0;
+    const isvLabel   = ($opt.data('isvlabel') || '').toString();
+    const isvId      = resolverIdISVFacturaMovil($opt.data('isvid'), isvRate);
 
     if (!productoId) {
       showNotify("warning", "Advertencia", "Seleccione un producto");
@@ -786,13 +796,6 @@ $(() => {
     if (!Number.isFinite(cantidad) || cantidad < 0.000001) {
       showNotify("warning", "Cantidad inválida", "Indique una cantidad mayor a cero.");
       return;
-    }
-
-    // Inferir isvId si no vino en el option
-    if (!isvId) {
-      if (Math.abs(isvRate - 0.15) < 1e-6) isvId = 1;
-      else if (Math.abs(isvRate - 0.18) < 1e-6) isvId = 2;
-      else isvId = 0;
     }
 
     // isv por unidad
@@ -1018,12 +1021,13 @@ $(() => {
     let totalDescuento = 0;
     let isv15 = 0;
     let isv18 = 0;
+    let isvSinIdentificador = 0;
 
     productosAgregados.forEach(producto => {
       producto.precio    = parseFloat(producto.precio || 0);
       producto.descuento = parseFloat(producto.descuento || 0);
       producto.isvRate   = parseFloat(producto.isvRate || 0);
-      producto.isvId     = parseInt(producto.isvId || 0, 10);
+      producto.isvId     = resolverIdISVFacturaMovil(producto.isvId, producto.isvRate);
 
       const lineaBruta = producto.precio * producto.cantidad;
       let baseISV = lineaBruta - producto.descuento;
@@ -1040,11 +1044,7 @@ $(() => {
       } else if (producto.isvId === 2) {
         isv18 += isvLinea;
       } else {
-        if (Math.abs(producto.isvRate - 0.15) < 0.000001) {
-          isv15 += isvLinea;
-        } else if (Math.abs(producto.isvRate - 0.18) < 0.000001) {
-          isv18 += isvLinea;
-        }
+        isvSinIdentificador += isvLinea;
       }
 
       // Mantener compatibilidad: isv sigue siendo unitario para otros puntos del JS,
@@ -1052,7 +1052,7 @@ $(() => {
       producto.isv = producto.isvRate > 0 ? (producto.precio * producto.isvRate) : 0;
     });
 
-    const totalIsv = isv15 + isv18;
+    const totalIsv = isv15 + isv18 + isvSinIdentificador;
     const total = subtotalNeto + totalIsv;
 
     $('#subtotal').text(`L. ${formatter.format(subtotalNeto)}`);
@@ -1342,7 +1342,9 @@ $(() => {
           console.warn('Formato inesperado en getProductos.php:', data);
         }
 
-        $('#producto-select').empty().append('<option value="">Seleccione un producto</option>');
+        const selector = document.getElementById('producto-select');
+        const seleccionado = selector.value;
+        selector.replaceChildren(new Option('Seleccione un producto', ''));
 
         lista.forEach((p) => {
           const id        = (p.productos_id != null) ? p.productos_id : p.id;
@@ -1355,19 +1357,17 @@ $(() => {
 
           if (!id || !nombre) return;
 
-          $('#producto-select').append(
-            `<option value="${id}"
-                     data-precio="${precio}"
-                     data-isvventa="${isvVenta}"
-                     data-isvid="${isvId}"
-                     data-isvrate="${isvRate}"
-                     data-isvlabel="${isvLabel}">
-               ${nombre} - L. ${formatter.format(precio)}${isvLabel ? ' · ' + isvLabel : ''}
-             </option>`
+          const opcion = new Option(
+            nombre + ' - L. ' + formatter.format(precio) + (isvLabel ? ' · ' + isvLabel : ''),
+            id
           );
+          Object.assign(opcion.dataset, {precio, isvventa: isvVenta, isvid: isvId, isvrate: isvRate, isvlabel: isvLabel});
+          selector.add(opcion);
         });
 
-        $('#producto-select').selectpicker('refresh');
+        if ([...selector.options].some(opcion => opcion.value === seleccionado)) selector.value = seleccionado;
+        $(selector).selectpicker('refresh');
+        actualizarAccionEditarProducto();
       },
       error: function () {
         showNotify("error", "Error", "No se pudieron cargar los productos");
@@ -1596,13 +1596,8 @@ $(() => {
     if (index !== null && productosAgregados[index] && nuevoPrecio > 0) {
       const cantidad = productosAgregados[index].cantidad;
       const isvRate = parseFloat(productosAgregados[index].isvRate || 0);
-      let isvId = parseInt(productosAgregados[index].isvId || 0, 10);
+      const isvId = resolverIdISVFacturaMovil(productosAgregados[index].isvId, isvRate);
       const descuento = parseFloat(productosAgregados[index].descuento || 0);
-
-      if (!isvId) {
-        if (Math.abs(isvRate - 0.15) < 0.000001) isvId = 1;
-        else if (Math.abs(isvRate - 0.18) < 0.000001) isvId = 2;
-      }
 
       let subtotal = (nuevoPrecio * cantidad) - descuento;
       if (subtotal < 0) subtotal = 0;
@@ -1610,7 +1605,7 @@ $(() => {
       const isvTotal = isvRate > 0 ? subtotal * isvRate : 0;
       const isv15 = isvId === 1 ? isvTotal : 0;
       const isv18 = isvId === 2 ? isvTotal : 0;
-      const total = subtotal + isv15 + isv18;
+      const total = subtotal + isvTotal;
 
       setPrecioPreviewMovil(subtotal, isv15, isv18, total);
     } else {

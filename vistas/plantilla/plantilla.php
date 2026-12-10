@@ -448,7 +448,7 @@ if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') 
     }
     require_once "./vistas/plantilla/modulos/logoutScript.php";
     require_once "./ajax/js/main.php";
-    if ($izzyVistaRestaurante) require_once "./ajax/js/productos.php";
+    if ($izzyVistaRestaurante || ($puedeGestionarProductoMovil ?? false)) require_once "./ajax/js/productos.php";
     if ($izzyNavegacionParcial) {
         require_once "./ajax/js/productos.php";
         require_once "./ajax/js/clientes.php";

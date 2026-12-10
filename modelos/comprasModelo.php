@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/../core/services/IzzyInventario.php';
+require_once __DIR__.'/../core/services/IzzyUnidadesProducto.php';
 
 //comprasModelo.php
 require_once __DIR__ . '/../core/mainModel.php';
@@ -17,13 +17,12 @@ class comprasModelo extends mainModel{
     
     protected function agregar_detalle_compras($datos){
         $compras_detalles_id = mainModel::correlativo("compras_detalles_id", "compras_detalles");
-        $insert = "INSERT INTO compras_detalles 
-            VALUES('$compras_detalles_id','".$datos['compras_id']."','".$datos['productos_id']."','".$datos['cantidad']."',
-            '".$datos['precio']."','".$datos['isv_valor']."','".$datos['descuento']."','".$datos['medida']."')";
-
-        $result = mainModel::connection()->query($insert) or die(mainModel::connection()->error);
-        
-        return $result;			
+        return $this->connection()->execute_query(
+            'INSERT INTO compras_detalles (compras_detalles_id,compras_id,productos_id,cantidad,precio,isv_valor,descuento,medida)
+             VALUES (?,?,?,?,?,?,?,?)',
+            [$compras_detalles_id,$datos['compras_id'],$datos['productos_id'],$datos['cantidad'],$datos['precio'],
+                $datos['isv_valor'],$datos['descuento'],$datos['medida']]
+        );
     }
     
     protected function agregar_movimientos_productos_modelo($datos){
@@ -59,17 +58,12 @@ class comprasModelo extends mainModel{
     }
     
     protected function actualizar_detalle_compras($datos){
-        $update = "UPDATE compras_detalles
-                    SET 
-                        cantidad = '".$datos['cantidad']."',
-                        precio = '".$datos['precio']."',
-                        isv_valor = '".$datos['isv_valor']."',
-                        descuento = '".$datos['descuento']."'
-                    WHERE compras_id = '".$datos['compras_id']."'";
-        
-        $result = mainModel::connection()->query($update) or die(mainModel::connection()->error);
-        
-        return $result;					
+        return $this->connection()->execute_query(
+            'UPDATE compras_detalles SET cantidad=?, precio=?, isv_valor=?, descuento=?, medida=?
+             WHERE compras_id=? AND productos_id=?',
+            [$datos['cantidad'],$datos['precio'],$datos['isv_valor'],$datos['descuento'],$datos['medida'],
+                $datos['compras_id'],$datos['productos_id']]
+        );
     }	
 
     protected function actualizar_compra_importe($datos){
@@ -177,18 +171,7 @@ class comprasModelo extends mainModel{
         
         return $result;			
     }
-    
-    protected function cantidad_producto_modelo($productos_id){
-        $result = mainModel::getCantidadProductos($productos_id);
-        
-        return $result;			
-    }	
-    
-    protected function total_hijos_segun_padre_modelo($productos_id){
-        $result = mainModel::getTotalHijosporPadre($productos_id);
-        
-        return $result;			
-    }
+
 
     protected function registrar_lote_modelo($datos) {
         $mysqli = mainModel::connection();
@@ -335,36 +318,21 @@ class comprasModelo extends mainModel{
     }	
     
     protected function registrarEntradaCompra(int $producto, int $almacen, int $empresa, int $proveedor,
-        mixed $cantidad, string $medida, ?string $vencimiento): void
+        mixed $cantidad, string $medida, ?string $vencimiento, ?int $cantidadBase = null): void
     {
         $db = $this->connection();
         try {
             $db->begin_transaction();
             $inventario = new IzzyInventario($db,$empresa);
-            $original = IzzyInventario::unidades($cantidad);
-            $superior = (int)($db->execute_query('SELECT id_producto_superior FROM productos WHERE productos_id=? AND empresa_id=?',
-                [$producto,$empresa])->fetch_row()[0] ?? 0);
-            $relacionados = $superior ? [$superior] : array_column($db->execute_query(
-                'SELECT productos_id FROM productos WHERE id_producto_superior=? AND empresa_id=? AND estado=1',
-                [$producto,$empresa])->fetch_all(MYSQLI_ASSOC),'productos_id');
-            $entradas = [$producto=>$original];
-            if ($relacionados) {
-                $convertida = IzzyInventario::convertirSuperior($original,$medida);
-                foreach ($relacionados as $id) {
-                    $id = (int)$id;
-                    if ($id !== $producto && $convertida > 0) $entradas[$id] = $convertida;
-                }
-            }
-            $inventario->bloquearProductos(array_keys($entradas));
+            $unidades = $cantidadBase ?? IzzyInventario::unidades($cantidad);
+            $inventario->bloquearProductos([$producto]);
             if ($almacen > 0) $inventario->almacen($almacen);
-            foreach ($entradas as $id => $unidades) {
-                $lote = $vencimiento === null ? null : 'LOT'.$id.date('YmdHis').bin2hex(random_bytes(5));
-                $entrada = $inventario->ingresar($id,$almacen,$unidades,'','Entrada inventario por compras',
-                    $lote,$vencimiento,proveedor:$proveedor,acumularPorVencimiento:true);
-                $movimiento = $entrada['movimiento_id'];
-                $db->execute_query('UPDATE movimientos SET documento=? WHERE movimientos_id=?',
-                    ['Movimiento '.$movimiento,$movimiento]);
-            }
+            $lote = $vencimiento === null ? null : 'LOT'.$producto.date('YmdHis').bin2hex(random_bytes(5));
+            $entrada = $inventario->ingresar($producto,$almacen,$unidades,'','Entrada inventario por compras',
+                $lote,$vencimiento,proveedor:$proveedor,acumularPorVencimiento:true);
+            $movimiento = $entrada['movimiento_id'];
+            $db->execute_query('UPDATE movimientos SET documento=? WHERE movimientos_id=?',
+                ['Movimiento '.$movimiento,$movimiento]);
             $db->commit();
         } catch (Throwable $error) {
             $db->rollback();

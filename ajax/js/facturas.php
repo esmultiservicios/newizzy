@@ -4616,81 +4616,28 @@ function normalizarNumeroFactura(valor) {
     return isNaN(numero) ? 0 : numero;
 }
 
-function fetchISVPercentSync(isv_id) {
-    isv_id = parseInt(isv_id, 10);
+const lecturasISVFacturaEscritorio = new Map();
 
-    if (!isv_id || isv_id <= 0) {
-        return 0;
-    }
-
-    if (cacheISVFacturaEscritorio[isv_id] !== undefined) {
-        return cacheISVFacturaEscritorio[isv_id];
-    }
-
-    // Valor seguro inmediato mientras la consulta se resuelve en segundo plano.
-    var porcentaje = (isv_id === 1 ? 15 : (isv_id === 2 ? 18 : 0));
-    cacheISVFacturaEscritorio[isv_id] = porcentaje;
-
-    $.ajax({
-        type: 'POST',
-        url: '<?php echo SERVERURL; ?>core/getISV.php',
-        data: {
-            isv_id: isv_id
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response && response.success === true && response.valor !== undefined) {
-                porcentaje = normalizarNumeroFactura(response.valor);
-            } else if (response && response.valor !== undefined) {
-                porcentaje = normalizarNumeroFactura(response.valor);
-            } else if ($.isArray(response) && response.length > 0) {
-                porcentaje = normalizarNumeroFactura(response[0]);
-            } else if (typeof response === 'number' || typeof response === 'string') {
-                porcentaje = normalizarNumeroFactura(response);
-            }
-
-            cacheISVFacturaEscritorio[isv_id] = porcentaje;
+function fetchISVPercent(isvId) {
+    const id = Number(isvId);
+    if (![1, 2].includes(id)) return Promise.resolve(0);
+    if (Object.hasOwn(cacheISVFacturaEscritorio, id)) return Promise.resolve(cacheISVFacturaEscritorio[id]);
+    if (!lecturasISVFacturaEscritorio.has(id)) {
+        const lectura = Promise.resolve($.post('<?php echo SERVERURL; ?>core/getISV.php', {isv_id: id})).then(respuesta => {
+            const porcentaje = Number(respuesta.activar) === 1 ? normalizarNumeroFactura(respuesta.valor) : 0;
+            cacheISVFacturaEscritorio[id] = porcentaje;
             actualizarLabelsISVFactura();
-        },
-        error: function(xhr) {
-            // Conserva el valor seguro almacenado sin bloquear la UI.
-        }
-    });
-
-    return porcentaje;
+            return porcentaje;
+        }).finally(() => lecturasISVFacturaEscritorio.delete(id));
+        lecturasISVFacturaEscritorio.set(id, lectura);
+    }
+    return lecturasISVFacturaEscritorio.get(id);
 }
 
-function fetchISVPercent(isv_id) {
-    return new Promise(function (resolve) {
-        var porcentaje = fetchISVPercentSync(isv_id);
-        resolve(porcentaje);
-    });
-}
-
-/* =========================================================
-   INICIO - LABELS DINÁMICOS ISV FACTURACIÓN
-   ---------------------------------------------------------
-   Actualiza los textos del footer:
-   - ISV id=1 según tabla isv.valor
-   - ISV id=2 según tabla isv.valor
-
-   Ejemplo:
-   isv_id 1 = 15.00 => ISV 15%:
-   isv_id 2 = 20.00 => ISV 20%:
-   ========================================================= */
-
-   function formatearPorcentajeLabelISVFactura(valor) {
-    valor = normalizarNumeroFactura(valor);
-
-    if (valor <= 0) {
-        return '';
-    }
-
-    if (Number.isInteger(valor)) {
-        return valor.toString();
-    }
-
-    return valor.toFixed(2).replace(/\.?0+$/, '');
+function fetchISVPercentSync(id) {
+    if (Object.hasOwn(cacheISVFacturaEscritorio, id)) return cacheISVFacturaEscritorio[id];
+    fetchISVPercent(id).catch(() => {});
+    return 0;
 }
 
 function actualizarLabelsISVFactura() {
@@ -4702,16 +4649,10 @@ function actualizarLabelsISVFactura() {
         porcentajeISV2 = fetchISVPercentSync(2);
     }
 
-    var textoISV1 = 'ISV';
-    var textoISV2 = 'ISV';
-
-    if (porcentajeISV1 > 0) {
-        textoISV1 = 'ISV ' + formatearPorcentajeLabelISVFactura(porcentajeISV1) + '%';
-    }
-
-    if (porcentajeISV2 > 0) {
-        textoISV2 = 'ISV ' + formatearPorcentajeLabelISVFactura(porcentajeISV2) + '%';
-    }
+    var textoISV1 = izzyEtiquetaISV(porcentajeISV1);
+    var textoISV2 = izzyEtiquetaISV(porcentajeISV2);
+    $('#label-preview-isv15').text(textoISV1);
+    $('#label-preview-isv18').text(textoISV2);
 
     /*
       No necesitamos cambiar el HTML.
@@ -5396,8 +5337,8 @@ function asegurarPreviewPrecioFacturaEscritorio() {
     $preview.replaceWith(
       '<div id="precio-total-preview" class="alert alert-light border mb-0" style="line-height:1.6;">' +
         '<div class="d-flex justify-content-between"><span>Subtotal</span><strong id="preview-subtotal">L. 0.00</strong></div>' +
-        '<div class="d-flex justify-content-between"><span>ISV 15%</span><strong id="preview-isv15">L. 0.00</strong></div>' +
-        '<div class="d-flex justify-content-between"><span>ISV 18%</span><strong id="preview-isv18">L. 0.00</strong></div>' +
+        '<div class="d-flex justify-content-between"><span id="label-preview-isv15">ISV</span><strong id="preview-isv15">L. 0.00</strong></div>' +
+        '<div class="d-flex justify-content-between"><span id="label-preview-isv18">ISV</span><strong id="preview-isv18">L. 0.00</strong></div>' +
         '<hr class="my-2">' +
         '<div class="d-flex justify-content-between font-weight-bold"><span>Total</span><strong id="preview-total">L. 0.00</strong></div>' +
       '</div>'
@@ -5407,8 +5348,8 @@ function asegurarPreviewPrecioFacturaEscritorio() {
   } else if (!$('#preview-subtotal').length) {
     $preview.html(
       '<div class="d-flex justify-content-between"><span>Subtotal</span><strong id="preview-subtotal">L. 0.00</strong></div>' +
-      '<div class="d-flex justify-content-between"><span>ISV 15%</span><strong id="preview-isv15">L. 0.00</strong></div>' +
-      '<div class="d-flex justify-content-between"><span>ISV 18%</span><strong id="preview-isv18">L. 0.00</strong></div>' +
+      '<div class="d-flex justify-content-between"><span id="label-preview-isv15">ISV</span><strong id="preview-isv15">L. 0.00</strong></div>' +
+      '<div class="d-flex justify-content-between"><span id="label-preview-isv18">ISV</span><strong id="preview-isv18">L. 0.00</strong></div>' +
       '<hr class="my-2">' +
       '<div class="d-flex justify-content-between font-weight-bold"><span>Total</span><strong id="preview-total">L. 0.00</strong></div>'
     );
@@ -5422,6 +5363,7 @@ function formatMoneyPreviewFacturaEscritorio(value) {
 
 function setPrecioPreviewFacturaEscritorio(subtotal, isv15, isv18, total) {
   asegurarPreviewPrecioFacturaEscritorio();
+  actualizarLabelsISVFactura();
 
   subtotal = parseFloat(subtotal || 0);
   isv15 = parseFloat(isv15 || 0);
@@ -5437,8 +5379,8 @@ function setPrecioPreviewFacturaEscritorio(subtotal, isv15, isv18, total) {
   if ($('#precio-total-preview').length && $('#precio-total-preview').is('input')) {
     $('#precio-total-preview').val(
       'Subtotal: L. ' + formatMoneyPreviewFacturaEscritorio(subtotal) +
-      ' | ISV 15%: L. ' + formatMoneyPreviewFacturaEscritorio(isv15) +
-      ' | ISV 18%: L. ' + formatMoneyPreviewFacturaEscritorio(isv18) +
+      ' | ' + izzyEtiquetaISV(obtenerPorcentajeISVFacturaEscritorio(1)) + ': L. ' + formatMoneyPreviewFacturaEscritorio(isv15) +
+      ' | ' + izzyEtiquetaISV(obtenerPorcentajeISVFacturaEscritorio(2)) + ': L. ' + formatMoneyPreviewFacturaEscritorio(isv18) +
       ' | Total: L. ' + formatMoneyPreviewFacturaEscritorio(total)
     );
   }
@@ -5462,16 +5404,6 @@ function obtenerPorcentajeISVFacturaEscritorio(isvId) {
 
   if (typeof fetchISVPercentSync === 'function') {
     porcentaje = parseFloat(fetchISVPercentSync(isvId)) || 0;
-  }
-
-  if (porcentaje <= 0 && isvId === 1) {
-    porcentaje = ISV_CACHE[1]?.valor || 0;
-  }
-
-  // Fallback seguro para no romper vista previa si la consulta global no existe.
-  if (porcentaje <= 0) {
-    if (parseInt(isvId, 10) === 1) porcentaje = 15;
-    if (parseInt(isvId, 10) === 2) porcentaje = 18;
   }
 
   return porcentaje;

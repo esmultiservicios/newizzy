@@ -8,13 +8,7 @@ if ($peticionAjax) {
 
 class productosControlador extends productosModelo
 {
-    private function textoISVPost($campo, $fallback)
-    {
-        $texto = isset($_POST[$campo]) ? trim(strip_tags((string)$_POST[$campo])) : '';
-        return $texto !== '' ? $texto : $fallback;
-    }
-
-    private function normalizarISVProducto(&$isv1, &$isv2)
+    private function normalizarISVProducto(&$isv1, &$isv2, int $producto = 0)
     {
         $calcular = isset($_POST['producto_isv_factura']);
 
@@ -24,22 +18,30 @@ class productosControlador extends productosModelo
             return null;
         }
 
-        // Si el formulario llega sin tipo por un navegador/cache antiguo,
-        // se conserva el comportamiento solicitado: ISV 1 por defecto.
-        if ($isv1 === 0 && $isv2 === 0) {
-            $isv1 = 1;
-        }
-
-        if ($isv1 === 1 && $isv2 === 1) {
-            $texto1 = $this->textoISVPost('producto_isv1_texto', 'ISV 1');
-            $texto2 = $this->textoISVPost('producto_isv2_texto', 'ISV 2');
+        if ($isv1 && $isv2) {
             return mainModel::showNotification([
-                "title" => "Error en ISV",
-                "text"  => "Solo puede seleccionar un tipo de ISV ({$texto1} o {$texto2})",
-                "type"  => "error"
+                'title'=>'Error en ISV', 'text'=>'Seleccione una sola tasa de ISV.', 'type'=>'error',
             ]);
         }
 
+        $db = $this->connection();
+        $activas = array_map('intval', array_column($db->query(
+            'SELECT isv_id FROM isv WHERE isv_id IN (1,2) AND activar=1 ORDER BY isv_id'
+        )->fetch_all(MYSQLI_ASSOC), 'isv_id'));
+        $id = $isv1 ? 1 : ($isv2 ? 2 : ($activas[0] ?? 0));
+        if (!in_array($id, $activas, true)) {
+            $vigente = $producto > 0 ? $db->execute_query(
+                'SELECT isv_venta,isv1,isv2 FROM productos WHERE productos_id=? AND empresa_id=?',
+                [$producto, (int)$_SESSION['empresa_id_sd']]
+            )->fetch_assoc() : null;
+            if (!$id || (int)($vigente['isv_venta'] ?? 0) !== 1 || !(int)($vigente['isv'.$id] ?? 0)) {
+                return mainModel::showNotification([
+                    'title'=>'Error en ISV', 'text'=>'Seleccione una tasa de ISV habilitada.', 'type'=>'error',
+                ]);
+            }
+        }
+        $isv1 = (int)($id === 1);
+        $isv2 = (int)($id === 2);
         return null;
     }
 
@@ -236,6 +238,19 @@ class productosControlador extends productosModelo
         return $datos;
     }
 
+    private function descripcionFormulario(): array
+    {
+        if (!isset($_POST['descripcion_html'])) {
+            return ['descripcion' => mainModel::cleanString((string)($_POST['descripcion'] ?? ''))];
+        }
+        if (!is_string($_POST['descripcion_html'])) {
+            throw new DomainException('La descripción del producto no es válida.');
+        }
+        require_once __DIR__.'/../core/IzzyDescripcionProducto.php';
+        [$html, $texto] = IzzyDescripcionProducto::limpiar($_POST['descripcion_html']);
+        return ['descripcion' => IzzyDescripcionProducto::textoCompatible($texto), 'descripcion_html' => $html ?: null];
+    }
+
     public function agregar_productos_controlador()
     {
         // Validar sesión
@@ -252,11 +267,20 @@ class productosControlador extends productosModelo
         $empresa            = $_SESSION['empresa_id_sd'];
         $almacen_id         = 1;
         $medida_id          = mainModel::cleanStringConverterCase($_POST['medida'] ?? 0);
-        $producto_superior  = mainModel::cleanString($_POST['producto_superior']) == '' ? 0 : mainModel::cleanString($_POST['producto_superior']);
         $categoria_id       = mainModel::cleanStringConverterCase($_POST['producto_categoria'] ?? 0);
         $tipo_producto      = mainModel::cleanStringConverterCase($_POST['tipo_producto'] ?? 1);
         $nombre             = mainModel::cleanString($_POST['producto']);
-        $descripcion        = mainModel::cleanString($_POST['descripcion']);
+        try {
+            $descripcion = $this->descripcionFormulario();
+            if (isset($_POST['producto_equivalencias'])) {
+                $descripcion['equivalencias'] = IzzyUnidadesProducto::validar($_POST['producto_equivalencias']);
+            }
+            if (!empty($_POST['producto_config_comercial'])) {
+                $descripcion['ficha_comercial'] = IzzyFichaComercial::datos($_POST['producto_config_comercial']);
+            }
+        } catch (DomainException $error) {
+            return mainModel::showNotification(['type'=>'error','title'=>'Datos del producto','text'=>$error->getMessage()]);
+        }
         $cantidad           = 0;
         $precio_compra      = mainModel::cleanString($_POST['precio_compra'] === '' ? 0 : $_POST['precio_compra']);
         $porcentaje_venta   = mainModel::cleanString($_POST['porcentaje_venta'] === '' ? 0 : $_POST['porcentaje_venta']);
@@ -401,7 +425,7 @@ class productosControlador extends productosModelo
 
         $colaborador_id = $_SESSION['colaborador_id_sd'];
         $fecha_registro = date('Y-m-d H:i:s');
-        $estado         = 1; // activo
+        $estado         = ($_POST['producto_estado_presente'] ?? '') === '1' && !isset($_POST['producto_activo']) ? 2 : 1;
         $isv_venta      = isset($_POST['producto_isv_factura']) ? 1 : 2;
         $isv_compra     = isset($_POST['producto_isv_compra'])  ? 1 : 2;
 
@@ -410,11 +434,9 @@ class productosControlador extends productosModelo
             'bar_code_product'    => $bar_code_product,
             'almacen_id'          => $almacen_id,
             'medida_id'           => $medida_id,
-            'id_producto_superior'=> $producto_superior,
             'categoria_id'        => $categoria_id,
             'tipo_producto'       => $tipo_producto,
             'nombre'              => $nombre,
-            'descripcion'         => $descripcion,
             'precio_compra'       => $precio_compra,
             'porcentaje_venta'    => $porcentaje_venta,
             'precio_venta'        => $precio_venta,
@@ -436,7 +458,7 @@ class productosControlador extends productosModelo
 
         // Insert
         try {
-            $query = productosModelo::agregar_productos_modelo($datosRestaurante + $datos);
+            $query = productosModelo::agregar_productos_modelo($descripcion + $datosRestaurante + $datos);
         } catch (Throwable $error) {
             if ($file !== 'image_preview.png') @unlink(rtrim($_SERVER['DOCUMENT_ROOT'],'/').'/'.trim(PRODUCT_PATH,'/').'/'.$file);
             if (!$error instanceof DomainException) error_log('IZZY: no se pudo registrar producto. Código '.$error->getCode());
@@ -510,7 +532,17 @@ class productosControlador extends productosModelo
         // Datos
         $productos_id     = mainModel::cleanString($_POST['productos_id']);
         $nombre           = mainModel::cleanString($_POST['producto']);
-        $descripcion      = mainModel::cleanString($_POST['descripcion'] ?? '');
+        try {
+            $descripcion = $this->descripcionFormulario();
+            if (isset($_POST['producto_equivalencias'])) {
+                $descripcion['equivalencias'] = IzzyUnidadesProducto::validar($_POST['producto_equivalencias']);
+            }
+            if (!empty($_POST['producto_config_comercial'])) {
+                $descripcion['ficha_comercial'] = IzzyFichaComercial::datos($_POST['producto_config_comercial']);
+            }
+        } catch (DomainException $error) {
+            return mainModel::showNotification(['type'=>'error','title'=>'Datos del producto','text'=>$error->getMessage()]);
+        }
         $precio_compra    = (float)mainModel::cleanString($_POST['precio_compra']);
         $porcentaje_venta = (float)mainModel::cleanString($_POST['porcentaje_venta'] ?? 0);
         $precio_venta     = (float)mainModel::cleanString($_POST['precio_venta']);
@@ -530,7 +562,7 @@ class productosControlador extends productosModelo
         $isv2        = isset($_POST['producto_isv2']) ? 1 : 0;
 
         // Normalizar ISV: con cálculo activo debe existir exactamente un tipo.
-        $respuestaISV = $this->normalizarISVProducto($isv1, $isv2);
+        $respuestaISV = $this->normalizarISVProducto($isv1, $isv2, (int)$productos_id);
         if ($respuestaISV !== null) {
             return $respuestaISV;
         }
@@ -553,7 +585,8 @@ class productosControlador extends productosModelo
         }
 
         // Subida opcional de imagen, conservando la actual si no se seleccionó otra.
-        $imagenProcesada = $this->procesarImagenProducto('imagen_producto', $imagenActual);
+        $retirarImagen = ($_POST['eliminar_imagen_producto'] ?? '') === '1';
+        $imagenProcesada = $this->procesarImagenProducto('imagen_producto', $retirarImagen ? 'image_preview.png' : $imagenActual);
         if (!$imagenProcesada['ok']) {
             return $imagenProcesada['respuesta'];
         }
@@ -586,7 +619,6 @@ class productosControlador extends productosModelo
         $datos = [
             'productos_id'     => $productos_id,
             'nombre'           => $nombre,
-            'descripcion'      => $descripcion,
             'precio_compra'    => $precio_compra,
             'porcentaje_venta' => $porcentaje_venta,
             'precio_venta'     => $precio_venta,
@@ -598,7 +630,7 @@ class productosControlador extends productosModelo
             'isv_venta'        => $isv_venta,
             'isv_compra'       => $isv_compra,
             'file'             => $file,
-            'cargarLogo'       => $subioNueva,
+            'cargarLogo'       => $subioNueva || $retirarImagen,
             'restaurante'      => $restaurante,
             'isv1'             => $isv1,
             'isv2'             => $isv2,
@@ -606,7 +638,7 @@ class productosControlador extends productosModelo
 
         // Update
         try {
-            $query = productosModelo::edit_productos_modelo($datosRestaurante + $datos);
+            $query = productosModelo::edit_productos_modelo($descripcion + $datosRestaurante + $datos);
         } catch (Throwable $error) {
             if ($subioNueva) @unlink(rtrim($_SERVER['DOCUMENT_ROOT'],'/').'/'.trim(PRODUCT_PATH,'/').'/'.$file);
             if (!$error instanceof DomainException) error_log('IZZY: no se pudo editar producto. Código '.$error->getCode());
@@ -669,7 +701,7 @@ class productosControlador extends productosModelo
         $bodega        = mainModel::cleanString($_POST['id_bodega']);
         $cantidad      = mainModel::cleanString($_POST['cantidad_movimiento']);
         $lote_id       = mainModel::cleanString($_POST['lote_id_productos']);
-        $empresa_id    = mainModel::cleanString($_POST['empresa_id_productos']);
+        $empresa_id    = (int)$_SESSION['empresa_id_sd'];
         $saldoProducto = 0;
 
         $comentario = isset($_POST['movimiento_comentario']) ? mainModel::cleanString($_POST['movimiento_comentario']) : '';
@@ -677,46 +709,16 @@ class productosControlador extends productosModelo
 
         $fecha_registro = date('Y-m-d H:i:s');
 
-        // Verificamos producto hijo
-        $result_productos = mainModel::getProductoHijo($productos_id);
-        $procesosHijosExitosos = true;
-
-        if ($result_productos->num_rows > 0) {
-            while ($consulta = $result_productos->fetch_assoc()) {
-                $id_producto_hijo = intval($consulta['productos_id']);
-                if ($id_producto_hijo != 0 && $id_producto_hijo != 'null') {
-                    $medidaName = strtolower(mainModel::getMedidaProductoPadre($productos_id)->fetch_assoc());
-                    if ($medidaName == 'ton') {
-                        $quantity = $cantidad * 2204.623;
-
-                        $consultaSaldoProductoHijo = mainModel::getSaldoProductosMovimientosBodega($productos_id, $bodega_actual)->fetch_assoc();
-                        $saldoProductoHijo = doubleval($consultaSaldoProductoHijo['saldo']);
-                        $saldoNuevoProductoHijo = $saldoProductoHijo + doubleval($quantity);
-
-                        $datosHijo = [
-                            'productos_id'     => $id_producto_hijo,
-                            'cantidad_entrada' => $quantity,
-                            'cantidad_salida'  => 0,
-                            'saldo'            => $saldoNuevoProductoHijo,
-                            'fecha_registro'   => $fecha_registro,
-                            'empresa'          => $empresa_id,
-                            'comentario'       => $comentario,
-                            'clientes_id'      => $clientes_id,
-                            'almacen_id'       => $bodega,
-                            'lote_id'          => $lote_id
-                        ];
-                        $queryIngreso = mainModel::agregar_movimiento_productos_modelo($datosHijo);
-                        if (!$queryIngreso) $procesosHijosExitosos = false;
-                    }
-                }
+        require_once __DIR__.'/../core/services/IzzySuperiorPendiente.php';
+        try {
+            $conexion = $this->connection();
+            if (!$conexion->execute_query('SELECT 1 FROM productos WHERE empresa_id=? AND productos_id=?',
+                [$empresa_id,(int)$productos_id])->fetch_row()) {
+                throw new DomainException('El producto no pertenece a esta empresa.');
             }
-        }
-        if (!$procesosHijosExitosos) {
-            return mainModel::showNotification([
-                "title" => "Error",
-                "text"  => "Error al procesar productos hijos",
-                "type"  => "error"
-            ]);
+            IzzySuperiorPendiente::validar($conexion, $empresa_id, [(int)$productos_id]);
+        } catch (DomainException $error) {
+            return mainModel::showNotification(["title" => "Transferencia pendiente", "text" => $error->getMessage(), "type" => "error"]);
         }
 
         $consultaSaldoBodegaActual = mainModel::getSaldoProductosMovimientosBodega($productos_id, $bodega_actual)->fetch_assoc();
@@ -813,8 +815,18 @@ class productosControlador extends productosModelo
         $productos_id = (int)$_POST['productos_id'];
         $conn = mainModel::connection();
 
+        $empresa = (int)$_SESSION['empresa_id_sd'];
+        require_once __DIR__.'/../core/services/IzzySuperiorPendiente.php';
+        try {
+            IzzySuperiorPendiente::validar($conn, $empresa, [$productos_id]);
+        } catch (DomainException $error) {
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode(["status" => "error", "title" => "No se puede eliminar", "message" => $error->getMessage()]);
+            exit;
+        }
+
         // Traer datos incluyendo el nombre del archivo desde file_name
-        $sql = "SELECT nombre, barCode, file_name AS file FROM productos WHERE productos_id = {$productos_id} LIMIT 1";
+        $sql = "SELECT nombre, barCode, file_name AS file FROM productos WHERE empresa_id = {$empresa} AND productos_id = {$productos_id} LIMIT 1";
         $res = $conn->query($sql);
         if (!$res || $res->num_rows === 0) {
             header('Content-Type: application/json; charset=UTF-8');

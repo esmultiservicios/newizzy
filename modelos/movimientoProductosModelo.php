@@ -17,12 +17,6 @@
 			return $result;			
 		}		
 
-		protected function cantidad_producto_modelo($productos_id){
-			$result = mainModel::getCantidadProductos($productos_id);
-			
-			return $result;			
-		}
-				
 
 		public function verificar_empresa($empresa_id) {
 			$query = mainModel::connection()->query("SELECT empresa_id FROM empresa WHERE empresa_id = '$empresa_id'");

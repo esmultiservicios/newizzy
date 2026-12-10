@@ -4372,16 +4372,6 @@ class mainModel
 		return $result;
 	}
 
-	public function getTotalHijosporPadre($productos_id)
-	{
-		$query = "SELECT productos_id
-				FROM productos
-				WHERE id_producto_superior = '$productos_id'";
-
-		$result = self::connection()->query($query);
-
-		return $result;
-	}
 
 	public function generarCodigoBarra()
 	{
@@ -4392,22 +4382,6 @@ class mainModel
 		return (string)random_int(100000000000, 999999999999);
 	}
 
-	public function getProductoHijo($producto_id)
-	{
-		$query = "SELECT
-			productos.productos_id,
-			productos.id_producto_superior,
-			productos.nombre,
-			medida.nombre as medida
-			FROM
-			productos
-			INNER JOIN medida ON productos.medida_id = medida.medida_id
-			WHERE productos.id_producto_superior = '$producto_id'";
-
-		$result = self::connection()->query($query);
-
-		return $result;
-	}
 
 	public function getMedidaProductoPadre($productos_id)
 	{
@@ -4696,16 +4670,6 @@ class mainModel
 		return $result;
 	}
 
-	public function getCantidadProductos($productos_id)
-	{
-		$query = "SELECT id_producto_superior
-				FROM productos
-				WHERE productos_id = '$productos_id'";
-
-		$result = self::connection()->query($query);
-
-		return $result;
-	}
 
 	public function getProductosConInventarioYServicios($datos)
 	{
@@ -4728,7 +4692,13 @@ class mainModel
 	
 		// Subconsulta de inventario por producto/bodega
 		// Suma entradas - salidas por producto y almacen
-		$query = "
+		$filtroComercial = '';
+        if (!empty($datos['canal_facturacion'])) {
+            require_once __DIR__.'/services/IzzyCanalesProducto.php';
+            $filtroComercial = 'AND p.empresa_id='.(int)$empresa_id.' AND '.IzzyCanalesProducto::filtro($this->connection(), 'empresarial');
+        }
+
+        $query = "
 			/* ===== Productos (con inventario por bodega) ===== */
 			SELECT
 				COALESCE(inv.almacen_id, p.almacen_id)                     AS almacen_id,
@@ -4777,7 +4747,7 @@ class mainModel
 			/* Importante: unir a la bodega efectiva (de inv o, si no hay, la que tenga el producto) */
 			LEFT JOIN almacen AS bo ON bo.almacen_id = COALESCE(inv.almacen_id, p.almacen_id)
 			WHERE
-				p.estado = 1
+				p.estado = 1 {$filtroComercial}
 				AND tp.tipo_producto_id = 1 -- Solo productos
 				{$barCode}
 				{$bodegaSQL}
@@ -4817,7 +4787,7 @@ class mainModel
 			LEFT JOIN medida AS me  ON p.medida_id = me.medida_id
 			INNER JOIN tipo_producto AS tp ON p.tipo_producto_id = tp.tipo_producto_id
 			WHERE
-				p.estado = 1
+				p.estado = 1 {$filtroComercial}
 				AND tp.tipo_producto_id = 2  -- Solo servicios
 				{$barCode}
 	
@@ -7297,8 +7267,10 @@ class mainModel
 				bo.nombre AS bodega,
 				t.ultima_fecha AS fecha_registro,
 				p.productos_id AS productos_id,
-				p.id_producto_superior,
-				COALESCE(l.numero_lote,'') AS numero_lote,
+                (p.id_producto_superior<>0 OR EXISTS (
+                    SELECT 1 FROM productos legado WHERE legado.id_producto_superior=p.productos_id
+                )) AS conciliacion_pendiente,
+                COALESCE(l.numero_lote,'') AS numero_lote,
 				t.lote_id,
 				COALESCE((
 					SELECT IFNULL(

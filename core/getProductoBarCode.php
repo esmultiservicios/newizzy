@@ -16,6 +16,35 @@ if ($validacion['error']) {
     exit;
 }
 
+if (($_POST['contexto'] ?? '') === 'compras') {
+    header('Content-Type: application/json; charset=utf-8');
+    $rol = (int)$_SESSION['privilegio_sd'];
+    $permitido = $insMainModel->getSubMenuAccesoLoginConsulta($rol, 'facturaCompras')->num_rows
+        || $insMainModel->getSubMenu1AccesoLoginConsulta($rol, 'facturaCompras')->num_rows;
+    if (!$permitido) {
+        http_response_code(403);
+        echo json_encode([]);
+        exit;
+    }
+    require_once __DIR__.'/services/IzzyUnidadesProducto.php';
+    $conexionCompras = $insMainModel->connection();
+    $empresa = (int)$_SESSION['empresa_id_sd'];
+    $productoCompra = $conexionCompras->execute_query(
+        'SELECT p.productos_id,p.nombre,p.precio_compra,p.isv_compra,m.nombre AS medida
+         FROM productos p LEFT JOIN medida m USING (medida_id)
+         WHERE p.empresa_id=? AND p.estado=1 AND p.barCode=? LIMIT 1',
+        [$empresa, (string)($_POST['barcode'] ?? '')]
+    )->fetch_assoc();
+    if (!$productoCompra) {
+        echo json_encode([]);
+        exit;
+    }
+    $id = (int)$productoCompra['productos_id'];
+    $productoCompra['unidades_compra'] = (new IzzyUnidadesProducto($conexionCompras, $empresa))->catalogo($id)[$id] ?? [];
+    echo json_encode($productoCompra, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $data = [
     "barcode"       => $_POST['barcode'] ?? '',
     "empresa_id_sd" => $_SESSION['empresa_id_sd'],

@@ -2159,87 +2159,7 @@ document.addEventListener("DOMContentLoaded", function() {
 //INICIO PRODUCTOS
 /*INICIO FORMULARIO PRODUCTOS*/
 function modal_registrar_productos() {
-    $('#formProductos').attr({
-        'data-form': 'save'
-    });
-    $('#formProductos').attr({
-        'action': '<?php echo SERVERURL;?>ajax/agregarProductosAjax.php'
-    });
-    $('#formProductos')[0].reset();
-    $('#reg_producto').show();
-    $('#edi_producto').hide();
-    $('#delete_producto').hide();
-
-    //MOSTRAR OBJETOS
-    $('#formProductos #cantidad').show();
-    $('#div_cantidad_editar_producto').show();
-
-    //HABILITAR OBJETOS
-    $('#formProductos #producto').attr("readonly", false);
-    $('#formProductos #categoria').attr("disabled", false);
-    $('#formProductos #medida').attr("disabled", false);
-    $('#formProductos #almacen').attr("disabled", false);
-    $('#formProductos #cantidad').attr("readonly", false);
-    $('#formProductos #precio_compra').attr("readonly", false);
-    $('#formProductos #precio_venta').attr("readonly", false);
-    $('#formProductos #descripcion').attr("readonly", false);
-    $('#formProductos #cantidad_minima').attr("readonly", false);
-    $('#formProductos #cantidad_maxima').attr("readonly", false);
-    $('#formProductos #producto_isv_factura').attr("disabled", false);
-    $('#formProductos #producto_isv_compra').attr("disabled", false);
-    $('#formProductos #bar_code_product').attr("readonly", false);
-    $('#formProductos #producto_empresa_id').attr("disabled", false);
-    $('#formProductos #producto_categoria').attr("disabled", false);
-    $('#formProductos #tipo_producto').attr("disabled", false);
-    $('#formProductos #precio_mayoreo').attr("readonly", false);
-    $('#formProductos #porcentaje_venta').attr("readonly", false);
-    $('#formProductos #cantidad_mayoreo').attr("readonly", false);
-    $('#formProductos #producto_isv_compra').prop('checked', false);
-    $('#formProductos #cantidad').attr("disabled", false);
-    $('#formProductos #producto_superior').attr("disabled", false);
-
-    $('#formProductos #producto_empresa_id').val(1);
-    $('#formProductos #producto_empresa_id').trigger('change.select2');
-
-    izzySetSelect2Value('#formProductos #producto_categoria', '');
-
-    $('#formProductos #almacen').val(1);
-    $('#formProductos #almacen').trigger('change.select2');
-
-    izzySetSelect2Value('#formProductos #tipo_producto', '');
-
-    $('#formProductos #buscar_producto_empresa').show();
-    $('#formProductos #buscar_producto_categorias').show();
-
-    izzySetSelect2Value('#formProductos #medida', '');
-
-    $('#formProductos #producto_activo').prop('checked', true);
-    $('#formProductos #estado_producto').hide();
-    $('#formProductos #grupo_editar_bacode').hide();
-
-    if (validarISV("Facturas") == 1) {
-        $('#formProductos #producto_isv_factura').prop('checked', true);
-    } else {
-        $('#formProductos #producto_isv_factura').prop('checked', false);
-    }
-
-    if (validarISV("Compras") == 1) {
-        $('#formProductos #producto_isv_compra').prop('checked', true);
-    } else {
-        $('#formProductos #producto_isv_compra').prop('checked', false);
-    }
-
-    cargarConfiguracionISV();
-
-    $("#formProductos #preview").attr("src", "<?php echo SERVERURLLOGO;?>/image_preview.png");
-
-    $('#formProductos #estado_producto').hide();
-
-    $('#modal_registrar_productos').modal({
-        show: true,
-        keyboard: false,
-        backdrop: 'static'
-    });
+    return modal_productos();
 }
 
 /*FIN FORMULARIO PRODUCTOS*/
@@ -2373,7 +2293,6 @@ function getProductos() {
             $('#formMovimientos #movimiento_producto').html(data);
             $('#formMovimientos #movimiento_producto').trigger('change.select2');
 
-            izzyReponerOpcionesSelect2('#formProductos #producto_superior', data);
 
             $('#producto_movimiento_filtro').html(data);
             $('#producto_movimiento_filtro').trigger('change.select2');
@@ -2492,180 +2411,19 @@ function getDepartamentoClientes() {
 // Configuración ISV para productos.
 // La configuración general indica qué tasas están DISPONIBLES; no significa
 // que un producto nuevo deba marcar todas las tasas activas.
-function cargarConfiguracionISV() {
-    $.ajax({
-        url: '<?php echo SERVERURL;?>core/productos/getIsvConfig.php',
-        type: 'POST',
-        dataType: 'json',
-        success: function(response) {
-            if (!response || !response.success) {
-                aplicarSeleccionExclusivaISV();
-                normalizarISVProductoNuevo();
-                return;
-            }
-
-            var isv1Activo = Number(response.isv1 && response.isv1.activar) === 1;
-            var isv2Activo = Number(response.isv2 && response.isv2.activar) === 1;
-            var valor1 = response.isv1 ? response.isv1.valor : '';
-            var valor2 = response.isv2 ? response.isv2.valor : '';
-
-            $('#producto_isv1').closest('.izzy-producto-impuesto').toggle(isv1Activo);
-            $('#producto_isv2').closest('.izzy-producto-impuesto').toggle(isv2Activo);
-
-            $('#label_producto_isv1').text('ISV ' + valor1 + '%');
-            $('#label_producto_isv2').text('ISV ' + valor2 + '%');
-            $('#small_producto_isv1').text('ISV ' + valor1 + '%');
-            $('#small_producto_isv2').text('ISV ' + valor2 + '%');
-
-            $('#producto_isv1').data('valor', parseFloat(valor1 || 0) / 100).data('activo', isv1Activo ? 1 : 0);
-            $('#producto_isv2').data('valor', parseFloat(valor2 || 0) / 100).data('activo', isv2Activo ? 1 : 0);
-
-            aplicarSeleccionExclusivaISV();
-            normalizarISVProductoNuevo();
-        },
-        error: function() {
-            showNotify('warning', 'Aviso', 'No se pudo cargar la configuración de ISV.');
-            aplicarSeleccionExclusivaISV();
-            normalizarISVProductoNuevo();
-        }
-    });
-}
-
-function normalizarISVProductoNuevo() {
-    var $form = $('#formProductos');
-    var esNuevo = String($form.attr('data-form') || '').toLowerCase() === 'save';
-    if (!esNuevo) return;
-
-    var calcular = $('#producto_isv_factura').is(':checked');
-    var isv1Disponible = Number($('#producto_isv1').data('activo')) === 1 || $('#producto_isv1').closest('.izzy-producto-impuesto').is(':visible');
-    var isv2Disponible = Number($('#producto_isv2').data('activo')) === 1 || $('#producto_isv2').closest('.izzy-producto-impuesto').is(':visible');
-
-    if (!calcular) {
-        $('#producto_isv1, #producto_isv2').prop('checked', false);
-        return;
+async function izzyConsultarImpuestosProducto(desdePos) {
+    const form = document.getElementById('formProductos');
+    try {
+        const respuesta = await $.post('<?php echo SERVERURL;?>core/productos/getIsvConfig.php', {
+            producto_contexto: desdePos ? 'pos' : '',
+            producto_csrf: form.elements.producto_csrf.value
+        });
+        if (!respuesta.success) throw new Error();
+        return new Map(respuesta.tasas.map(tasa => [Number(tasa.isv_id), tasa]));
+    } catch {
+        showNotify('error', 'Configuración fiscal', 'No se pudo consultar el impuesto vigente del producto.');
+        return null;
     }
-
-    // Para producto NUEVO se prefiere ISV 1. Solo si no está disponible se usa ISV 2.
-    $('#producto_isv1').prop('checked', !!isv1Disponible);
-    $('#producto_isv2').prop('checked', !isv1Disponible && !!isv2Disponible);
-}
-
-function textoTiposISVDisponibles() {
-    var textos = [];
-    var t1 = $.trim($('#producto_isv1').next('.custom-control-label').text().replace(/^Aplica\s*/i, ''));
-    var t2 = $.trim($('#producto_isv2').next('.custom-control-label').text().replace(/^Aplica\s*/i, ''));
-    if ($('#producto_isv1').closest('.izzy-producto-impuesto').is(':visible') && t1) textos.push(t1);
-    if ($('#producto_isv2').closest('.izzy-producto-impuesto').is(':visible') && t2) textos.push(t2);
-    return textos.join(' o ') || 'un tipo de ISV';
-}
-
-function aplicarSeleccionExclusivaISV() {
-    // Evita acumular listeners cada vez que se abre el modal.
-    $('#producto_isv1').off('change.izzyIsv').on('change.izzyIsv', function() {
-        if ($(this).is(':checked')) {
-            $('#producto_isv2').prop('checked', false);
-        } else if ($('#producto_isv_factura').is(':checked') && !$('#producto_isv2').is(':checked')) {
-            $(this).prop('checked', true);
-        }
-    });
-
-    $('#producto_isv2').off('change.izzyIsv').on('change.izzyIsv', function() {
-        if ($(this).is(':checked')) {
-            $('#producto_isv1').prop('checked', false);
-        } else if ($('#producto_isv_factura').is(':checked') && !$('#producto_isv1').is(':checked')) {
-            $(this).prop('checked', true);
-        }
-    });
-
-    $('#producto_isv_factura').off('change.izzyIsv').on('change.izzyIsv', function() {
-        if ($(this).is(':checked')) {
-            // En alta nueva aplica el valor por defecto; en edición no pisa el dato cargado.
-            if (String($('#formProductos').attr('data-form') || '').toLowerCase() === 'save') {
-                normalizarISVProductoNuevo();
-            }
-        } else {
-            $('#producto_isv1, #producto_isv2').prop('checked', false);
-        }
-    });
-
-    $('#formProductos').off('submit.izzyIsv').on('submit.izzyIsv', function(e) {
-        var calcularISVFactura = $('#producto_isv_factura').is(':checked');
-        var isv1 = $('#producto_isv1').is(':checked');
-        var isv2 = $('#producto_isv2').is(':checked');
-
-        if (calcularISVFactura && (!isv1 && !isv2)) {
-            e.preventDefault();
-            showNotify('error', 'Error en ISV', 'Debe seleccionar ' + textoTiposISVDisponibles() + '.');
-            return false;
-        }
-
-        if (calcularISVFactura && isv1 && isv2) {
-            e.preventDefault();
-            showNotify('error', 'Error en ISV', 'Solo puede seleccionar un tipo de ISV (' + textoTiposISVDisponibles() + ').');
-            return false;
-        }
-
-        return true;
-    });
-}
-
-function getPorcentajeTextoISVProducto(isv_id) {
-  var porcentaje = fetchISVProductoSync(isv_id);
-  var texto = formatearPorcentajeLabelISVProductos(porcentaje);
-
-  if (texto !== '') {
-    return texto + '%';
-  }
-
-  return '';
-}
-
-function formatearPorcentajeLabelISVProductos(valor) {
-  valor = parseFloat(valor || 0);
-
-  if (isNaN(valor) || valor <= 0) {
-    return '';
-  }
-
-  if (valor % 1 === 0) {
-    return String(parseInt(valor, 10));
-  }
-
-  return valor.toFixed(2).replace(/\.?0+$/, '');
-}
-
-function getTextoISVProducto(isv_id) {
-  var porcentaje = 0;
-
-  if (parseInt(isv_id, 10) === 1) {
-    porcentaje = getPorcentajeISV(1, 0).valor;
-  } else if (parseInt(isv_id, 10) === 2) {
-    porcentaje = getPorcentajeISV(0, 1).valor;
-  }
-
-  var texto = 'ISV';
-
-  if (porcentaje > 0) {
-    texto = 'ISV ' + formatearPorcentajeLabelISVProductos(porcentaje) + '%';
-  }
-
-  return texto;
-}
-
-function actualizarLabelsISVProductos() {
-  var textoISV1 = getTextoISVProducto(1);
-  var textoISV2 = getTextoISVProducto(2);
-
-  $('#label_producto_isv1').html('Aplica ' + textoISV1);
-  $('#label_producto_isv2').html('Aplica ' + textoISV2);
-
-  $('#small_producto_isv1').html(textoISV1);
-  $('#small_producto_isv2').html(textoISV2);
-}
-
-function recargarLabelsISVProductos() {
-  cacheISVProductos = {};
-  actualizarLabelsISVProductos();
 }
 
 /*INICIO FORMULARIO PRODUCTOS*/
@@ -2690,6 +2448,337 @@ function izzyActualizarCamposRestauranteProducto() {
 }
 $(document).on('change.izzyProductoRestaurante','#producto_restaurante',izzyActualizarCamposRestauranteProducto);
 
+function izzyCrearEquivalenciaProducto(form, datos = {}) {
+    const fila = document.getElementById('producto-unidad-fila').content.firstElementChild.cloneNode(true);
+    const unidad = fila.querySelector('[data-unidad-medida]');
+    Array.from(form.elements.medida.options).forEach(opcion => unidad.add(new Option(opcion.text, opcion.value)));
+    unidad.value = datos.medida_id || '';
+    fila.querySelector('[data-unidad-factor]').value = datos.factor || '';
+    form.querySelector('[data-producto-unidades]').append(fila);
+    izzyInitSelect2(unidad);
+    return unidad;
+}
+
+function izzyActualizarEquivalenciasProducto(form) {
+    const base = form.elements.medida;
+    const nombreBase = base.value ? base.selectedOptions[0]?.text : '';
+    const filas = Array.from(form.querySelectorAll('[data-producto-unidad]'));
+    const unidades = filas.map(fila => fila.querySelector('[data-unidad-medida]').value);
+    const equivalente = valor => {
+        if (!/^\d{1,12}(?:\.\d{1,6})?$/.test(valor)) return null;
+        const [entero, fraccion = ''] = valor.split('.');
+        return BigInt(entero) * 1000000n + BigInt(fraccion.padEnd(6, '0'));
+    };
+    form.elements.producto_equivalencias.value = JSON.stringify(filas.map((fila, indice) => {
+        const unidad = fila.querySelector('[data-unidad-medida]');
+        const id = unidades[indice];
+        const repetida = id && unidades.indexOf(id) !== indice;
+        unidad.setCustomValidity(id && (id === base.value || repetida)
+            ? 'Selecciona una unidad diferente de la unidad base y de las otras equivalencias.' : '');
+        const factorCampo = fila.querySelector('[data-unidad-factor]');
+        const factor = equivalente(factorCampo.value);
+        factorCampo.setCustomValidity(factorCampo.value && factor === null ? 'Usa hasta seis decimales.' : '');
+        const nombre = id ? unidad.selectedOptions[0]?.text : '';
+        fila.querySelector('[data-unidad-base]').textContent = nombreBase || 'Seleccione una medida en General';
+        fila.querySelector('[data-unidad-ejemplo]').textContent = nombre && nombreBase && factor
+            ? '1 ' + nombre + ' equivale a ' + factorCampo.value + ' ' + nombreBase + '.' : '';
+        const simulada = equivalente(fila.querySelector('[data-unidad-simular]').value);
+        const resultado = factor !== null && simulada !== null
+            ? (factor * simulada + 500000n) / 1000000n : null;
+        fila.querySelector('[data-unidad-resultado]').textContent = nombreBase && resultado !== null && resultado <= 999999999999999999n
+            ? (resultado / 1000000n).toString() + '.' + (resultado % 1000000n).toString().padStart(6, '0').replace(/0+$/, '').padEnd(1, '0') + ' ' + nombreBase
+            : '—';
+        return {medida_id: Number(id), factor: factorCampo.value};
+    }));
+    form.querySelector('[data-agregar-unidad]').disabled = filas.length >= 20;
+}
+
+$(document).on('click.izzyEquivalencias', '[data-agregar-unidad]', function () {
+    const form = this.closest('form');
+    izzyCrearEquivalenciaProducto(form);
+    izzyActualizarEquivalenciasProducto(form);
+}).on('click.izzyEquivalencias', '[data-eliminar-unidad]', function () {
+    const form = this.closest('form');
+    const fila = this.closest('[data-producto-unidad]');
+    const unidad = $(fila.querySelector('select'));
+    if (unidad.data('select2')) unidad.select2('destroy');
+    fila.remove();
+    izzyActualizarEquivalenciasProducto(form);
+    form.querySelector('[data-agregar-unidad]').focus();
+}).on('input.izzyEquivalencias change.izzyEquivalencias', '#formProductos #medida, #formProductos [data-unidad-factor], #formProductos [data-unidad-medida], #formProductos [data-unidad-simular]', function () {
+    izzyActualizarEquivalenciasProducto(this.form);
+});
+
+const fichasComercialesProducto = new WeakMap();
+
+function izzyLeerFichaComercial(form, modificada = false) {
+    const estado = fichasComercialesProducto.get(form);
+    if (!estado) return;
+    const panel = form.querySelector('[data-producto-composicion]');
+    const compuesto = estado.modo !== 'individual';
+    panel.hidden = !compuesto;
+    const consumo = panel.querySelector('[data-ficha-consumo]');
+    if (estado.modo === 'combo') consumo.value = 'directo';
+    consumo.disabled = !compuesto || estado.modo === 'combo';
+    $(consumo).trigger('change.select2');
+    const rendimiento = panel.querySelector('[data-ficha-rendimiento]');
+    rendimiento.disabled = !compuesto || estado.modo === 'combo';
+    rendimiento.parentElement.hidden = rendimiento.disabled;
+    form.querySelectorAll('[data-producto-modo]').forEach(boton =>
+        boton.setAttribute('aria-pressed', String(estado.modo === boton.dataset.productoModo))
+    );
+
+    const items = [];
+    let estimado = 0;
+    let faltaCosto = false;
+    for (const fila of panel.querySelectorAll('[data-ficha-item]')) {
+        fila.disabled = !compuesto;
+        const control = fila.querySelector('[data-ficha-producto]');
+        const unidades = fila.querySelector('[data-ficha-medida]');
+        const cantidad = fila.querySelector('[data-ficha-cantidad]').value;
+        const producto = estado.catalogo?.get(Number(control.value));
+        const medida = Number(unidades.value);
+        const factor = producto && (estado.equivalencias?.[producto.productos_id]?.find(unidad =>
+            Number(unidad.medida_id) === medida)?.factor ?? estado.factores?.[producto.medida_id]?.[medida]);
+        if (!factor || !cantidad) {
+            faltaCosto = true;
+            fila.querySelector('[data-ficha-costo]').textContent = '—';
+        } else {
+            const costo = Number(cantidad) * Number(factor) * Number(producto.precio_compra);
+            estimado += costo;
+            fila.querySelector('[data-ficha-costo]').textContent = 'L ' + costo.toFixed(2);
+        }
+        items.push({productos_id: Number(control.value), medida_id: medida, cantidad});
+    }
+    panel.querySelector('[data-ficha-costo-total]').textContent = compuesto && items.length && !faltaCosto
+        ? 'Costo estimado de componentes  L ' + estimado.toFixed(2) : '';
+    const canalQr = form.querySelector('[data-ficha-canal=qr]');
+    canalQr.disabled = estado.modo === 'combo';
+    form.querySelector('[data-ficha-qr-restriccion]').hidden = !canalQr.disabled;
+    const canales = Object.fromEntries(Array.from(form.querySelectorAll('[data-ficha-canal]'), control =>
+        [control.dataset.fichaCanal, control.checked && !control.disabled]
+    ));
+    estado.composicion_editada ||= modificada;
+    form.elements.producto_config_comercial.value = JSON.stringify({
+        modo: estado.modo, revision: estado.revision, receta_version: estado.receta_version,
+        combo_version: estado.combo_version, consumo: consumo.value, rendimiento: rendimiento.value,
+        items: compuesto ? items : [], canales, composicion_editada: estado.composicion_editada
+    });
+}
+
+function izzyAgregarFilaFicha(form, item = {}) {
+    const estado = fichasComercialesProducto.get(form);
+    const fila = document.getElementById('producto-componente-fila').content.firstElementChild.cloneNode(true);
+    const productos = fila.querySelector('[data-ficha-producto]');
+    productos.add(new Option('', ''));
+    estado.catalogo?.forEach(producto => {
+        if (Number(form.elements.productos_id.value) !== Number(producto.productos_id)) {
+            productos.add(new Option(producto.nombre, producto.productos_id));
+        }
+    });
+    if (item.productos_id && !Array.from(productos.options).some(opt => Number(opt.value) === Number(item.productos_id))) {
+        productos.add(new Option(item.nombre, item.productos_id));
+    }
+    productos.value = item.productos_id || '';
+    const unidades = fila.querySelector('[data-ficha-medida]');
+    Array.from(form.elements.medida.options, opcion => unidades.add(new Option(opcion.text, opcion.value)));
+    if (item.medida_id && !Array.from(unidades.options).some(opt => Number(opt.value) === Number(item.medida_id))) {
+        unidades.add(new Option(item.unidad, item.medida_id));
+    }
+    unidades.value = item.medida_id || '';
+    fila.querySelector('[data-ficha-cantidad]').value = item.cantidad || '';
+    form.querySelector('[data-ficha-items]').append(fila);
+    izzyInitSelect2($(fila).find('select'));
+    return fila;
+}
+
+async function izzyCatalogoFicha(form) {
+    const estado = fichasComercialesProducto.get(form);
+    if (estado.catalogo) return true;
+    if (!estado.lectura) {
+        estado.lectura = Promise.resolve($.post('<?php echo SERVERURL;?>core/productos/componentes.php', {
+            producto_contexto: form.elements.producto_contexto.value,
+            producto_csrf: form.elements.producto_csrf.value
+        })).then(datos => {
+            if (fichasComercialesProducto.get(form) !== estado) return false;
+            estado.catalogo = new Map(datos.productos.map(producto => [Number(producto.productos_id),producto]));
+            estado.equivalencias = datos.equivalencias;
+            estado.factores = datos.factores;
+            for (const campo of form.querySelectorAll('[data-ficha-producto]')) {
+                const valor = campo.value;
+                estado.catalogo.forEach(producto => {
+                    if (Number(producto.productos_id) !== Number(form.elements.productos_id.value)
+                        && !Array.from(campo.options).some(opt => Number(opt.value) === Number(producto.productos_id))) {
+                        campo.add(new Option(producto.nombre, producto.productos_id));
+                    }
+                });
+                campo.value = valor;
+                $(campo).trigger('change.select2');
+            }
+            izzyLeerFichaComercial(form);
+            return true;
+        }).catch(() => {
+            estado.lectura = null;
+            showNotify('error', 'Componentes', 'No se pudo cargar el catálogo de componentes.');
+            return false;
+        });
+    }
+    return estado.lectura;
+}
+
+$(document).on('click.izzyFicha', '[data-producto-modo]', function () {
+    const form = this.closest('form');
+    const estado = fichasComercialesProducto.get(form);
+    if (this.dataset.productoModo === estado.modo) return;
+    estado.modo = this.dataset.productoModo;
+    izzyLeerFichaComercial(form, true);
+    if (estado.modo !== 'individual') $('#producto-tab-inventario').tab('show');
+}).on('click.izzyFicha', '[data-ficha-agregar]', async function () {
+    const form = this.closest('form');
+    const estado = fichasComercialesProducto.get(form);
+    const leido = await izzyCatalogoFicha(form);
+    if (!leido || estado !== fichasComercialesProducto.get(form) || !form.closest('.modal').classList.contains('show')
+        || estado.modo === 'individual') return;
+    izzyAgregarFilaFicha(form);
+    izzyLeerFichaComercial(form, true);
+}).on('click.izzyFicha', '[data-ficha-quitar]', function () {
+    const form = this.closest('form');
+    const fila = this.closest('[data-ficha-item]');
+    $(fila).find('.select2-hidden-accessible').select2('destroy');
+    fila.remove();
+    izzyLeerFichaComercial(form, true);
+    form.querySelector('[data-ficha-agregar]').focus();
+}).on('change.izzyFicha input.izzyFicha',
+    '#formProductos [data-ficha-producto], #formProductos [data-ficha-medida], #formProductos [data-ficha-cantidad], #formProductos [data-ficha-consumo], #formProductos [data-ficha-rendimiento]', function () {
+        if (this.matches('[data-ficha-producto]')) {
+            const producto = fichasComercialesProducto.get(this.form).catalogo?.get(Number(this.value));
+            if (producto) {
+                const medida = this.closest('[data-ficha-item]').querySelector('[data-ficha-medida]');
+                medida.value = producto.medida_id;
+                $(medida).trigger('change.select2');
+            }
+        }
+        izzyLeerFichaComercial(this.form, true);
+    }).on('change.izzyFicha','#formProductos [data-ficha-canal]',function () {
+        izzyLeerFichaComercial(this.form);
+    });
+
+function izzyPrepararProductoModal(html = null, texto = '', composicion = null, unidades = []) {
+    const form = document.getElementById('formProductos');
+    const modal = form.closest('.modal');
+    const contenedorUnidades = form.querySelector('[data-producto-unidades]');
+    $(contenedorUnidades).find('select').each(function () {
+        if ($(this).data('select2')) $(this).select2('destroy');
+    });
+    contenedorUnidades.replaceChildren();
+    unidades.forEach(unidad => izzyCrearEquivalenciaProducto(form, unidad));
+    izzyActualizarEquivalenciasProducto(form);
+    $(form).removeData('izzyTasaElegida');
+    $(modal.querySelector('#producto-tab-general')).tab('show');
+    const editor = form.querySelector('[data-producto-editor]');
+    if (html === null) editor.textContent = texto;
+    else editor.innerHTML = html;
+    form.elements.descripcion_html.value = editor.innerHTML;
+    const estado = composicion || {modo:'individual',consumo:'directo',revision:0,receta_version:0,combo_version:0,items:[]};
+    fichasComercialesProducto.set(form, {...estado, composicion_editada:false});
+    const ficha = form.querySelector('[data-producto-composicion]');
+    $(ficha).find('[data-ficha-items] .select2-hidden-accessible').select2('destroy');
+    ficha.querySelector('[data-ficha-items]').replaceChildren();
+    estado.items.forEach(item => izzyAgregarFilaFicha(form, item));
+    ficha.querySelector('[data-ficha-consumo]').value = estado.consumo || 'directo';
+    ficha.querySelector('[data-ficha-rendimiento]').value = estado.rendimiento || '1';
+    const legadoPos = form.elements.producto_restaurante.checked;
+    const canales = estado.canales || {};
+    form.querySelectorAll('[data-ficha-canal]').forEach(control => {
+        const canal = control.dataset.fichaCanal;
+        control.checked = Number(canales[canal] ?? (canal === 'empresarial' || legadoPos)) === 1;
+    });
+    izzyLeerFichaComercial(form);
+    $(modal).find('#reg_producto span').text(form.dataset.form === 'update' ? 'Guardar' : 'Registrar');
+    modal.querySelector('#izzy-producto-titulo').lastChild.nodeValue =
+        form.dataset.form === 'update' ? 'Editar producto' : 'Registro de productos';
+    izzyPresentarImpuestoProducto();
+}
+
+function izzyEtiquetaISV(porcentaje) {
+    const tasa = Number(porcentaje);
+    return Number.isFinite(tasa) && tasa > 0
+        ? 'ISV ' + new Intl.NumberFormat('es-HN', {maximumFractionDigits: 6}).format(tasa) + '%'
+        : 'ISV';
+}
+
+function izzyPresentarImpuestoProducto() {
+    const form = document.getElementById('formProductos');
+    const tasas = $(form).data('izzyTasasProducto');
+    const exento = !form.elements.producto_isv_factura.checked;
+    form.querySelectorAll('[data-producto-isv]').forEach(boton => {
+        const id = Number(boton.dataset.productoIsv);
+        const tasa = tasas?.get(id);
+        const activo = id ? !exento && form.elements['producto_isv' + id].checked : exento;
+        boton.hidden = id > 0 && !activo && Number(tasa?.activar) !== 1;
+        boton.disabled = id > 0 && Number(tasa?.activar) !== 1;
+        boton.setAttribute('aria-pressed', String(activo));
+        if (id) {
+            boton.querySelector('[data-producto-tasa]').textContent = tasa
+                ? izzyEtiquetaISV(tasa.valor) : 'Tasa sin configuración';
+            boton.title = tasa?.nombre || '';
+        }
+    });
+}
+
+$(document).on('click.izzyProducto', '[data-producto-isv]', function () {
+    const form = this.closest('form');
+    const tasa = Number(this.dataset.productoIsv);
+    $(form).data('izzyTasaElegida', true);
+    form.elements.producto_isv_factura.checked = tasa > 0;
+    form.elements.producto_isv1.disabled = false;
+    form.elements.producto_isv2.disabled = false;
+    form.elements.producto_isv1.checked = tasa === 1;
+    form.elements.producto_isv2.checked = tasa === 2;
+    izzyPresentarImpuestoProducto();
+}).on('shown.bs.tab.izzyProducto', '#modal_registrar_productos [role=tab]', function () {
+    const modal = this.closest('.modal');
+    modal.querySelectorAll('[data-producto-pie]').forEach(contexto => {
+        contexto.hidden = contexto.dataset.productoPie !== this.id;
+    });
+    modal.querySelector('.modal-body').scrollTop = 0;
+    const form = modal.querySelector('form');
+    const ficha = fichasComercialesProducto.get(form);
+    if (this.id === 'producto-tab-inventario' && ficha?.items.length) izzyCatalogoFicha(form);
+}).on('input.izzyProducto', '[data-producto-editor]', function () {
+    const form = this.closest('form');
+    form.elements.descripcion_html.value = this.innerHTML;
+    form.elements.descripcion.value = this.innerText;
+}).on('paste.izzyProducto drop.izzyProducto', '[data-producto-editor]', function (event) {
+    const transferencia = event.originalEvent.clipboardData || event.originalEvent.dataTransfer;
+    // El pegado de imágenes lo procesa el cargador compartido del modal.
+    if (event.type === 'paste' && Array.from(transferencia?.items || []).some(item => item.type.startsWith('image/'))) return;
+    event.preventDefault();
+    document.execCommand('insertText', false, transferencia?.getData('text/plain') || '');
+    $(this).trigger('input');
+}).on('mousedown.izzyProducto', '[data-producto-formato]', event => event.preventDefault())
+  .on('click.izzyProducto', '[data-producto-formato]', function () {
+    const editor = this.closest('.izzy-producto-editor').querySelector('[data-producto-editor]');
+    editor.focus();
+    document.execCommand(this.dataset.productoFormato, false, null);
+    $(editor).trigger('input');
+});
+
+document.addEventListener('invalid', event => {
+    const control = event.target;
+    if (control.form?.id !== 'formProductos') return;
+    const form = control.form;
+    const primero = Array.from(form.elements).find(campo => campo.willValidate && !campo.validity.valid);
+    if (control !== primero) return;
+    const panel = control.closest('[role=tabpanel]');
+    if (panel) $('#' + panel.getAttribute('aria-labelledby')).tab('show');
+    if (control.classList.contains('select2-hidden-accessible')) {
+        event.preventDefault();
+        $(control).next('.select2-container').find('.select2-selection')[0]?.focus();
+        showNotify('warning', 'Producto', control.validationMessage);
+    }
+}, true);
+
 function izzyProductoGuardado() {
     $('#formProductos').trigger('izzy:form-baseline');
     $('#modal_registrar_productos').modal('hide');
@@ -2700,8 +2789,8 @@ function izzyProductoGuardado() {
 
 async function modal_productos(desdePos = false) {
     const disparador = document.activeElement;
-    await izzyOpcionesInicialesProducto();
-    if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
+    const [, tasas] = await Promise.all([izzyOpcionesInicialesProducto(), izzyConsultarImpuestosProducto(desdePos)]);
+    if (!tasas || !document.querySelector('#modal_registrar_productos:not(.show)')) return;
     $('#formProductos').attr({
         'data-form': 'save'
     });
@@ -2713,11 +2802,11 @@ async function modal_productos(desdePos = false) {
     formulario.elements.producto_contexto.value = desdePos ? 'pos' : '';
     formulario.elements.productos_id.value = '';
     formulario.elements.producto_restaurante.checked = desdePos;
-    formulario.elements.producto_estacion.value = desdePos ? 'cocina' : 'ninguna';
+    const permitePreparacion = !formulario.querySelector('[data-producto-preparacion]').hidden;
+    formulario.elements.producto_estacion.value = desdePos && permitePreparacion ? 'cocina' : 'ninguna';
     izzyActualizarCamposRestauranteProducto();
 
-    $('#reg_producto').show();
-    $('#edi_producto').hide();
+    izzyPrepararProductoModal();
     $('#delete_producto').hide();
 
     //MOSTRAR OBJETOS
@@ -2746,7 +2835,6 @@ async function modal_productos(desdePos = false) {
     $('#formProductos #cantidad_mayoreo').attr("readonly", false);
     $('#formProductos #producto_isv_compra').attr('checked', false);
     $('#formProductos #cantidad').attr("disabled", false);
-    $('#formProductos #producto_superior').attr("disabled", false);
 
     $('#formProductos #producto_empresa_id').val(1);
     $('#formProductos #producto_empresa_id').trigger('change.select2');
@@ -2762,27 +2850,20 @@ async function modal_productos(desdePos = false) {
     $('#formProductos #buscar_producto_categorias').show();
 
     izzySetSelect2Value('#formProductos #medida', '');
+    izzyActualizarEquivalenciasProducto(formulario);
 
     $('#formProductos #producto_activo').attr('checked', true);
-    $('#formProductos #estado_producto').hide();
+    $('#formProductos #estado_producto').show();
     $('#formProductos #grupo_editar_bacode').hide();
 
-    if (validarISV("Facturas") == 1) {
-        $('#formProductos #producto_isv_factura').attr('checked', true);
-    } else {
-        $('#formProductos #producto_isv_factura').attr('checked', false);
-    }
-
-    if (validarISV("Compras") == 1) {
-        $('#formProductos #producto_isv_compra').attr('checked', true);
-    } else {
-        $('#formProductos #producto_isv_compra').attr('checked', false);
-    }
-
+    const primeraTasa = [1, 2].find(id => Number(tasas.get(id)?.activar) === 1);
+    formulario.elements.producto_isv_factura.checked = primeraTasa !== undefined;
+    formulario.elements.producto_isv1.checked = primeraTasa === 1;
+    formulario.elements.producto_isv2.checked = primeraTasa === 2;
+    formulario.elements.producto_isv_compra.checked = [3, 4].some(id => Number(tasas.get(id)?.activar) === 1);
+    $(formulario).data('izzyTasasProducto', tasas);
+    izzyPresentarImpuestoProducto();
     ClenProductImage();
-
-    // ---- Actualiza labels ISV dinámicos antes de abrir ----
-    recargarLabelsISVProductos();
 
     $('#formProductos #proceso_productos').val("Registro de Productos");
     $('#modal_registrar_productos').modal('show', disparador);
@@ -17476,13 +17557,18 @@ function confirmarAccionCuenta(title, text, action = 'Descartar') {
         const soloVisibles = modal.hasAttribute('data-izzy-modal-form');
         const recuperacion = this.id === 'izzyRecoveryForm';
         // Filtra cada elemento antes de serializar. Un nombre puede representar varios controles.
-        const controles = Array.from(this.elements).filter(control =>
-            control.matches('input, select, textarea, keygen')
-            && control.type !== 'hidden' && control.type !== 'search' && !control.readOnly
-            && (!soloVisibles || control.getClientRects().length > 0)
-            && !(recuperacion && ['origin','customer','target'].includes(control.name))
+        const controles = Array.from(this.elements).filter(control => {
+            if (!control.matches('input, select, textarea, keygen') || control.readOnly) return false;
+            if (recuperacion && ['origin', 'customer', 'target'].includes(control.name)) return false;
+            if (control.hasAttribute('data-izzy-track')) return true;
+            if (['hidden', 'search', 'file'].includes(control.type) || control.closest('[hidden]')) return false;
+            const enPestana = this.hasAttribute('data-izzy-track-tabs') && control.closest('[role=tabpanel]');
+            return !soloVisibles || enPestana || control.getClientRects().length > 0;
+        });
+        const archivos = controles.filter(control => control.type === 'file').flatMap(control =>
+            Array.from(control.files, file => ({name: control.name, value: [file.name, file.size, file.lastModified]}))
         );
-        return [$(controles).serializeArray()];
+        return [$(controles).serializeArray().concat(archivos)];
     }).get());
     function baseline(modal) { $(modal).data('izzyBaseline', values(modal)); }
 

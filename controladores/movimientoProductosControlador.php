@@ -39,6 +39,13 @@ class movimientoProductosControlador extends movimientoProductosModelo
             ]);
         }
 
+        require_once __DIR__.'/../core/services/IzzySuperiorPendiente.php';
+        try {
+            IzzySuperiorPendiente::validar($this->connection(), (int)$_SESSION['empresa_id_sd'], [(int)$movimiento_producto]);
+        } catch (DomainException $error) {
+            return mainModel::showNotification(["title" => "Movimiento pendiente", "text" => $error->getMessage(), "type" => "error"]);
+        }
+
         // Si tiene un lote, se ignora la fecha de vencimiento
         if (!empty($movimiento_lote)) {
             $fecha_vencimiento = null;
@@ -118,6 +125,13 @@ class movimientoProductosControlador extends movimientoProductosModelo
 
         $mysqli = mainModel::connection();
     
+        require_once __DIR__.'/../core/services/IzzySuperiorPendiente.php';
+        try {
+            IzzySuperiorPendiente::validar($this->connection(), (int)$_SESSION['empresa_id_sd'], [(int)$productos_id]);
+        } catch (DomainException $error) {
+            return mainModel::showNotification(["title" => "Movimiento pendiente", "text" => $error->getMessage(), "type" => "error"]);
+        }
+
         // Verificar si el lote_id es 0 en el producto (sin lote asignado)
         if ($lote_id == 0) {
             // Primero, creamos un nuevo lote

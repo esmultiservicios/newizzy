@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__.'/IzzySuperiorPendiente.php';
+
 final class IzzyInventario
 {
     private const ESCALA = 1000000;
@@ -28,21 +30,6 @@ final class IzzyInventario
         $magnitud = abs($cantidad);
         return ($cantidad < 0 ? '-' : '') . intdiv($magnitud, self::ESCALA) . '.'
             . str_pad((string)($magnitud % self::ESCALA), 6, '0', STR_PAD_LEFT);
-    }
-
-    public static function convertirSuperior(int $cantidad, string $medida): int
-    {
-        [$numerador,$denominador] = match (strtolower(trim($medida))) {
-            'ton', 'tons', 'tonelada', 'toneladas' => [2_204_623,1_000],
-            'lbs', 'lb', 'libra', 'libras' => [1_000,2_204_623],
-            default => [1,1],
-        };
-        $parteEntera = intdiv($cantidad,$denominador);
-        $redondeo = intdiv(($cantidad % $denominador) * $numerador + intdiv($denominador,2),$denominador);
-        if ($cantidad < 0 || $parteEntera > intdiv(999_999_999_999_999_999 - $redondeo,$numerador)) {
-            throw new DomainException('La cantidad convertida excede la precisión admitida.');
-        }
-        return $parteEntera * $numerador + $redondeo;
     }
 
     public function bloquearProductos(array $ids): array
@@ -102,6 +89,7 @@ final class IzzyInventario
         int $producto, int $almacen, int $cantidad, string $documento, string $comentario,
         int $cliente = 0, bool $admitirNegativo = false, array $origen = [], ?int $loteProducido = null
     ): array {
+        IzzySuperiorPendiente::validar($this->db, $this->empresa, [$producto]);
         if ($cantidad <= 0) {
             throw new DomainException('La cantidad debe ser mayor a cero.');
         }
@@ -158,6 +146,7 @@ final class IzzyInventario
         ?string $numeroLote = null, ?string $vencimiento = null, array $origen = [],
         int $proveedor = 0, bool $acumularPorVencimiento = false
     ): array {
+        IzzySuperiorPendiente::validar($this->db, $this->empresa, [$producto]);
         if ($cantidad <= 0) {
             throw new DomainException('La cantidad debe ser mayor a cero.');
         }
@@ -186,6 +175,30 @@ final class IzzyInventario
         $saldo = $this->saldo($producto, $almacen, false, true) + $cantidad;
         $movimiento = $this->movimiento($producto, $almacen, $lote, $cantidad, 0, $saldo, $proveedor, $documento, $comentario, $origen);
         return ['movimiento_id'=>$movimiento, 'lote_id'=>$lote, 'saldo'=>(float)self::decimal($saldo)];
+    }
+
+    /** Baja administrativa de una réplica ya identificada, bajo la misma transacción de conciliación. */
+    public function retirarReplicaConciliada(int $producto, int $almacen, int $lote, int $cantidad, string $firma, string $costo): int
+    {
+        IzzySuperiorPendiente::validar($this->db, $this->empresa, [$producto]);
+        $actual = $this->db->execute_query(
+            'SELECT COALESCE(SUM(cantidad_entrada-cantidad_salida),0) FROM movimientos
+             WHERE empresa_id=? AND productos_id=? AND almacen_id=? AND lote_id=? FOR UPDATE',
+            [$this->empresa,$producto,$almacen,$lote]
+        )->fetch_row()[0];
+        if ($cantidad <= 0 || self::unidades($actual) !== $cantidad) {
+            throw new DomainException('Cambió el saldo de la réplica.');
+        }
+        if ($lote > 0) {
+            $this->db->execute_query(
+                "UPDATE lotes SET cantidad=0,estado='Inactivo' WHERE empresa_id=? AND productos_id=? AND almacen_id=? AND lote_id=? AND cantidad=?",
+                [$this->empresa,$producto,$almacen,$lote,self::decimal($cantidad)]
+            );
+            if ($this->db->affected_rows !== 1) throw new DomainException('Cambió la cantidad del lote replicado.');
+        }
+        return $this->movimiento($producto,$almacen,$lote,0,$cantidad,$this->saldo($producto,$almacen,false,true)-$cantidad,0,
+            'Conciliación '.substr($firma,0,18),'Baja de saldo replicado de Producto Superior',
+            ['evento'=>'conciliacion_superior','costo_unitario'=>$costo]);
     }
 
     private function movimiento(

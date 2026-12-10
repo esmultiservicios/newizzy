@@ -539,11 +539,6 @@ class facturasModelo extends mainModel{
         return $result;                
     }
 
-    protected function cantidad_producto_modelo($productos_id){
-        $result = mainModel::getCantidadProductos($productos_id);
-        
-        return $result;            
-    }    
 
     protected function getAperturaIDModelo($datos) {
         return $this->ejecutar_consulta_simple_preparada(
@@ -556,12 +551,7 @@ class facturasModelo extends mainModel{
         );
     }
 
-    protected function total_hijos_segun_padre_modelo($productos_id){
-        $result = mainModel::getTotalHijosporPadre($productos_id);
-        
-        return $result;            
-    }
-    
+
     protected function obtener_lote_para_salida($producto_id, $cantidad_salida) {
         // Seleccionar los lotes disponibles para el producto (por ejemplo, con estado 'Activo')
         $query = mainModel::connection()->query("SELECT lote_id, cantidad, fecha_vencimiento 

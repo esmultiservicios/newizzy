@@ -2,6 +2,7 @@
 	$peticionAjax = true;
 	require_once "configGenerales.php";
 	require_once "mainModel.php";
+	require_once __DIR__."/services/IzzyUnidadesProducto.php";
 	
 	// Instanciar mainModel
 	$insMainModel = new mainModel();
@@ -30,30 +31,24 @@
 	];
 	
 	$result = $insMainModel->getProductosCantidadCompras($datos);
+	$unidades = (new IzzyUnidadesProducto($insMainModel->connection(), (int)$_SESSION['empresa_id_sd']))->catalogo();
 	
 	$arreglo = array();
 	$data = array();
 	
-	$entradaH = 0;
-	$salidaH = 0;
-	
-	while($row = $result->fetch_assoc()){	
-		$result_productos = $insMainModel->getCantidadProductos($row['productos_id']);	
-		if($result_productos->num_rows>0){
-			while($consulta = $result_productos->fetch_assoc()){
-				$data[] = array( 
-					"productos_id"=>$row['productos_id'],
-					"barCode"=>$row['barCode'],
-					"nombre"=>$row['nombre'],
-					"medida"=>$row['medida'],
-					"tipo_producto_id"=>$row['tipo_producto_id'],
-					"tipo_producto"=>$row['tipo_producto'],
-					"image"=>$row['image'],
-					"precio_compra"=>$row['precio_compra'],
-				);
-			}
-		}			
-	}
+	while ($row = $result->fetch_assoc()) {
+        $data[] = [
+            "productos_id"=>$row['productos_id'],
+            "barCode"=>$row['barCode'],
+            "nombre"=>$row['nombre'],
+            "medida"=>$row['medida'],
+            "unidades_compra"=>$unidades[$row['productos_id']] ?? [],
+            "tipo_producto_id"=>$row['tipo_producto_id'],
+            "tipo_producto"=>$row['tipo_producto'],
+            "image"=>$row['image'],
+            "precio_compra"=>$row['precio_compra'],
+        ];
+    }
 	$arreglo = array(
 		"echo" => 1,
 		"totalrecords" => count($data),

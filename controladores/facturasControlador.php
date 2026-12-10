@@ -425,53 +425,10 @@ class facturasControlador extends facturasModelo {
     /* ===========================
      * PORCENTAJE ISV DESDE BD
      * =========================== */
-    protected function obtenerPorcentajeISVDesdeBD($isv_id, $default = 0) {
-        static $cachePorcentaje = [];
-
-        $isv_id = (int)$isv_id;
-
-        if($isv_id <= 0){
-            return (float)$default;
-        }
-
-        if(isset($cachePorcentaje[$isv_id])){
-            return (float)$cachePorcentaje[$isv_id];
-        }
-
-        $valor = (float)$default;
-
-        try {
-            $cn = mainModel::connection();
-
-            if(!$cn){
-                $cachePorcentaje[$isv_id] = $valor;
-                return $valor;
-            }
-
-            $stmt = $cn->prepare("SELECT valor FROM isv WHERE isv_id = ? AND activar = 1 LIMIT 1");
-
-            if(!$stmt){
-                $cachePorcentaje[$isv_id] = $valor;
-                return $valor;
-            }
-
-            $stmt->bind_param("i", $isv_id);
-            $stmt->execute();
-            $result = $stmt->get_result();
-
-            if($result && $result->num_rows > 0){
-                $row = $result->fetch_assoc();
-                $valor = (float)$row['valor'];
-            }
-
-            $stmt->close();
-        } catch (Throwable $e) {
-            error_log("Error al consultar porcentaje ISV {$isv_id}: ".$e->getMessage());
-            $valor = (float)$default;
-        }
-
-        $cachePorcentaje[$isv_id] = $valor;
-        return $valor;
+    protected function obtenerTasasISVDesdeBD(): array {
+        require_once __DIR__.'/../core/services/IzzyTasasFiscales.php';
+        static $tasas = null;
+        return $tasas ??= IzzyTasasFiscales::ventas($this->connection());
     }
 
     /* ===========================
@@ -579,11 +536,8 @@ class facturasControlador extends facturasModelo {
             ];
         }
 
-        return self::calcularImpuestosVenta(
-            $producto, ($price * $quantity) - $discount,
-            $this->obtenerPorcentajeISVDesdeBD(1, 15),
-            $this->obtenerPorcentajeISVDesdeBD(2, 18)
-        );
+        $tasas = $this->obtenerTasasISVDesdeBD();
+        return self::calcularImpuestosVenta($producto, ($price * $quantity) - $discount, $tasas[1], $tasas[2]);
     }
 
     /* ===========================
@@ -628,6 +582,8 @@ class facturasControlador extends facturasModelo {
 
         $discount       = number_format((float)($_POST['discount'][$index] ?? 0), 4, '.', '');
         $productos_id   = $_POST['productos_id'][$index];
+        require_once __DIR__.'/../core/services/IzzyCanalesProducto.php';
+        IzzyCanalesProducto::validar($this->connection(), (int)$empresa_id, (int)$productos_id, 'empresarial');
         $quantity       = (float)$_POST['quantity'][$index];
         $price          = number_format((float)$_POST['price'][$index], 4, '.', '');
         $medida         = $_POST['medida'][$index] ?? 'Und';
@@ -836,6 +792,7 @@ class facturasControlador extends facturasModelo {
             return;
         }
 
+        IzzySuperiorPendiente::validar($this->conexionVentaReceta ?? $this->connection(), $empresa_id, [$productos_id]);
         $combo = facturasModelo::obtener_combo_activo_producto_modelo($productos_id, $empresa_id);
 
         if ($this->conexionVentaReceta && $this->detalleVentaInventario > 0) {
@@ -879,12 +836,11 @@ class facturasControlador extends facturasModelo {
             $clientes_id,
             $quantity,
             $bodega,
-            $empresa_id,
-            $medida
+            $empresa_id
         );
     }
 
-    protected function registrarSalidaInventario($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id,$medida){
+    protected function registrarSalidaInventario($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id){
         $doc = "Factura ".$facturas_id;
 
         $datos = [
@@ -905,151 +861,6 @@ class facturasControlador extends facturasModelo {
             throw new Exception($salidaInventario['message'] ?? 'No se pudo rebajar el inventario del producto.');
         }
 
-        $this->procesarRelacionProductos(
-            $facturas_id,
-            $productos_id,
-            $clientes_id,
-            $quantity,
-            $bodega,
-            $empresa_id,
-            $medida
-        );
-    }
-
-    protected function debeProcesarProductosRelacionados($medidaName){
-        $medidaName = strtolower(trim((string)$medidaName));
-
-        // En venta normal por unidad no se deben rebajar productos padre/hijo.
-        // La relación solo se procesa cuando la medida realmente requiere conversión.
-        return in_array($medidaName, [
-            'ton', 'tons', 'tonelada', 'toneladas',
-            'lbs', 'lb', 'libra', 'libras'
-        ], true);
-    }
-
-    protected function procesarRelacionProductos($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id,$medida){
-        $medidaName = strtolower(trim((string)$medida));
-
-        // Evita el error donde un producto con saldo disponible queda bloqueado
-        // por un producto relacionado sin inventario (ejemplo: venta en Und).
-        if(!$this->debeProcesarProductosRelacionados($medidaName)){
-            return;
-        }
-
-        $productoData = facturasModelo::cantidad_producto_modelo($productos_id);
-
-        if(!$productoData || $productoData->num_rows <= 0){
-            return;
-        }
-
-        $producto = $productoData->fetch_assoc();
-        $producto_padre_id = isset($producto['id_producto_superior']) ? (int)$producto['id_producto_superior'] : 0;
-
-        if($producto_padre_id === 0) {
-            $this->procesarHijos(
-                $facturas_id,
-                $productos_id,
-                $clientes_id,
-                $quantity,
-                $bodega,
-                $empresa_id,
-                $medidaName
-            );
-        } else {
-            $this->procesarPadre(
-                $facturas_id,
-                $productos_id,
-                $clientes_id,
-                $quantity,
-                $bodega,
-                $empresa_id,
-                $medidaName
-            );
-        }
-    }
-
-    protected function procesarHijos($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id,$medidaName){
-        $result = facturasModelo::total_hijos_segun_padre_modelo($productos_id);
-
-        if($result->num_rows > 0){
-            $valor = 0;
-
-            while($c = $result->fetch_assoc()){
-                $producto_hijo = (int)$c['productos_id'];
-                $cantidad = IzzyInventario::decimal(IzzyInventario::convertirSuperior(IzzyInventario::unidades($quantity),$medidaName));
-                if ((float)$cantidad === 0.0) return;
-
-                $this->registrarSalidaHijo(
-                    $facturas_id,
-                    $producto_hijo,
-                    $clientes_id,
-                    $cantidad,
-                    $bodega,
-                    $empresa_id,
-                    $valor
-                );
-
-                $valor++;
-            }
-        }
-    }
-
-    protected function procesarPadre($facturas_id,$productos_id,$clientes_id,$quantity,$bodega,$empresa_id,$medidaName){
-        $result = facturasModelo::cantidad_producto_modelo($productos_id);
-
-        if($result->num_rows > 0){
-            $valor = 0;
-
-            while($c = $result->fetch_assoc()){
-                $producto_padre = (int)$c['id_producto_superior'];
-                $cantidad = IzzyInventario::decimal(IzzyInventario::convertirSuperior(IzzyInventario::unidades($quantity),$medidaName));
-                if ((float)$cantidad === 0.0) return;
-
-                $this->registrarSalidaPadre(
-                    $facturas_id,
-                    $producto_padre,
-                    $clientes_id,
-                    $cantidad,
-                    $bodega,
-                    $empresa_id,
-                    $valor
-                );
-
-                $valor++;
-            }
-        }
-    }
-
-    protected function registrarSalidaHijo($facturas_id,$producto_id,$clientes_id,$cantidad,$bodega,$empresa_id,$valor){
-        $datos = [
-            "productos_id" => $producto_id,
-            "empresa"     => $empresa_id,
-            "clientes_id" => $clientes_id ?: 0,
-            "comentario"  => "Salida de inventario por venta",
-            "almacen_id"  => $bodega ?: 0,
-            "cantidad"    => $cantidad,
-            "empresa_id"  => $empresa_id,
-            "documento"   => "Factura ".$facturas_id."_".$valor,
-            "facturas_id" => $facturas_id
-        ];
-
-        $salidaInventario = facturasModelo::registrar_salida_lote_modelo($datos);
-
-        if (is_array($salidaInventario) && isset($salidaInventario['status']) && $salidaInventario['status'] === 'error') {
-            throw new Exception($salidaInventario['message'] ?? 'No se pudo rebajar el inventario del producto relacionado.');
-        }
-    }
-
-    protected function registrarSalidaPadre($facturas_id,$producto_id,$clientes_id,$cantidad,$bodega,$empresa_id,$valor){
-        $this->registrarSalidaHijo(
-            $facturas_id,
-            $producto_id,
-            $clientes_id,
-            $cantidad,
-            $bodega,
-            $empresa_id,
-            $valor
-        );
     }
 
     /* ===========================
@@ -1258,6 +1069,7 @@ class facturasControlador extends facturasModelo {
             }
             $servicioCombo = new IzzyCombosVenta($db,$empresa,$usuario);
             $monto = 0;
+            IzzySuperiorPendiente::validar($db, $empresa, array_column($lineas, 'productos_id'));
             foreach ($lineas as $linea) {
                 $this->detalleVentaInventario = (int)$linea['facturas_detalle_id'];
                 $monto += (float)$linea['precio']*(float)$linea['cantidad'] - (float)$linea['descuento']

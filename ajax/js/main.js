@@ -418,12 +418,6 @@ $(document).ready(function () {
 });
 
 $(document).ready(function () {
-  $("#modal_registrar_productos").on("shown.bs.modal", function () {
-    $(this).find("#formProductos #bar_code_product").focus();
-  });
-});
-
-$(document).ready(function () {
   $("#modal_buscar_empresa").on("shown.bs.modal", function () {
     $(this).find("#formulario_busqueda_empreasa #buscar").focus();
   });

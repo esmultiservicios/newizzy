@@ -106,7 +106,7 @@ function iniciarPuntoDeVenta() {
   let comandaItems = [];
   let clientes = [];
   let mesas = [];
-  const isvRates = { 1: 15, 2: 18 };
+  const isvRates = {1: 0, 2: 0};
   let combos = [];
   let clienteSeleccionado = { id: 0, nombre: 'CONSUMIDOR FINAL', identificacion: '' };
   let promocionesVigentes = {};
@@ -2736,15 +2736,10 @@ function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m=>({ '&':'&a
   // MISMA REGLA QUE FACTURA.PHP:
   // isv_id=1 => ISV1 | isv_id=2 => ISV2.
   // No usar isv_tipo_id para decidir la tasa porque ese campo puede repetirse.
-  function formatearTasaISVRestaurante(valor){
-    const n = Number(valor || 0);
-    if(!Number.isFinite(n)) return '0';
-    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/,'');
-  }
-
   function actualizarEtiquetasISVCabecera(){
-    if (impuesto1Label) impuesto1Label.textContent = `Impuesto (ISV ${formatearTasaISVRestaurante(isvRates[1])}%):`;
-    if (impuesto2Label) impuesto2Label.textContent = `Impuesto (ISV ${formatearTasaISVRestaurante(isvRates[2])}%):`;
+    const etiqueta = tasa => typeof window.izzyEtiquetaISV === 'function' ? window.izzyEtiquetaISV(tasa) : 'ISV';
+    if (impuesto1Label) impuesto1Label.textContent = `Impuesto (${etiqueta(isvRates[1])}):`;
+    if (impuesto2Label) impuesto2Label.textContent = `Impuesto (${etiqueta(isvRates[2])}):`;
   }
 
   // ===== Mesas =====
@@ -7750,7 +7745,7 @@ function initSelect2ForComboRow(row){
       const d=await restPost('loadConfiguracionOperacion', {incluir_isv:1});
       if (d?.status && Array.isArray(d.isv)) {
         for (const tasa of d.isv) {
-          if ([1,2].includes(tasa.id) && Number(tasa.valor) > 0) isvRates[tasa.id] = Number(tasa.valor);
+          if ([1, 2].includes(Number(tasa.id))) isvRates[tasa.id] = Number(tasa.valor) || 0;
         }
         actualizarEtiquetasISVCabecera();
         calcularTotales();

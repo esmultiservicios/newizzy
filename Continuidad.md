@@ -523,3 +523,22 @@ La API de IZZY ya se verificó con credenciales sintéticas independientes, y el
 #### ZYNKO · consumo de facturación de IZZY
 
 **Pendiente desde la aplicación ZYNKO.** Identificar el tenant de prueba y su `server_customers_id` activo, verificar cliente, emisor y conceptos facturados, y habilitar una credencial temporal exclusiva `facturacion-zynko:read`. Probar desde el backend de ZYNKO el intercambio HTTPS y las consultas de estado, listado, detalle, abonos y PDF. Comprobar aislamiento entre productos de la misma cuenta y entre empresas. Registrar vencimiento, revocación e indisponibilidad. El widget y las credenciales NIVO conservan su propio seguimiento. [Configuración, endpoints y criterios de aceptación](README.md#preparar-las-pruebas-de-los-consumidores)
+
+## 2026-12-09 · Cierre local de Fase 2A · 7.2.0
+
+Se retiró la replicación de entradas y salidas por Superior en Compras, Facturación y Transferencias. Una relación pendiente bloquea las operaciones de su grupo en el servidor. El resto del catálogo conserva su operación habitual. Las nuevas fichas se registran sin relación Superior.
+
+El bloque `producto-superior-conciliacion (clientes)` añade la bitácora y el índice de las referencias pendientes. El procedimiento CLI limita cada acta a una empresa y un grupo. Registra relaciones originales, evidencia por ficha, almacén y lote, factores aprobados y movimientos nuevos cuando corresponde. Las conciliaciones de fichas independientes y composiciones conservan los saldos. Las bajas de réplicas se registran como movimientos nuevos. [Procedimiento, requisitos, respaldo y reversión](README.md#conciliación-de-producto-superior)
+
+### Validación aislada
+
+- MySQL 8 cargó la plantilla limpia y ejecutó dos veces el bloque sobre el esquema actualizado. Coincidieron la estructura de la bitácora y el índice. Los registros preexistentes se conservaron tras ambas ejecuciones.
+- Una solicitud que intentó contar 96 unidades sobre el saldo verificado de 48 fue rechazada. El rechazo preservó fichas, lotes y movimientos. La conciliación aprobada conservó las 48 unidades del SKU base y redujo el lote replicado de 2 cajas a 0. Archivó la ficha replicada, preservó los dos movimientos originales y agregó una sola baja con costo y traza. Reenviar el acta no duplicó el movimiento.
+- El mecanismo rechazó una firma obsoleta y una composición ausente. Liberó un grupo clasificado como fichas independientes y otro tras verificar la receta de producción vigente con un componente de 0.250000 unidades. Ninguno generó movimientos de inventario.
+- Compras, Transferencias y las cuatro entradas de Facturación rechazaron los SKU pendientes. Tras liberar el grupo, la compra de 0.25 cajas con factor 24 aumentó el SKU base de 48 a 54. Escritorio, Móvil, POS general y Restaurante descontaron una unidad por emisión hasta llegar a 50. El reintento de Escritorio conservó el saldo. La réplica permaneció en cero.
+
+- Chrome verificó que Transferencias muestra «Conciliación pendiente» en la ficha base y la réplica y deja sin aviso el producto ajeno al grupo. La consulta devolvió HTTP 200. La consola y el registro de red no registraron errores en ese recorrido.
+
+### Conciliación de datos reales
+
+La operación por empresa requiere un conteo físico firmado, autorización del responsable de inventario y respaldo recuperable. Las fichas con diferencias de conteo, costos, almacenes, lotes o destino dudoso quedan pendientes hasta su revisión. La validación usó bases sintéticas. Las bases operativas no participaron.

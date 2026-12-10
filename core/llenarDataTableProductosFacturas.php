@@ -27,6 +27,7 @@ $datos = [
     "empresa_id_sd" => $_SESSION['empresa_id_sd']
 ];
 
+$datos['canal_facturacion'] = true;
 $result = $insMainModel->getProductosConInventarioYServicios($datos);
 
 $data = array();

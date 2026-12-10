@@ -168,7 +168,8 @@ final class IzzyCombosVenta
         ));
         $origen = trim((string)$fila['unidad']);
         if ($origen === '' || strcasecmp($origen,(string)$fila['unidad_stock']) === 0) return $real;
-        return IzzyRecetas::convertir($real,1,2,[1=>$origen,2=>$fila['unidad_stock']]);
+        return (new IzzyUnidadesProducto($this->db,$this->empresa))
+            ->convertirComponente((int)$fila['productos_id'],$real,$origen,(string)$fila['unidad_stock']);
     }
 
     private function acumularInsumo(array &$insumos, int $producto, int $medida, float $cantidad): void

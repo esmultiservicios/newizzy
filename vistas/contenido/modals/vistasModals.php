@@ -3822,7 +3822,13 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
 <!--FIN MODAL APERTURA CAJA-->
 
 <!--INICIO MODAL PRODUCTOS-->
-<div class="modal fade izzy-producto-dialog" id="modal_registrar_productos" data-backdrop="static" data-izzy-modal-portal data-izzy-modal-form tabindex="-1" aria-labelledby="izzy-producto-titulo">
+<?php
+$izzyProductoMuestraPreparacion = ($izzyProducto['producto'] ?? '') === 'pos'
+    ? (bool)array_intersect(['cocina', 'barra'], $izzyProducto['capacidades'])
+    : isset($modeloEntrada, $rolEntorno) && $rolEntorno > 0
+        && $modeloEntrada->getMenuAccesoLoginConsulta($rolEntorno, 'facturasRestaurante')->num_rows > 0;
+?>
+<div class="modal izzy-producto-dialog" id="modal_registrar_productos" data-backdrop="static" data-izzy-modal-portal data-izzy-modal-form tabindex="-1" aria-labelledby="izzy-producto-titulo">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-primary text-white">
@@ -3831,22 +3837,20 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
+<nav class="izzy-producto-pestanas nav" role="tablist" aria-label="Registro de productos"><button type="button" id="producto-tab-general" class="nav-link active" data-toggle="tab" data-target="#producto-panel-general" role="tab" aria-controls="producto-panel-general" aria-selected="true"><i class="fas fa-cube" aria-hidden="true"></i> General</button><button type="button" id="producto-tab-inventario" class="nav-link" data-toggle="tab" data-target="#producto-panel-inventario" role="tab" aria-controls="producto-panel-inventario" aria-selected="false"><i class="fas fa-warehouse" aria-hidden="true"></i> Inventario</button><button type="button" id="producto-tab-configuracion" class="nav-link" data-toggle="tab" data-target="#producto-panel-configuracion" role="tab" aria-controls="producto-panel-configuracion" aria-selected="false"><i class="fas fa-cog" aria-hidden="true"></i> Configuración</button></nav>
             <div class="modal-body">
-                <form class="FormularioAjax" id="formProductos" action="" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
+                <form class="FormularioAjax" id="formProductos" data-izzy-track-tabs action="" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
                     <input type="hidden" id="productos_id" name="productos_id" class="form-control">
                     <input type="hidden" name="producto_contexto" value="">
                     <?php $_SESSION['izzy_producto_csrf'] ??= bin2hex(random_bytes(32)); ?>
                     <input type="hidden" name="producto_csrf" value="<?= htmlspecialchars($_SESSION['izzy_producto_csrf'],ENT_QUOTES,'UTF-8') ?>">
 
 
-                    <!-- Sección de Información Básica -->
-                    <div class="card border-primary mb-4">
-                        <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-info-circle mr-2"></i>Información Básica</h5>
-                        </div>
-                        <div class="card-body">                           
-                            <div class="form-row">
-                                <div class="col-md-6 mb-3">
+<div class="tab-content">
+<div id="producto-panel-general" class="tab-pane active show" role="tabpanel" aria-labelledby="producto-tab-general">
+<section class="izzy-producto-seccion"><h5><i class="fas fa-info-circle" aria-hidden="true"></i> Información básica</h5>
+<div class="form-row">
+<div class="col-md-6 mb-3">
                                     <label for="bar_code_product">
                                         <i class="fas fa-barcode mr-1"></i>Código de Barra
                                     </label>
@@ -3877,22 +3881,27 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     </div>
 
                                     <small class="form-text text-muted">Dejar en blanco para generación automática</small>
-                                </div>                              
-                                <div class="col-md-6 mb-3">
+                                </div>
+<div class="col-md-6 mb-3">
                                     <label for="producto"><i class="fas fa-tag mr-1"></i>Producto <span class="priority">*</span></label>
                                     <input type="text" class="form-control" id="producto" name="producto" maxlength="50" oninput="if(this.value.length > this.maxLength) this.value = this.value.slice(0, this.maxLength);" placeholder="Nombre del producto" required>
                                     <small class="form-text text-muted">Nombre completo del producto (máx. 50 caracteres)</small>
                                 </div>
-                            </div>
-
-                            <div class="form-row align-items-start">
-                                <div class="col-md-7 mb-2">
-                                    <label for="descripcion"><i class="fas fa-align-left mr-1"></i>Descripción</label>
-                                    <textarea class="form-control" id="descripcion" name="descripcion" rows="2" maxlength="200" placeholder="Descripción breve del producto"></textarea>
-                                    <small class="form-text text-muted">Máx. 200 caracteres</small>
+<div class="col-md-6 mb-3 izzy-producto-media">
+                                    <label id="producto-descripcion-etiqueta" for="descripcion"><i class="fas fa-align-left mr-1"></i>Descripción</label>
+                                    <textarea id="descripcion" name="descripcion" hidden></textarea>
+                                    <input type="hidden" name="descripcion_html" data-izzy-track>
+                                    <div class="izzy-producto-editor">
+                                        <div class="izzy-producto-editor-barra" role="group" aria-label="Formato de descripción">
+                                            <?php foreach (['bold'=>['Negrita','bold'],'italic'=>['Cursiva','italic'],'underline'=>['Subrayado','underline'],'strikeThrough'=>['Tachado','strikethrough']] as $formato => [$texto, $icono]): ?>
+                                                <button type="button" class="btn" data-producto-formato="<?= $formato ?>" aria-label="<?= $texto ?>" title="<?= $texto ?>"><i class="fas fa-<?= $icono ?>" aria-hidden="true"></i></button>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <div class="izzy-producto-editor-texto" data-producto-editor contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="producto-descripcion-etiqueta" aria-describedby="producto-descripcion-ayuda"></div>
+                                    </div>
+                                    <small id="producto-descripcion-ayuda" class="form-text text-muted">Hasta 100 caracteres con formato.</small>
                                 </div>
-                            <div class="col-md-5 mb-2">
-                                <!-- sin for="imagen_producto" -->
+<div class="col-md-6 mb-3 izzy-producto-media">
                                 <label><i class="fas fa-image mr-1"></i>Imagen del Producto</label>
 
                                 <div class="file-upload-container">
@@ -3907,76 +3916,305 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                     </p>
 
                                     <!-- input file oculto, lo disparamos con el botón -->
-                                    <input type="file" id="imagen_producto" name="imagen_producto" accept="image/*" class="file-upload-input d-none">
+                                    <input type="file" id="imagen_producto" name="imagen_producto" data-izzy-track accept="image/*" class="file-upload-input d-none">
 
+                                    <input type="hidden" name="eliminar_imagen_producto" value="0" data-izzy-track>
                                     <div class="file-preview" id="productoPreview"></div>
                                     </div>
 
-                                    <div class="file-info" id="productoInfo">Ningún archivo seleccionado</div>
+                                    <div class="file-info" id="productoInfo" aria-live="polite">Ningún archivo seleccionado</div>
                                 </div>
 
                                 <small class="form-text text-muted">
                                     Imagen representativa del producto (formatos: JPG, PNG, GIF • Máx. 2MB)
                                 </small>
-                            </div>
-                            </div>
-
-                        </div>
-                    </div>
-                    
-                    <!-- Sección de Clasificación -->
-                    <div class="card border-primary mb-4">
-                        <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-tags mr-2"></i>Clasificación</h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-md-3 mb-3" style="display: none;">
+                            </div></div>
+</section>
+<section class="izzy-producto-seccion"><h5><i class="fas fa-tags" aria-hidden="true"></i> Clasificación</h5>
+<div class="form-row">
+<div class="col-md-3 mb-3" style="display: none;">
                                     <label for="producto_empresa_id"><i class="fas fa-building mr-1"></i>Empresa <span class="priority">*</span></label>
                                     <select id="producto_empresa_id" name="producto_empresa_id" class="form-control izzy-select2" title="Seleccione una empresa" data-placeholder="Seleccione una empresa">
                                     </select>
                                 </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="producto_superior" data-toggle="tooltip" data-placement="top" title="Relación de inventario para conversiones existentes entre productos. Configure la composición de nuevos kits en Combos o Recetas.">
-                                        <i class="fas fa-sitemap mr-1"></i>Superior
-                                    </label>
-                                    <select class="form-control izzy-select2" id="producto_superior" name="producto_superior" title="Seleccione producto superior" data-placeholder="Seleccione producto superior">
-                                    </select>
-                                    <small class="form-text text-muted">Producto padre o relacionado</small>
-                                </div>
-                                <div class="col-md-3 mb-3">
+<div class="col-md-4 mb-3">
                                     <label for="tipo_producto"><i class="fas fa-cubes mr-1"></i>Tipo Producto <span class="priority">*</span></label>
                                     <select id="tipo_producto" name="tipo_producto" required class="form-control izzy-select2" title="Seleccione tipo de producto" data-placeholder="Seleccione tipo de producto">
                                     </select>
                                     <small class="form-text text-muted">Tipo o clasificación del producto</small>
                                 </div>
-                                <div class="col-md-3 mb-3 confCategoria">
+<div class="col-md-4 mb-3 confCategoria">
                                     <label for="producto_categoria"><i class="fas fa-folder mr-1"></i>Categoria</label>
                                     <select class="form-control izzy-select2" id="producto_categoria" name="producto_categoria" required title="Seleccione categoría" data-placeholder="Seleccione categoría">
                                     </select>
                                     <small class="form-text text-muted">Categoría del producto</small>
                                 </div>
-                                <div class="col-md-3 mb-3" style="display: none;">
-                                    <label for="almacen"><i class="fas fa-warehouse mr-1"></i>Almacén</label>
-                                    <select id="almacen" name="almacen" class="form-control izzy-select2" title="Seleccione almacén" data-placeholder="Seleccione almacén">
-                                    </select>
-                                </div>
-                                <div class="col-md-3 mb-3">
+<div class="col-md-4 mb-3">
                                     <label for="medida"><i class="fas fa-ruler-combined mr-1"></i>Medida <span class="priority">*</span></label>
                                     <select id="medida" name="medida" required class="form-control izzy-select2" title="Seleccione medida" data-placeholder="Seleccione medida">
                                     </select>
                                     <small class="form-text text-muted">Unidad de medida del producto</small>
+                                </div></div>
+</section>
+<section class="izzy-producto-seccion">
+    <h5><i class="fas fa-tags" aria-hidden="true"></i> Modalidad comercial</h5>
+    <div class="izzy-producto-opciones" role="group" aria-label="Modalidad comercial">
+        <?php foreach ([
+            'individual'=>['Individual','cube'], 'kit'=>['Compuesto / Kit','cubes'],
+            'receta'=>['Receta','utensils'], 'combo'=>['Combo','layer-group'],
+        ] as $modoFicha => [$tituloFicha,$iconoFicha]): ?>
+            <button type="button" class="btn izzy-producto-opcion" data-producto-modo="<?= $modoFicha ?>" aria-pressed="false">
+                <i class="fas fa-<?= $iconoFicha ?>" aria-hidden="true"></i> <?= $tituloFicha ?>
+            </button>
+        <?php endforeach; ?>
+    </div>
+    <input type="hidden" name="producto_config_comercial" data-izzy-track>
+</section>
+<section class="izzy-producto-seccion"><h5><i class="fas fa-coins" aria-hidden="true"></i> Precios y rentabilidad</h5>
+<div class="form-row">
+<div class="col-md-4 mb-3">
+                                    <label for="precio_compra"><i class="fas fa-shopping-cart mr-1"></i>Precio Compra</label>
+                                    <div class="input-group">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">L</span>
+                                        </div>
+                                        <input type="number" class="form-control" id="precio_compra" name="precio_compra" placeholder="0.00" step="0.00001">
+                                    </div>
+                                    <small class="form-text text-muted">Precio de compra del producto</small>
                                 </div>
-                                <div class="col-md-6 mb-2 d-flex align-items-center">
+<div class="col-md-4 mb-3">
+                                    <label for="precio_venta"><i class="fas fa-tag mr-1"></i>Precio Venta <span class="priority">*</span></label>
+                                    <div class="input-group">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">L</span>
+                                        </div>
+                                        <input type="number" class="form-control" id="precio_venta" name="precio_venta" placeholder="0.00" step="0.00001" required>
+                                    </div>
+                                    <small class="form-text text-muted">Precio de venta al público</small>
+                                    <button type="button" class="btn btn-primary btn-sm mt-2" id="btnCalculadoraPrecios" aria-haspopup="dialog"><i class="fas fa-calculator mr-1"></i>Calcular precio</button>
+                                </div>
+<div class="col-md-4 mb-3">
+                                    <label for="porcentaje_venta"><i class="fas fa-coins mr-1"></i>Ganancia monetaria</label>
+                                    <div class="input-group">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">L</span>
+                                        </div>
+                                        <input type="number" class="form-control" id="porcentaje_venta" name="porcentaje_venta" placeholder="0.00" step="0.00001" readonly>
+                                    </div>
+                                    <small class="form-text text-muted">Diferencia entre precio de venta y precio de compra</small>
+                                </div></div>
+</section></div>
+<div id="producto-panel-inventario" class="tab-pane" role="tabpanel" aria-labelledby="producto-tab-inventario">
+<section class="izzy-producto-seccion" data-producto-composicion hidden>
+    <h5><i class="fas fa-cubes" aria-hidden="true"></i> Composición del producto</h5>
+    <div class="form-row">
+        <label class="col-md-6 mb-2">Modo de consumo
+            <select class="form-control izzy-select2" data-ficha-consumo data-no-empty-option="1">
+                <option value="directo">Consumir componentes al vender</option>
+                <option value="previamente_armado">Vender producto previamente armado</option>
+                <option value="armar_al_vender">Armar el producto al vender</option>
+            </select>
+        </label>
+        <label class="col-md-4 mb-2" data-ficha-rendimiento-campo>Unidades por tanda
+            <input type="number" class="form-control" data-ficha-rendimiento min="0.000001" max="999999999999" step="0.000001" value="1">
+        </label>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm mb-2" data-ficha-agregar>
+        <i class="fas fa-plus" aria-hidden="true"></i> Agregar componente
+    </button>
+    <div data-ficha-items></div>
+    <template id="producto-componente-fila">
+        <fieldset class="form-row align-items-end border-bottom pb-2 mb-2" data-ficha-item>
+            <label class="col-md-4 mb-1">Componente
+                <select class="form-control izzy-select2" data-ficha-producto data-placeholder="Seleccione un componente" required></select>
+            </label>
+            <label class="col-4 col-md-2 mb-1">Cantidad
+                <input class="form-control" type="number" data-ficha-cantidad min="0.000001" step="0.000001" required>
+            </label>
+            <label class="col-5 col-md-3 mb-1">Unidad
+                <select class="form-control izzy-select2" data-ficha-medida data-placeholder="Seleccione una unidad" required></select>
+            </label>
+            <div class="col-3 col-md-2 mb-1">Costo estimado <output class="d-block text-success" data-ficha-costo></output></div>
+            <div class="col-md-auto mb-1">
+                <button type="button" class="btn btn-danger btn-sm" data-ficha-quitar title="Quitar componente" aria-label="Quitar componente">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                </button>
+            </div>
+        </fieldset>
+    </template>
+    <output class="d-block text-success font-weight-bold" data-ficha-costo-total aria-live="polite"></output>
+</section>
+<section class="izzy-producto-seccion"><h5><i class="fas fa-warehouse" aria-hidden="true"></i> Control de inventario</h5>
+<div class="form-row">
+<div class="col-md-4 mb-3">
+                                    <label for="almacen"><i class="fas fa-warehouse mr-1"></i>Almacén</label>
+                                    <select id="almacen" name="almacen" class="form-control izzy-select2" title="Seleccione almacén" data-placeholder="Seleccione almacén">
+                                    </select>
+                                </div>
+<div class="col-md-4 mb-3">
+                                    <label for="cantidad_minima"><i class="fas fa-arrow-down mr-1"></i>Cantidad Mínima</label>
+                                    <input type="number" id="cantidad_minima" name="cantidad_minima" placeholder="0" class="form-control" step="0.00001">
+                                    <small class="form-text text-muted">Stock mínimo permitido</small>
+                                </div>
+<div class="col-md-4 mb-3">
+                                    <label for="cantidad_maxima"><i class="fas fa-arrow-up mr-1"></i>Cantidad Máxima</label>
+                                    <input type="number" id="cantidad_maxima" name="cantidad_maxima" placeholder="0" class="form-control" step="0.00001">
+                                    <small class="form-text text-muted">Stock máximo permitido</small>
+                                </div>
+<div class="col-6 mb-3" data-producto-existencias hidden>
+                            <label for="producto_inventario_inicial">Inventario inicial</label>
+                            <input id="producto_inventario_inicial" name="producto_inventario_inicial" class="form-control izzy-producto-control" type="number" min="0" step="0.000001" disabled>
+                        </div>
+<div class="col-6 mb-3" data-producto-existencias hidden>
+                            <label for="producto_vencimiento">Vencimiento del lote (opcional)</label>
+                            <input id="producto_vencimiento" name="producto_vencimiento" class="form-control izzy-producto-control" type="date" min="<?= date('Y-m-d') ?>" disabled>
+                        </div></div>
+</section>
+<section class="izzy-producto-seccion">
+    <h5><i class="fas fa-exchange-alt" aria-hidden="true"></i> Conversiones de unidades</h5>
+    <p>Configura cómo convertir una unidad de compra a la unidad base en que se controla y vende este producto.</p>
+    <button class="btn btn-primary btn-sm mb-2" type="button" data-agregar-unidad>
+        <i class="fas fa-plus" aria-hidden="true"></i> Agregar equivalencia
+    </button>
+    <input type="hidden" name="producto_equivalencias" value="[]" data-izzy-track>
+    <div data-producto-unidades></div>
+    <template id="producto-unidad-fila">
+        <fieldset class="izzy-producto-conversion mb-2" data-producto-unidad>
+            <div class="form-row">
+                <label class="col-md-4 mb-2">Unidad de compra
+                    <select class="form-control izzy-select2" data-unidad-medida data-placeholder="Seleccione unidad de compra" required></select>
+                </label>
+                <label class="col-md-4 mb-2">Equivalencia
+                    <input class="form-control" type="number" data-unidad-factor min="0.000001" step="0.000001" required>
+                </label>
+                <div class="col-md-4 mb-2">Unidad base <output class="form-control" data-unidad-base></output></div>
+            </div>
+            <p class="izzy-producto-equivalencia" data-unidad-ejemplo aria-live="polite"></p>
+            <div class="form-row align-items-end">
+                <label class="col-md-5 mb-2">Simular cantidad de compra
+                    <input class="form-control" type="number" data-unidad-simular min="0" step="0.000001" value="1">
+                </label>
+                <div class="col-md mb-2">Existencias generadas <output class="d-block text-success font-weight-bold" data-unidad-resultado></output></div>
+                <div class="col-md-auto mb-2">
+                    <button class="btn btn-danger btn-sm" type="button" data-eliminar-unidad>
+                        <i class="fas fa-trash-alt" aria-hidden="true"></i> Quitar
+                    </button>
+                </div>
+            </div>
+        </fieldset>
+    </template>
+</section>
+</div>
+<div id="producto-panel-configuracion" class="tab-pane" role="tabpanel" aria-labelledby="producto-tab-configuracion">
+<section class="izzy-producto-seccion"><h5><i class="fas fa-receipt" aria-hidden="true"></i> Configuración fiscal</h5>
+<div class="form-row">
+<div class="col-12"><div class="izzy-producto-opciones" aria-label="Impuesto sobre ventas">
+<button class="btn izzy-producto-opcion" type="button" data-producto-isv="0"><i class="fas fa-shield-alt" aria-hidden="true"></i> Exento</button>
+<button class="btn izzy-producto-opcion" type="button" data-producto-isv="1"><i class="fas fa-percent" aria-hidden="true"></i> <span data-producto-tasa="1"></span></button>
+<button class="btn izzy-producto-opcion" type="button" data-producto-isv="2"><i class="fas fa-percent" aria-hidden="true"></i> <span data-producto-tasa="2"></span></button>
+</div></div><div hidden>
+<div class="col-md-6 mb-3">
+                            <div class="custom-control custom-switch">
+                            <input type="checkbox" class="custom-control-input" id="producto_isv_factura" data-izzy-track name="producto_isv_factura" value="1" checked>
+                            <label class="custom-control-label" for="producto_isv_factura">
+                                <i class="fas fa-percent mr-1"></i>Calcular ISV en Factura
+                            </label>
+                            <small class="form-text text-muted">Aplicar impuesto en ventas</small>
+                            </div>
+                        </div>
+<div class="col-md-6 mb-3" style="display: none;">
+                            <div class="custom-control custom-switch">
+                            <input type="checkbox" class="custom-control-input" id="producto_isv_compra" name="producto_isv_compra" value="1">
+                            <label class="custom-control-label" for="producto_isv_compra">
+                                <i class="fas fa-percent mr-1"></i>Calcular ISV en Compra
+                            </label>
+                            <small class="form-text text-muted">Aplicar impuesto en compras</small>
+                            </div>
+                        </div>
+<div class="col-6 mb-3 izzy-producto-impuesto">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="producto_isv1" data-izzy-track name="producto_isv1" value="1" checked>
+
+                                <label class="custom-control-label" for="producto_isv1">
+                                    <i class="fas fa-percentage mr-1"></i>
+                                    <span id="label_producto_isv1">Aplica ISV</span>
+                                </label>
+
+                                <small class="form-text text-muted">
+                                    Se calculará el impuesto <span id="small_producto_isv1"></span>
+                                </small>
+                            </div>
+                        </div>
+<div class="col-6 mb-3 izzy-producto-impuesto">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="producto_isv2" data-izzy-track name="producto_isv2" value="1">
+
+                                <label class="custom-control-label" for="producto_isv2">
+                                    <i class="fas fa-percentage mr-1"></i>
+                                    <span id="label_producto_isv2">Aplica ISV</span>
+                                </label>
+
+                                <small class="form-text text-muted">
+                                    Se calculará el impuesto <span id="small_producto_isv2"></span>
+                                </small>
+                            </div>
+                        </div></div></div>
+</section>
+<section class="izzy-producto-seccion"><h5><i class="fas fa-tags" aria-hidden="true"></i> Venta al mayoreo</h5>
+<div class="form-row">
+<div class="col-md-6 mb-3">
+                                    <label for="precio_mayoreo"><i class="fas fa-tags mr-1"></i>Precio Mayoreo</label>
+                                    <div class="input-group">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text">L</span>
+                                        </div>
+                                        <input type="number" class="form-control" id="precio_mayoreo" name="precio_mayoreo" placeholder="0.00" step="0.00001">
+                                    </div>
+                                    <small class="form-text text-muted">Precio para ventas al por mayor</small>
+                                </div>
+<div class="col-md-6 mb-3">
+                                    <label for="cantidad_mayoreo"><i class="fas fa-boxes mr-1"></i>Cantidad Mayoreo</label>
+                                    <input type="number" class="form-control" id="cantidad_mayoreo" name="cantidad_mayoreo" placeholder="0" step="0.00001" value="">
+                                    <small class="form-text text-muted">Cantidad mínima para venta al por mayor</small>
+                                </div></div>
+</section>
+<section class="izzy-producto-seccion"><h5><i class="fas fa-store" aria-hidden="true"></i> Disponibilidad comercial</h5>
+    <?php foreach ([
+        'empresarial'=>['Facturación Empresarial','desktop'],
+        'pos'=>['Punto de venta','shopping-cart'],
+        'qr'=>['Menú digital QR','qrcode'],
+    ] as $canalFicha=>[$nombreCanal,$iconoCanal]): ?>
+        <div class="custom-control custom-switch mb-2">
+            <input type="checkbox" class="custom-control-input" id="producto-canal-<?= $canalFicha ?>" data-ficha-canal="<?= $canalFicha ?>">
+            <label class="custom-control-label" for="producto-canal-<?= $canalFicha ?>">
+                <i class="fas fa-<?= $iconoCanal ?> mr-1" aria-hidden="true"></i><?= $nombreCanal ?>
+            </label>
+        </div>
+    <?php endforeach; ?>
+    <p class="form-text text-muted" data-ficha-qr-restriccion hidden>El menú QR no admite la selección de componentes de un combo.</p>
+<div class="form-row">
+<div class="col-md-6 mb-3" id="estado_producto">
+                            <div class="custom-control custom-switch">
+                            <input type="hidden" name="producto_estado_presente" value="1">
+                            <input type="checkbox" class="custom-control-input" id="producto_activo" name="producto_activo" checked>
+                            <label class="custom-control-label" for="producto_activo">
+                                <i class="fas fa-power-off mr-1"></i>Producto activo
+                            </label>
+                            <small class="form-text text-muted">Disponible para operaciones comerciales.</small>
+                            </div>
+                        </div></div>
+</section>
+<section class="izzy-producto-seccion" data-producto-preparacion <?= $izzyProductoMuestraPreparacion ? '' : 'hidden' ?>><h5><i class="fas fa-utensils" aria-hidden="true"></i> Configuración Restaurante</h5>
+<div class="form-row">
+<div class="col-md-6 mb-2 d-flex align-items-center">
                                     <div class="custom-control custom-switch">
                                         <input type="checkbox" class="custom-control-input" id="producto_restaurante" name="producto_restaurante" value="1">
                                         <label class="custom-control-label" for="producto_restaurante">
                                             <i class="fas fa-utensils mr-1" aria-hidden="true"></i>Producto para Restaurante
                                         </label>
-                                        <small class="form-text text-muted">Si está activo, aparecerá en el módulo restaurante</small>
+                                        <small class="form-text text-muted">Habilita las opciones de preparación de Cocina y Barra.</small>
                                     </div>
-                                </div>
-                                <fieldset class="col-12 mb-2" data-producto-estacion aria-describedby="producto-estacion-ayuda" hidden disabled>
+                                </div>                                <fieldset class="col-12 mb-2" data-producto-estacion aria-describedby="producto-estacion-ayuda" hidden disabled>
                                     <legend class="h6 mb-2">Estación de preparación</legend>
                                     <div class="izzy-selector-tarjetas">
                                         <?php foreach ([
@@ -3995,183 +4233,29 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                                         <?php endforeach; ?>
                                     </div>
                                     <small id="producto-estacion-ayuda" class="form-text text-muted">La estación organiza la preparación. La categoría organiza el catálogo.</small>
-                                </fieldset>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Sección de Precios -->
-                    <div class="card border-primary mb-4">
-                        <div class="card-header bg-primary text-white">
-                            <h5 class="mb-0"><i class="fas fa-dollar-sign mr-2"></i>Precios y Stock</h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-md-3 mb-3">
-                                    <label for="precio_compra"><i class="fas fa-shopping-cart mr-1"></i>Precio Compra</label>
-                                    <div class="input-group">
-                                        <div class="input-group-prepend">
-                                            <span class="input-group-text">L</span>
-                                        </div>
-                                        <input type="number" class="form-control" id="precio_compra" name="precio_compra" placeholder="0.00" step="0.00001">
-                                    </div>
-                                    <small class="form-text text-muted">Precio de compra del producto</small>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="precio_venta"><i class="fas fa-tag mr-1"></i>Precio Venta <span class="priority">*</span></label>
-                                    <div class="input-group">
-                                        <div class="input-group-prepend">
-                                            <span class="input-group-text">L</span>
-                                        </div>
-                                        <input type="number" class="form-control" id="precio_venta" name="precio_venta" placeholder="0.00" step="0.00001" required>
-                                    </div>
-                                    <small class="form-text text-muted">Precio de venta al público</small>
-                                    <button type="button" class="btn btn-primary btn-sm mt-2" id="btnCalculadoraPrecios" aria-haspopup="dialog"><i class="fas fa-calculator mr-1"></i>Calcular precio</button>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="porcentaje_venta"><i class="fas fa-coins mr-1"></i>Ganancia monetaria</label>
-                                    <div class="input-group">
-                                        <div class="input-group-prepend">
-                                            <span class="input-group-text">L</span>
-                                        </div>
-                                        <input type="number" class="form-control" id="porcentaje_venta" name="porcentaje_venta" placeholder="0.00" step="0.00001" readonly>
-                                    </div>
-                                    <small class="form-text text-muted">Diferencia entre precio de venta y precio de compra</small>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="cantidad_mayoreo"><i class="fas fa-boxes mr-1"></i>Cantidad Mayoreo</label>
-                                    <input type="number" class="form-control" id="cantidad_mayoreo" name="cantidad_mayoreo" placeholder="0" step="0.00001" value="">
-                                    <small class="form-text text-muted">Cantidad mínima para venta al por mayor</small>
-                                </div>
-                            </div>
-                            
-                            <div class="form-row">
-                                <div class="col-md-3 mb-3">
-                                    <label for="precio_mayoreo"><i class="fas fa-tags mr-1"></i>Precio Mayoreo</label>
-                                    <div class="input-group">
-                                        <div class="input-group-prepend">
-                                            <span class="input-group-text">L</span>
-                                        </div>
-                                        <input type="number" class="form-control" id="precio_mayoreo" name="precio_mayoreo" placeholder="0.00" step="0.00001">
-                                    </div>
-                                    <small class="form-text text-muted">Precio para ventas al por mayor</small>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="cantidad_minima"><i class="fas fa-arrow-down mr-1"></i>Cantidad Mínima</label>
-                                    <input type="number" id="cantidad_minima" name="cantidad_minima" placeholder="0" class="form-control" step="0.00001">
-                                    <small class="form-text text-muted">Stock mínimo permitido</small>
-                                </div>
-                                <div class="col-md-3 mb-3">
-                                    <label for="cantidad_maxima"><i class="fas fa-arrow-up mr-1"></i>Cantidad Máxima</label>
-                                    <input type="number" id="cantidad_maxima" name="cantidad_maxima" placeholder="0" class="form-control" step="0.00001">
-                                    <small class="form-text text-muted">Stock máximo permitido</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Sección de Configuración Adicional -->
-                    <div class="card border-primary mb-4">
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0"><i class="fas fa-cogs mr-2"></i>Configuración Adicional</h5>
-                    </div>
-
-                    <div class="card-body">
-                        <div class="form-row">
-
-                        <!-- Estado del producto -->
-                        <div class="col-md-6 mb-3" id="estado_producto">
-                            <div class="custom-control custom-switch">
-                            <input type="checkbox" class="custom-control-input" id="producto_activo" name="producto_activo" checked>
-                            <label class="custom-control-label" for="producto_activo">
-                                <i class="fas fa-power-off mr-1"></i>Estado del Producto
-                            </label>
-                            <small class="form-text text-muted">Activar/Desactivar producto en el sistema</small>
-                            </div>
-                        </div>
-
-                        <div class="col-6 mb-3" data-producto-existencias hidden>
-                            <label for="producto_inventario_inicial">Inventario inicial</label>
-                            <input id="producto_inventario_inicial" name="producto_inventario_inicial" class="form-control izzy-producto-control" type="number" min="0" step="0.000001" disabled>
-                        </div>
-                        <div class="col-6 mb-3" data-producto-existencias hidden>
-                            <label for="producto_vencimiento">Vencimiento del lote (opcional)</label>
-                            <input id="producto_vencimiento" name="producto_vencimiento" class="form-control izzy-producto-control" type="date" min="<?= date('Y-m-d') ?>" disabled>
-                        </div>
-                        <!-- Calcular ISV en factura -->
-                        <div class="col-md-6 mb-3">
-                            <div class="custom-control custom-switch">
-                            <input type="checkbox" class="custom-control-input" id="producto_isv_factura" name="producto_isv_factura" value="1" checked>
-                            <label class="custom-control-label" for="producto_isv_factura">
-                                <i class="fas fa-percent mr-1"></i>Calcular ISV en Factura
-                            </label>
-                            <small class="form-text text-muted">Aplicar impuesto en ventas</small>
-                            </div>
-                        </div>
-
-                        <!-- Calcular ISV en compra (oculto si no se usa) -->
-                        <div class="col-md-6 mb-3" style="display: none;">
-                            <div class="custom-control custom-switch">
-                            <input type="checkbox" class="custom-control-input" id="producto_isv_compra" name="producto_isv_compra" value="1">
-                            <label class="custom-control-label" for="producto_isv_compra">
-                                <i class="fas fa-percent mr-1"></i>Calcular ISV en Compra
-                            </label>
-                            <small class="form-text text-muted">Aplicar impuesto en compras</small>
-                            </div>
-                        </div>
-
-                       <!-- ISV tipo 1 (valor tomado de tabla isv_id=1) -->
-                        <div class="w-100" aria-hidden="true"></div>
-                        <div class="col-6 mb-3 izzy-producto-impuesto">
-                            <div class="custom-control custom-switch">
-                                <input type="checkbox" class="custom-control-input" id="producto_isv1" name="producto_isv1" value="1" checked>
-
-                                <label class="custom-control-label" for="producto_isv1">
-                                    <i class="fas fa-percentage mr-1"></i>
-                                    <span id="label_producto_isv1">Aplica ISV</span>
-                                </label>
-
-                                <small class="form-text text-muted">
-                                    Se calculará el impuesto <span id="small_producto_isv1">ISV tipo 1</span>
-                                </small>
-                            </div>
-                        </div>
-
-                        <!-- ISV tipo 2 (valor tomado de tabla isv_id=2) -->
-                        <div class="col-6 mb-3 izzy-producto-impuesto">
-                            <div class="custom-control custom-switch">
-                                <input type="checkbox" class="custom-control-input" id="producto_isv2" name="producto_isv2" value="1">
-
-                                <label class="custom-control-label" for="producto_isv2">
-                                    <i class="fas fa-percentage mr-1"></i>
-                                    <span id="label_producto_isv2">Aplica ISV</span>
-                                </label>
-
-                                <small class="form-text text-muted">
-                                    Se calculará el impuesto <span id="small_producto_isv2">ISV tipo 2</span>
-                                </small>
-                            </div>
-                        </div>
-
-                        <!-- FIN NUEVOS CAMPOS -->
-
-                        </div>
-                    </div>
-                    </div>
-
-
+                                </fieldset></div>
+</section></div></div>
                     <div class="RespuestaAjax"></div>
                 </form>
             </div>
             <div class="modal-footer">
+                <div class="izzy-producto-pie mr-auto" aria-live="polite">
+                    <?php foreach ([
+                        'general' => ['cube', 'Información general', 'Datos comerciales y precios.'],
+                        'inventario' => ['warehouse', 'Inventario y composición', 'Existencias, componentes y conversiones.'],
+                        'configuracion' => ['cog', 'Configuración comercial', 'Impuestos y disponibilidad.'],
+                    ] as $pestanaProducto => [$iconoProducto, $tituloProducto, $detalleProducto]): ?>
+                        <div class="izzy-producto-pie-contexto" data-producto-pie="producto-tab-<?= $pestanaProducto ?>" <?= $pestanaProducto === 'general' ? '' : 'hidden' ?>>
+                            <i class="fas fa-<?= $iconoProducto ?>" aria-hidden="true"></i>
+                            <div><strong><?= $tituloProducto ?></strong><small><?= $detalleProducto ?></small></div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
                 <button class="btn btn-danger" data-dismiss="modal">
                     <i class="fas fa-times fa-lg mr-1"></i> Cancelar
                 </button>
-                <button class="btn btn-success" type="submit" style="display: none;" id="reg_producto" form="formProductos">
-                    <i class="far fa-save fa-lg mr-1"></i> Registrar
-                </button>
-                <button class="btn btn-success" type="submit" style="display: none;" id="edi_producto" form="formProductos">
-                    <i class="fas fa-edit fa-lg mr-1"></i> Confirmar
+                <button class="btn btn-success" type="submit" id="reg_producto" form="formProductos">
+                    <i class="far fa-save fa-lg mr-1" aria-hidden="true"></i> <span>Registrar</span>
                 </button>
             </div>
         </div>
@@ -6131,12 +6215,12 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                     </div>
 
                     <div class="precio-preview-item">
-                    <span>ISV 15%</span>
+                    <span id="label-preview-isv15">ISV</span>
                     <strong id="preview-isv15">L. 0.00</strong>
                     </div>
 
                     <div class="precio-preview-item">
-                    <span>ISV 18%</span>
+                    <span id="label-preview-isv18">ISV</span>
                     <strong id="preview-isv18">L. 0.00</strong>
                     </div>
 

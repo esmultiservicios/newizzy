@@ -5,7 +5,6 @@
   function inicializarProductosApp() {
     const listado=document.getElementById('productosListado');
     if (!listado) return;
-    actualizarLabelsISVProductos();
 
     Promise.all([
       getEstadoProducto(),
@@ -112,35 +111,12 @@ function initISVSwitches() {
 
   if (!$form.length || !$isvFactura.length || !$isv1.length || !$isv2.length) return;
 
-  function asegurarCampoOculto(nombre) {
-    let $campo = $form.find('input[name="' + nombre + '"]');
-    if (!$campo.length) {
-      $campo = $('<input>', { type: 'hidden', name: nombre }).appendTo($form);
-    }
-    return $campo;
-  }
-
-  function textoLabel(selector, fallback) {
-    const texto = $.trim($(selector).first().text() || '');
-    return texto || fallback;
-  }
-
-  function sincronizarTextosISV() {
-    asegurarCampoOculto('producto_isv1_texto').val(
-      textoLabel('#formProductos label[for="producto_isv1"], #formProductos #label_producto_isv1', 'ISV 1')
-    );
-    asegurarCampoOculto('producto_isv2_texto').val(
-      textoLabel('#formProductos label[for="producto_isv2"], #formProductos #label_producto_isv2', 'ISV 2')
-    );
-  }
-
   function normalizarSeleccion(preferido) {
     const enabled = $isvFactura.is(':checked');
 
     if (!enabled) {
       $isv1.prop('checked', false).prop('disabled', true);
       $isv2.prop('checked', false).prop('disabled', true);
-      sincronizarTextosISV();
       return;
     }
 
@@ -153,13 +129,6 @@ function initISVSwitches() {
       else $isv2.prop('checked', false);
     }
 
-    // Con "Calcular ISV en Factura" activo SIEMPRE debe existir un tipo.
-    // Por defecto se selecciona el ISV 1 (normalmente 15%).
-    if (!$isv1.is(':checked') && !$isv2.is(':checked')) {
-      $isv1.prop('checked', true);
-    }
-
-    sincronizarTextosISV();
   }
 
   $isv1.off('.productosISV').on('change.productosISV', function() {
@@ -184,16 +153,11 @@ function initISVSwitches() {
     normalizarSeleccion(1);
   });
 
-  $form.off('reset.productosISV').on('reset.productosISV', function() {
-    setTimeout(function() {
-      normalizarSeleccion(1);
-    }, 0);
-  });
+  $form.off('reset.productosISV');
 
   // Última protección antes de que el manejador AJAX general construya el FormData.
   $form.off('submit.productosISV').on('submit.productosISV', function() {
     normalizarSeleccion($isv2.is(':checked') ? 2 : 1);
-    sincronizarTextosISV();
   });
 
   // Si la imagen proviene de pegar/arrastrar y el navegador perdió la asociación
@@ -208,11 +172,11 @@ function initISVSwitches() {
       if (file && !yaIncluida && e.formData) {
         e.formData.set('imagen_producto', file, file.name || 'producto.jpg');
       }
-      sincronizarTextosISV();
     });
   }
 
   normalizarSeleccion($isv2.is(':checked') ? 2 : 1);
+  izzyPresentarImpuestoProducto();
 }
 
 
@@ -500,36 +464,6 @@ function getTextoISVProducto(isv_id) {
   return texto !== '' ? 'ISV ' + texto + '%' : 'ISV';
 }
 
-function actualizarLabelsISVProductos() {
-  var isv1 = formatearPorcentajeLabelISVProductos(fetchISVProductoSync(1));
-  var isv2 = formatearPorcentajeLabelISVProductos(fetchISVProductoSync(2));
-
-  if (isv1 !== '') {
-    $('#formProductos #label_producto_isv1').text('ISV ' + isv1 + '%');
-  }
-
-  if (isv2 !== '') {
-    $('#formProductos #label_producto_isv2').text('ISV ' + isv2 + '%');
-  }
-
-  // Mantener sincronizado el texto real que el controlador usará en sus mensajes.
-  const $form = $('#formProductos');
-  if ($form.length) {
-    let $t1 = $form.find('input[name="producto_isv1_texto"]');
-    let $t2 = $form.find('input[name="producto_isv2_texto"]');
-    if (!$t1.length) $t1 = $('<input>', {type:'hidden', name:'producto_isv1_texto'}).appendTo($form);
-    if (!$t2.length) $t2 = $('<input>', {type:'hidden', name:'producto_isv2_texto'}).appendTo($form);
-    $t1.val($.trim($('#formProductos label[for="producto_isv1"], #formProductos #label_producto_isv1').first().text()) || 'ISV 1');
-    $t2.val($.trim($('#formProductos label[for="producto_isv2"], #formProductos #label_producto_isv2').first().text()) || 'ISV 2');
-  }
-}
-
-function recargarLabelsISVProductos() {
-  cacheISVProductos = {};
-  actualizarLabelsISVProductos();
-}
-
-
 /* ===============================
    EDITAR CÓDIGO DE BARRA PRODUCTO
    =============================== */
@@ -758,7 +692,6 @@ function initImageUpload() {
     e.preventDefault();
     e.stopPropagation();
 
-    fileInput.value = '';
     fileInput.click();
   };
 
@@ -795,6 +728,8 @@ function initImageUpload() {
   });
 
   document.addEventListener('paste', function(e) {
+    const modal = fileInput.closest('.modal');
+    if (!modal?.classList.contains('show') || modal.inert) return;
     const items = (e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData))
       ? (e.clipboardData || e.originalEvent.clipboardData).items
       : [];
@@ -859,6 +794,7 @@ function initImageUpload() {
     }
 
     window.__productoImagenFile = file;
+    fileInput.form.elements.eliminar_imagen_producto.value = '0';
 
     if (asignarAlInput && fileInput) {
       const dt = new DataTransfer();
@@ -869,6 +805,7 @@ function initImageUpload() {
     const reader = new FileReader();
 
     reader.onload = function(ev) {
+      if (window.__productoImagenFile !== file) return;
       preview.innerHTML = '';
 
       const img = document.createElement('img');
@@ -885,7 +822,7 @@ function initImageUpload() {
       removeBtn.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        resetImage();
+        resetImage(true);
       });
 
       preview.appendChild(removeBtn);
@@ -914,7 +851,8 @@ function initImageUpload() {
     return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + sizes[i];
   }
 
-  function resetImage() {
+  function resetImage(retirar = false) {
+    fileInput.form.elements.eliminar_imagen_producto.value = retirar && fileInput.form.dataset.form === 'update' ? '1' : '0';
     fileInput.value = '';
     window.__productoImagenFile = null;
 
@@ -1466,7 +1404,6 @@ function productosVerDetalle(data) {
           '<div class="productos-swal-field"><span>Cantidad mínima</span><strong>' + productosToNumber(data.cantidad_minima) + '</strong></div>' +
           '<div class="productos-swal-field"><span>Cantidad máxima</span><strong>' + productosToNumber(data.cantidad_maxima) + '</strong></div>' +
           '<div class="productos-swal-field"><span>Cantidad mayoreo</span><strong>' + productosToNumber(data.cantidad_mayoreo) + '</strong></div>' +
-          '<div class="productos-swal-field"><span>Producto superior</span><strong>' + productosEscape(productosValor(data.producto_superior)) + '</strong></div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -1515,8 +1452,8 @@ async function productosEditar(data, desdePos = false) {
   }
 
   const disparador = document.activeElement;
-  await izzyOpcionesInicialesProducto();
-  if (!document.querySelector('#modal_registrar_productos:not(.show)')) return;
+  const [, tasas] = await Promise.all([izzyOpcionesInicialesProducto(), izzyConsultarImpuestosProducto(desdePos)]);
+  if (!tasas || !document.querySelector('#modal_registrar_productos:not(.show)')) return;
   var url = '<?php echo SERVERURL;?>core/editarProductos.php';
 
   $('#formProductos')[0].reset();
@@ -1542,8 +1479,6 @@ async function productosEditar(data, desdePos = false) {
 
       $('#formProductos').attr({'data-form': 'update'});
       $('#formProductos').attr({'action': '<?php echo SERVERURL;?>ajax/modificarProductosAjax.php'});
-      $('#reg_producto').hide();
-      $('#edi_producto').show();
       $('#delete_producto').hide();
       $('#formProductos #proceso_productos').val("Editar Productos");
 
@@ -1563,7 +1498,6 @@ async function productosEditar(data, desdePos = false) {
       $('#formProductos #precio_mayoreo').val(datos[17]);
       $('#formProductos #cantidad_mayoreo').val(datos[18]);
       $('#formProductos #bar_code_product').val(datos[19]);
-      $('#formProductos #producto_superior').val(datos[20]);
 
       $('#formProductos #producto_isv_factura').prop('checked', datos[7] == 1);
       $('#formProductos #producto_isv_compra').prop('checked', datos[8] == 1);
@@ -1572,7 +1506,7 @@ async function productosEditar(data, desdePos = false) {
       var preview = document.getElementById('productoPreview');
       var productoInfo = document.getElementById('productoInfo');
 
-      if (datos[21] && datos[21] !== '') {
+      if (datos[21] && datos[10] !== 'image_preview.png') {
         if (preview) {
           preview.innerHTML = '';
 
@@ -1592,7 +1526,7 @@ async function productosEditar(data, desdePos = false) {
             e.stopPropagation();
 
             if (typeof window.resetProductoImagen === 'function') {
-              window.resetProductoImagen();
+              window.resetProductoImagen(true);
             }
           });
 
@@ -1626,7 +1560,6 @@ async function productosEditar(data, desdePos = false) {
       $('#formProductos #grupo_editar_bacode').show();
 
       $('#formProductos #medida').prop("disabled", true);
-      $('#formProductos #producto_superior').prop("disabled", true);
       $('#formProductos #almacen').prop("disabled", true);
       $('#formProductos #tipo_producto').prop("disabled", true);
       $('#formProductos #producto_categoria').prop("disabled", true);
@@ -1639,13 +1572,14 @@ async function productosEditar(data, desdePos = false) {
       $('#formProductos #cantidad').hide();
       $('#div_cantidad_editar_producto').hide();
 
+      $('#formProductos').data('izzyTasasProducto', tasas);
       setISVFromData(datos, data);
       const estacion = document.getElementById('formProductos').elements.producto_estacion;
       estacion.value = ['cocina', 'barra'].includes(datos[27]) ? datos[27] : 'ninguna';
       izzyActualizarCamposRestauranteProducto();
       if (desdePos) $('#formProductos').find('#medida,#almacen,#producto_categoria').prop('disabled',false).trigger('change.select2');
 
-      actualizarLabelsISVProductos();
+      izzyPrepararProductoModal(datos[28] ?? null, datos[3] ?? '', datos[29] ?? null, datos[30] ?? []);
 
       $('#modal_registrar_productos').modal('show', disparador);
     },
@@ -3062,12 +2996,13 @@ $(function () {
     const gravado = $form.find('#producto_isv_factura').is(':checked');
     const tipoVenta = $form.find('#producto_isv2').is(':checked') ? 2
       : ($form.find('#producto_isv1').is(':checked') ? 1 : 0);
-    tasaVenta = gravado && tipoVenta ? fetchISVProductoSync(tipoVenta) : 0;
+    const tasas = $form.data('izzyTasasProducto');
+    const valorActivo = id => Number(tasas?.get(id)?.activar) === 1 ? Number(tasas.get(id).valor) : 0;
+    tasaVenta = gravado ? valorActivo(tipoVenta) : 0;
     campo('calcEtiquetaISV').textContent = 'ISV de venta (' + tasaVenta + '%)';
 
-    // El catálogo de ISV de IZZY distingue las tasas de compra (3 y 4) de las de venta.
     $(tratamiento).find('[data-tasa-compra]').remove();
-    const tasasCompra = new Set([fetchISVProductoSync(3), fetchISVProductoSync(4)]);
+    const tasasCompra = new Set([valorActivo(3), valorActivo(4)]);
     tasasCompra.forEach(tasa => {
       if (tasa > 0) {
         const opcion = new Option('Incluido y recuperable (' + tasa + '%)', String(tasa));

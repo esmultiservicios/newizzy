@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__.'/../../core/productosFormulario.php';
+$puedeGestionarProductoMovil = izzyPuedeAdministrarProductoEmpresarial(new mainModel(), (int)($_SESSION['privilegio_sd'] ?? 0));
+?>
 <div class="container-fluid factura-movil-container">
     <div class="row mt-3">
         <div class="col-12">
@@ -97,6 +101,16 @@
                                     <select class="form-control selectpicker" id="producto-select" data-live-search="true" title="Seleccione un producto" data-size="5">
                                     <!-- Opciones se llenarán con JS -->
                                     </select>
+                                    <?php if ($puedeGestionarProductoMovil): ?>
+                                        <div class="d-flex flex-wrap mt-2" aria-label="Administrar productos">
+                                            <button type="button" id="fm-nuevo-producto" class="btn btn-primary btn-sm mr-2 mb-1" aria-haspopup="dialog">
+                                                <i class="fas fa-plus" aria-hidden="true"></i> Nuevo producto
+                                            </button>
+                                            <button type="button" id="fm-editar-producto" class="btn btn-info btn-sm mb-1" aria-haspopup="dialog" disabled>
+                                                <i class="fas fa-edit" aria-hidden="true"></i> Editar producto
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -350,12 +364,12 @@
               </div>
 
               <div class="precio-preview-item">
-                <span>ISV 15%</span>
+                <span id="label-preview-isv15">ISV</span>
                 <strong id="preview-isv15">L. 0.00</strong>
               </div>
 
               <div class="precio-preview-item">
-                <span>ISV 18%</span>
+                <span id="label-preview-isv18">ISV</span>
                 <strong id="preview-isv18">L. 0.00</strong>
               </div>
 

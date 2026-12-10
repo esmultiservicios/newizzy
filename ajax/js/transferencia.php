@@ -603,8 +603,8 @@ function transferenciaImagenUrl(row) {
 }
 
 function transferenciaTipoProducto(row) {
-  return toNumber(row.superior) > 0
-    ? '<span class="transferencia-product-badge transferencia-product-compuesto"><i class="fas fa-project-diagram"></i> Compuesto</span>'
+  return row.conciliacion_pendiente
+    ? '<span class="transferencia-product-badge transferencia-product-compuesto"><i class="fas fa-project-diagram"></i> Conciliación pendiente</span>'
     : '<span class="transferencia-product-badge transferencia-product-normal"><i class="fas fa-box"></i> Normal</span>';
 }
 
@@ -630,8 +630,8 @@ function transferenciaAcciones(row, index) {
 function transferenciaAbrirTransferir(row) {
   $('#formTransferencia')[0].reset();
 
-  if (toNumber(row.superior) > 0) {
-    showNotify('error', 'Error', 'No se puede hacer transferencia de producto que depende de otro inventario');
+  if (row.conciliacion_pendiente) {
+    showNotify('error', 'Error', 'El producto tiene inventario heredado pendiente de conciliación administrativa.');
     return false;
   }
 
@@ -2288,8 +2288,8 @@ var transferencia_producto_dataTable = function(tbody, table) {
 
     $('#formTransferencia')[0].reset();
 
-    if (toNumber(data.superior) > 0) {
-      showNotify('error', 'Error', 'No se puede hacer transferencia de producto que depende de otro inventario');
+    if (data.conciliacion_pendiente) {
+      showNotify('error', 'Error', 'El producto tiene inventario heredado pendiente de conciliación administrativa.');
       return false;
     }
 

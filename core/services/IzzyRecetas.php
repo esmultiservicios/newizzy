@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/IzzyInventario.php';
+require_once __DIR__ . '/IzzyUnidadesProducto.php';
 
 final class IzzyRecetas
 {
@@ -11,13 +12,13 @@ final class IzzyRecetas
     {
     }
 
-    public function vigente(int $producto): ?array
+    public function vigente(int $producto, bool $incluirInactivo = false): ?array
     {
         $receta = $this->db->execute_query(
             'SELECT r.*,p.nombre,p.medida_id,p.precio_venta,p.file_name
              FROM pos_recetas r JOIN productos p ON p.productos_id=r.productos_id AND p.empresa_id=r.empresa_id
-             WHERE r.empresa_id=? AND r.productos_id=? AND p.estado=1
-             ORDER BY r.version DESC LIMIT 1', [$this->empresa, $producto]
+             WHERE r.empresa_id=? AND r.productos_id=? AND (p.estado=1 OR ?=1)
+             ORDER BY r.version DESC LIMIT 1', [$this->empresa, $producto, (int)$incluirInactivo]
         )->fetch_assoc();
         if (!$receta || !(int)$receta['activa']) return null;
         $receta['insumos'] = $this->insumos((int)$receta['receta_id']);
@@ -116,9 +117,9 @@ final class IzzyRecetas
         )->fetch_all(MYSQLI_ASSOC);
     }
 
-    public function retirar(int $producto, int $version): array
+    public function retirar(int $producto, int $version, bool $transaccionPropia = true): array
     {
-        $this->db->begin_transaction();
+        if ($transaccionPropia) $this->db->begin_transaction();
         try {
             (new IzzyInventario($this->db, $this->empresa))->bloquearProductos([$producto]);
             $actual = $this->db->execute_query(
@@ -134,15 +135,15 @@ final class IzzyRecetas
                  VALUES (?,?,?,?,?,0,?)',
                 [$this->empresa, $producto, $version, $actual['modo'], $actual['rendimiento'], $this->usuario]
             );
-            $this->db->commit();
+            if ($transaccionPropia) $this->db->commit();
             return ['version' => $version];
         } catch (Throwable $error) {
-            $this->db->rollback();
+            if ($transaccionPropia) $this->db->rollback();
             throw $error;
         }
     }
 
-    public function guardar(array $datos): array
+    public function guardar(array $datos, bool $transaccionPropia = true): array
     {
         $producto = (int)($datos['productos_id'] ?? 0);
         $modo = $datos['modo'] ?? '';
@@ -153,7 +154,7 @@ final class IzzyRecetas
             throw new DomainException('Completa el producto, rendimiento e ingredientes de la receta.');
         }
 
-        $this->db->begin_transaction();
+        if ($transaccionPropia) $this->db->begin_transaction();
         try {
             $inventario = new IzzyInventario($this->db, $this->empresa);
             $fichas = $inventario->bloquearProductos([$producto, ...array_column($insumos,'productos_id')]);
@@ -180,6 +181,7 @@ final class IzzyRecetas
             }
             if (!$bases) throw new DomainException('La receta necesita al menos un ingrediente base.');
 
+            $conversion = new IzzyUnidadesProducto($this->db, $this->empresa);
             $lineas = [];
             $this->insumosDesglosados = 0;
             foreach ($insumos as $insumo) {
@@ -199,7 +201,7 @@ final class IzzyRecetas
                 }
                 $clave = "$tipo:$id:$sustituye";
                 if (isset($lineas[$clave])) throw new DomainException('Un ingrediente está repetido en el mismo grupo.');
-                $convertida = self::convertir($cantidad,$medida,$stock,$medidas);
+                $convertida = $conversion->convertirComponente($id,$cantidad,$medidas[$medida],$medidas[$stock]);
                 $removible = $tipo === 'base' && $modo === 'preparacion' && !empty($insumo['removible']);
                 $subreceta = (int)($insumo['subreceta_id'] ?? 0) ?: null;
                 if ($subreceta !== null) {
@@ -221,10 +223,10 @@ final class IzzyRecetas
                     medida_id,cantidad,medida_stock_id,cantidad_stock,adicional,subreceta_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [$receta,...$linea]);
             }
 
-            $this->db->commit();
+            if ($transaccionPropia) $this->db->commit();
             return ['receta_id'=>$receta,'version'=>$version+1];
         } catch (Throwable $error) {
-            $this->db->rollback();
+            if ($transaccionPropia) $this->db->rollback();
             throw $error;
         }
     }

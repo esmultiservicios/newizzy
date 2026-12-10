@@ -28,6 +28,10 @@ final class IzzyWebSession
             return;
         }
         if (empty($_SESSION['user_sd'])) return;
+        if (($_SESSION['modo_soporte'] ?? '') === 'SI') {
+            $_SESSION = ['user_sd'=>null, 'izzy_obsolete_at'=>$now, 'izzy_obsolete_reason'=>'soporte_heredado'];
+            return;
+        }
         $_SESSION['izzy_session_started_at'] ??= (int)($_SESSION['session_time'] ?? $now);
         $_SESSION['izzy_last_activity'] ??= $now;
         if (self::remaining($now) < 1) {

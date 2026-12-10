@@ -3353,6 +3353,28 @@ class mainModel
 		return $result;
 	}
 
+    public function identidadNavbar(): array
+    {
+        $usuario = (int)($_SESSION['user_sd'] ?? 0);
+        $empresa = (int)($_SESSION['empresa_id_sd'] ?? 0);
+        if ($usuario < 1 || $empresa < 1) return [];
+        $db = self::connection();
+        try {
+            return $db->execute_query(
+                "SELECT COALESCE(NULLIF(TRIM(c.nombre),''),NULLIF(TRIM(u.username),'')) AS nombre,
+                        e.nombre AS empresa,p.nombre AS rol
+                 FROM users u
+                 LEFT JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id AND c.empresa_id=u.empresa_id
+                 LEFT JOIN empresa e ON e.empresa_id=u.empresa_id
+                 LEFT JOIN privilegio p ON p.privilegio_id=u.privilegio_id
+                 WHERE u.users_id=? AND u.empresa_id=? AND u.estado=1",
+                [$usuario,$empresa]
+            )->fetch_assoc() ?? [];
+        } finally {
+            $db->close();
+        }
+    }
+
 	public function getUserSession($colaborador_id)
 	{
 		$query = "SELECT nombre
@@ -8011,9 +8033,18 @@ class mainModel
 
 	private function consultarRutaAutorizada(string $level, int $role, string $route): mysqli_result
 	{
-		$plan = $this->obtenerPlanSesionSeguro();
-		if ($plan <= 0 || $role <= 0) return $this->resultadoVacioModelo();
+        $plan = $this->obtenerPlanSesionSeguro();
+        if ($plan <= 0 || $role <= 0) return $this->resultadoVacioModelo();
+        $db = self::connection();
+        try {
+            return $this->consultaRutaPorContexto($db,$plan,$level,$role,$route);
+        } finally {
+            $db->close();
+        }
+    }
 
+    public function consultaRutaPorContexto(mysqli $db,int $plan,string $level,int $role,string $route): mysqli_result
+    {
 		$levels = match ($level) {
 			'menu' => ['menu'],
 			'submenu' => ['submenu', 'menu'],
@@ -8029,18 +8060,8 @@ class mainModel
 			$sql .= " JOIN acceso_$table a$index ON a$index.$key=n$index.$key AND a$index.estado=1 AND a$index.privilegio_id=$role";
 			$sql .= " JOIN {$table}_plan p$index ON p$index.$key=n$index.$key AND p$index.estado=1 AND p$index.planes_id=$plan";
 		}
-		$db = self::connection();
-		try {
-			$stmt = $db->prepare($sql.' WHERE BINARY n0.name=? LIMIT 1');
-			$stmt->bind_param('s', $route);
-			$stmt->execute();
-			$result = $stmt->get_result();
-			$stmt->close();
-			return $result;
-		} finally {
-			$db->close();
-		}
-	}
+        return $db->execute_query($sql.' WHERE BINARY n0.name=? LIMIT 1',[$route]);
+    }
 
 	public function getTotalBills()
 	{

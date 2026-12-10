@@ -127,7 +127,8 @@
     .izzy-more-mobile {display:inline;}
 }
 @media (max-width:767.98px) {
-    .izzy-topbar #userDropdown :is(.izzy-user-name,.izzy-user-chevron) {display:none;}
+    .izzy-topbar #userDropdown .izzy-user-name {display:block; min-width:0; max-width:clamp(3.25rem, 19vw, 7rem); white-space:nowrap;}
+    .izzy-topbar #userDropdown .izzy-user-chevron {display:none;}
     .izzy-topbar #userDropdown {padding:0;width:38px;justify-content:center;}
 }
 @media (max-width:390px) {

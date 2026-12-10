@@ -67,7 +67,9 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Modalidades de acceso y etiquetas del autenticador
 
-- Cliente / PIN se usa en producción desde Mi cuenta → Cambiar al perfil de un cliente. El servidor requiere una sesión autorizada de DB_MAIN, la contraseña actual y los TOTP activos para el operador y la cuenta de soporte del cliente. Este acceso cambia la sesión al perfil de soporte. Para volver al administrador, cierra sesión e inicia de nuevo.
+- Conexión a Cliente se abre desde Sistema y Navbar Top con el mismo modal. Autoriza únicamente operadores centrales activos registrados en DB_MAIN y exige reautenticación y el segundo factor aplicable. Mi perfil emite PIN de cinco minutos por empresa y usuario, con consumo atómico, revocación y verificador protegido. Conserva la bitácora sin PIN ni secretos.
+- Mantén el entorno de soporte en una sesión delegada independiente, de hasta 30 minutos. Revalida operador, empresa, usuario y permisos en cada solicitud. La consulta es el alcance inicial y cada escritura requiere delegación explícita y permiso efectivo. No reutilices el login público ni la sesión institucional para asumir una identidad de cliente.
+- Renderiza el nombre autenticado y su empresa como datos separados del navbar. La pantalla completa se rige por la API del documento y sus eventos. F11 pertenece al navegador.
 - Las altas TOTP usan IZZY como emisor. La etiqueta toma el correo o nombre de usuario y añade (Demo) en ese entorno. Una cuenta cliente incorpora su referencia empresarial para distinguir cuentas que comparten correo. Las entradas vinculadas anteriormente pueden conservar su etiqueta local. No hace falta desactivar ni volver a vincular el autenticador.
 
 ## Cambios de contraseña, sesiones y navegación
@@ -104,7 +106,7 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.2.0. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.3.0. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
 

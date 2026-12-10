@@ -1,12 +1,13 @@
 <?php
 require_once __DIR__.'/../../../core/IzzyRutasPos.php';
-// Menu navegación dinámico desde base de datos
+require_once __DIR__.'/../../../core/IzzySupportAccess.php';
+// Menu navegaciÃ³n dinÃ¡mico desde base de datos
 class DynamicNavbar {
     private $conexion;
     
     public function __construct(private ?array $menuPos = null, private array $capacidadesPos = [],
         private ?string $volverEmpresarial = null) {
-        // Inicializa la conexión a la base de datos (ajusta según tu configuración)
+        // Inicializa la conexiÃ³n a la base de datos (ajusta segÃºn tu configuraciÃ³n)
         $this->conexion = $this->conectar();
     }
 
@@ -21,7 +22,7 @@ class DynamicNavbar {
     }
 
     private function conectar() {
-        // Configura la conexión a la base de datos según tu entorno
+        // Configura la conexiÃ³n a la base de datos segÃºn tu entorno
         $servidor = SERVER;
         $usuario = USER;
         $clave = PASS;
@@ -29,28 +30,30 @@ class DynamicNavbar {
         
         $conexion = new mysqli($servidor, $usuario, $clave, $base_datos);
         
-        // Verificar conexión
+        // Verificar conexiÃ³n
         if ($conexion->connect_error) {
-            die("Error de conexión: " . $conexion->connect_error);
+            die("Error de conexiÃ³n: " . $conexion->connect_error);
         }
         
         $conexion->set_charset("utf8");
         return $conexion;
     }
     
-    // Obtener los menús principales
+    // Obtener los menÃºs principales
     public function getMenus() {
         $menus = [];
+        $soporteCentral = IzzySupportAccess::operatorId() !== null;
         
         $query = "
             SELECT m.menu_id, m.name, m.icon, m.descripcion
             FROM menu m
             WHERE m.visible = 1
-              AND EXISTS (SELECT 1 FROM menu_plan portal JOIN plan p ON p.planes_id = portal.planes_id
+              AND (EXISTS (SELECT 1 FROM menu_plan portal JOIN plan p ON p.planes_id = portal.planes_id
                           WHERE portal.menu_id = m.menu_id AND portal.estado = 1)
+                  OR (?=1 AND m.name='sistema'))
             ORDER BY m.orden ASC, m.menu_id ASC";
         
-        $result = $this->conexion->query($query);
+        $result = $this->conexion->execute_query($query,[(int)$soporteCentral]);
         
         if ($result->num_rows > 0) {
             while ($row = $result->fetch_assoc()) {
@@ -143,12 +146,12 @@ class DynamicNavbar {
         };
         $html = $rama('productos','posProductosRama','Productos',$icono)
             .'<div class="collapse" id="posProductosRama" aria-labelledby="productos"><nav class="sb-sidenav-menu-nested nav">'
-            .$rama('posCatalogo','posCatalogoRama','Catálogo','fas fa-th-large')
+            .$rama('posCatalogo','posCatalogoRama','CatÃ¡logo','fas fa-th-large')
             .'<div class="collapse" id="posCatalogoRama" aria-labelledby="posCatalogo"><nav class="sb-sidenav-menu-nested nav">'
             .$link('ver-productos',$this->enlace('productos'),'Ver productos','fa-box')
             .($this->puedeGestionarPos('productos') ? $link('nuevo-producto',$this->enlace('productos').'#nuevoProducto','Nuevo producto','fa-plus') : '')
             .'</nav></div>'
-            .$link('categorias',$this->enlace('confCategoria'),'Categorías','fa-folder-open','submenu','confCategoria');
+            .$link('categorias',$this->enlace('confCategoria'),'CategorÃ­as','fa-folder-open','submenu','confCategoria');
 
         if (in_array('combos',$this->capacidadesPos,true) && $this->puedeGestionarPos('combos')) {
             $html .= $link('combos',$this->enlace('posCombos'),'Combos','fa-layer-group','submenu1','posCombos');
@@ -157,9 +160,9 @@ class DynamicNavbar {
             $html .= $rama('posPromos','posPromosRama','Promociones','fas fa-tags')
                 .'<div class="collapse" id="posPromosRama" aria-labelledby="posPromos"><nav class="sb-sidenav-menu-nested nav">'
                 .$link('promociones',$this->enlace('posPromociones'),'Ver promociones','fa-list','submenu1','posPromociones')
-                .$link('nueva-promocion',$this->enlace('posPromociones').'#nueva','Nueva promoción','fa-tag','submenu1','posPromociones')
+                .$link('nueva-promocion',$this->enlace('posPromociones').'#nueva','Nueva promociÃ³n','fa-tag','submenu1','posPromociones')
                 .$link('asignar-productos',$this->enlace('posPromociones').'#productos','Asignar productos','fa-cart-plus','submenu1','posPromociones')
-                .$link('asignar-categorias',$this->enlace('posPromociones').'#categorias','Asignar categorías','fa-sitemap','submenu1','posPromociones').'</nav></div>';
+                .$link('asignar-categorias',$this->enlace('posPromociones').'#categorias','Asignar categorÃ­as','fa-sitemap','submenu1','posPromociones').'</nav></div>';
         }
         return $html.'</nav></div>';
     }
@@ -228,20 +231,20 @@ class DynamicNavbar {
         return array_unique($rutas);
     }
 
-    // Generar el HTML del navbar dinámicamente
+    // Generar el HTML del navbar dinÃ¡micamente
     public function generarNavbar() {
-        $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion" aria-label="Menú lateral">
+        $html = '<nav class="sb-sidenav accordion bg-color-navarlateral nav-loading" id="sidenavAccordion" aria-label="MenÃº lateral">
             <div class="izzy-sidebar-header">
                 <button class="izzy-sidebar-control" data-sidebar-compact type="button" disabled aria-pressed="false" aria-label="Mostrar solo iconos" title="Mostrar solo iconos"><i class="fas fa-angle-double-left" aria-hidden="true"></i></button>
-                <button class="izzy-sidebar-control" data-sidebar-close type="button" aria-label="Cerrar menú lateral" title="Cerrar menú lateral"><i class="fas fa-times" aria-hidden="true"></i></button>
+                <button class="izzy-sidebar-control" data-sidebar-close type="button" aria-label="Cerrar menÃº lateral" title="Cerrar menÃº lateral"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
-            <span class="izzy-sidebar-loading sr-only" role="status">Cargando navegación</span>
+            <span class="izzy-sidebar-loading sr-only" role="status">Cargando navegaciÃ³n</span>
             <div class="izzy-sidebar-skeleton" aria-hidden="true">' . str_repeat('<div class="izzy-sidebar-placeholder"><span></span><span></span></div>', 7) . '</div>
             <div class="sb-sidenav-menu" aria-busy="true">
                 <div class="nav">';
 
         
-        // Obtener todos los menús principales
+        // Obtener todos los menÃºs principales
         $menus = $this->getMenus();
         $menus = $this->menuPos !== null ? $this->proyectarMenuPos($menus) : $this->filtrarNavegacion($menus);
         $operacion = $this->enlace('facturasRestaurante');
@@ -276,7 +279,7 @@ class DynamicNavbar {
                     $html .= $this->enlacesCatalogoPos($menu_icon);
                     if (array_intersect(['recetas','produccion'],$this->capacidadesPos) && isset(array_column($menus,null,'name')['facturasRestaurante'])
                         && in_array((int)($_SESSION['privilegio_sd'] ?? 0),[1,2],true)) {
-                        $etiqueta = in_array('produccion',$this->capacidadesPos,true) ? 'Recetas y producción' : 'Recetas';
+                        $etiqueta = in_array('produccion',$this->capacidadesPos,true) ? 'Recetas y producciÃ³n' : 'Recetas';
                         $html .= '<a class="nav-link link" id="pos-produccion" href="'.$this->enlace('posProduccion').'" data-nav-level="submenu" data-nav-permission="posProduccion">
                             <div class="sb-nav-link-icon"><i class="fas fa-industry" aria-hidden="true"></i></div><span class="menu-text">'.$etiqueta.'</span></a>';
                     }
@@ -284,7 +287,7 @@ class DynamicNavbar {
                 }
             }
 
-            // Obtener los submenús de nivel 1 para este menú
+            // Obtener los submenÃºs de nivel 1 para este menÃº
             $submenus = $menu_id === null ? [] : $this->filtrarNavegacion($this->getSubmenus($menu_id));
             if ($menu_name === 'facturasRestaurante') {
                 $submenus = array_filter($submenus, static fn($item) =>
@@ -300,8 +303,9 @@ class DynamicNavbar {
                 });
             }
             
-            // Si no hay submenús, es un enlace directo
-            if (empty($submenus)) {
+            $conexionCliente = $menu_name === 'sistema' && IzzySupportAccess::operatorId() !== null;
+            // El acceso al modal puede ser la Ãºnica entrada autorizada de Sistema.
+            if (empty($submenus) && !$conexionCliente) {
                 $html .= '
                 <a class="nav-link link" href="' . ($this->menuPos === null && $menu_name === 'facturasRestaurante' ? htmlspecialchars(IzzyRutasPos::url('dashboard', ['inicio_pos'=>1]), ENT_QUOTES, 'UTF-8') : $this->enlace($menu_name)) . '" id="' . $menu_name . '"' . ($this->menuPos === null && $menu_name === 'facturasRestaurante' ? ' data-sidebar-env-switch' : '') . ' data-nav-level="' . $level . '">
                     <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
@@ -323,10 +327,11 @@ class DynamicNavbar {
                     }
                 }
             } else {
-                // Si tiene submenús, es un menú desplegable
+                // Si tiene submenÃºs, es un menÃº desplegable
                 $html .= '
                 <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
-                    aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" data-nav-level="menu">
+                    aria-expanded="false" aria-controls="collapse' . ucfirst($menu_name) . '" id="' . $menu_name . '" data-nav-level="menu"'
+                     . ($conexionCliente ? ' data-sidebar-soporte' : '') . '>
                     <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($menu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div>
                     <span class="menu-text">' . htmlspecialchars(ucfirst($menu_descripcion), ENT_QUOTES, 'UTF-8') . '</span>
                     <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
@@ -338,6 +343,11 @@ class DynamicNavbar {
                         <div class="sb-nav-link-icon"><i class="fas fa-warehouse" aria-hidden="true"></i></div><span class="menu-text">Existencias y lotes</span></a>';
                 }
                 
+                if ($conexionCliente) {
+                    $html .= '<button type="button" class="nav-link link text-left" data-toggle="modal" data-target="#izzySupportAccessModal">
+                        <span class="sb-nav-link-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span>
+                        <span class="menu-text">ConexiÃ³n a Cliente</span></button>';
+                }
                 foreach ($submenus as $submenu) {
                     $submenu_id = $submenu['submenu_id'];
                     $submenu_name = $submenu['name'];
@@ -352,17 +362,17 @@ class DynamicNavbar {
                     $submenu_icon = $submenu['icon'];
 
                     
-                    // Obtener los submenús de nivel 2 para este submenú
+                    // Obtener los submenÃºs de nivel 2 para este submenÃº
                     $submenus1 = $this->filtrarNavegacion($this->getSubmenus1($submenu_id));
                     
-                    // Si no hay submenús de nivel 2, es un enlace directo
+                    // Si no hay submenÃºs de nivel 2, es un enlace directo
                     if (empty($submenus1)) {
                         $html .= '
                         <a class="nav-link link" href="' . $this->enlace($submenu_name) . '" id="' . $submenu_name . '" data-nav-level="submenu">
                             <div class="sb-nav-link-icon"><i class="' . htmlspecialchars($submenu_icon, ENT_QUOTES, 'UTF-8') . '"></i></div><span class="menu-text">' . htmlspecialchars(ucfirst(str_replace('_', ' ', $submenu_descripcion)), ENT_QUOTES, 'UTF-8') . '</span>
                         </a>';
                     } else {
-                        // Si tiene submenús de nivel 2, es un menú desplegable
+                        // Si tiene submenÃºs de nivel 2, es un menÃº desplegable
                         $html .= '
                         <a class="nav-link collapsed link" href="#" data-sidebar-branch role="button"
                             aria-expanded="false" aria-controls="' . $submenu_name . 'Collapse" id="' . $submenu_name . '" data-nav-level="submenu">
@@ -400,7 +410,7 @@ class DynamicNavbar {
         }
         
         if ($this->menuPos !== null) {
-            $sistema = $this->puedeGestionarPos('configuracion') ? '<a class="nav-link link" href="'.$this->enlace('posConfiguracion').'" id="pos-configuracion" data-nav-level="submenu" data-nav-permission="posConfiguracion"><span class="sb-nav-link-icon"><i class="fas fa-sliders-h" aria-hidden="true"></i></span><span class="menu-text">Configuración del módulo</span></a>' : '';
+            $sistema = $this->puedeGestionarPos('configuracion') ? '<a class="nav-link link" href="'.$this->enlace('posConfiguracion').'" id="pos-configuracion" data-nav-level="submenu" data-nav-permission="posConfiguracion"><span class="sb-nav-link-icon"><i class="fas fa-sliders-h" aria-hidden="true"></i></span><span class="menu-text">ConfiguraciÃ³n del mÃ³dulo</span></a>' : '';
             if ($sistema !== '') $html .= $this->ramaPos('posSistema','Sistema','fa-tools',$sistema,'facturasRestaurante');
         }
         if ($this->volverEmpresarial) {
@@ -412,7 +422,7 @@ class DynamicNavbar {
         
         // Variables para WhatsApp
         $telefono_ws = "50489136844";
-        $mensaje_ws = "Hola ES MULTISERVICIOS, nos gustaría que nos puedan brindar asistencia técnica, muchas gracias.";
+        $mensaje_ws = "Hola ES MULTISERVICIOS, nos gustarÃ­a que nos puedan brindar asistencia tÃ©cnica, muchas gracias.";
         
         // Codificar mensaje para URL
         $mensaje_codificado = urlencode($mensaje_ws);

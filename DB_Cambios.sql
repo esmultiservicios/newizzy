@@ -2508,3 +2508,59 @@ PREPARE izzy_superior_stmt FROM @izzy_superior_ddl;
 EXECUTE izzy_superior_stmt;
 DEALLOCATE PREPARE izzy_superior_stmt;
 -- IZZY BLOQUE FIN producto-superior-conciliacion
+
+-- IZZY BLOQUE INICIO conexion-segura-cliente (solo DB_MAIN)
+CREATE TABLE IF NOT EXISTS izzy_soporte_operador (
+  usuario_id INT NOT NULL PRIMARY KEY, activo TINYINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS izzy_soporte_contacto (
+  cliente_id INT NOT NULL, base_cliente VARCHAR(64) NOT NULL, empresa_id INT NOT NULL, usuario_id INT NOT NULL,
+  canal ENUM('correo','whatsapp') NOT NULL, destino VARCHAR(254) NOT NULL,
+  conexion_id INT NULL, verificado_en DATETIME NOT NULL, autorizado_por INT NOT NULL, revocado_en DATETIME NULL,
+  PRIMARY KEY (cliente_id,base_cliente,empresa_id,usuario_id,canal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS izzy_soporte_concesion (
+  referencia CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  cliente_id INT NOT NULL, base_cliente VARCHAR(64) NOT NULL, empresa_id INT NOT NULL, usuario_id INT NOT NULL,
+  alcance ENUM('consulta','comentario_factura') NOT NULL, factor_verificado TINYINT NOT NULL DEFAULT 0,
+  verificador CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  vence_pin BIGINT UNSIGNED NOT NULL, intentos TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  operador_id INT NULL, consumido_en BIGINT UNSIGNED NULL, revocado_en BIGINT UNSIGNED NULL,
+  entrega_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, vence_entrega BIGINT UNSIGNED NULL,
+  sesion_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL, abre_en BIGINT UNSIGNED NULL,
+  vence_sesion BIGINT UNSIGNED NULL, cerrada_en BIGINT UNSIGNED NULL,
+  KEY idx_soporte_usuario (cliente_id,empresa_id,usuario_id,vence_pin)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+CREATE TABLE IF NOT EXISTS izzy_soporte_evento (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  referencia CHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, operador_id INT NULL,
+  evento VARCHAR(32) NOT NULL, objeto_id INT NULL, fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_soporte_evento_referencia (referencia,id),
+  CONSTRAINT fk_soporte_evento_concesion FOREIGN KEY (referencia) REFERENCES izzy_soporte_concesion(referencia)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
+
+-- Un diagnóstico con filas requiere conciliación autorizada. El bloque no reasigna códigos.
+SELECT codigo_cliente,COUNT(*) AS cantidad FROM server_customers
+WHERE codigo_cliente>0 GROUP BY codigo_cliente HAVING COUNT(*)>1;
+SET @izzy_soporte_codigo_ddl := IF(
+  EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+    AND TABLE_NAME='server_customers' AND INDEX_NAME='uq_izzy_soporte_codigo')
+  OR EXISTS (SELECT 1 FROM server_customers WHERE codigo_cliente>0 GROUP BY codigo_cliente HAVING COUNT(*)>1),
+  'SELECT 1', 'CREATE UNIQUE INDEX uq_izzy_soporte_codigo ON server_customers ((NULLIF(codigo_cliente,0)))');
+PREPARE izzy_soporte_stmt FROM @izzy_soporte_codigo_ddl;
+EXECUTE izzy_soporte_stmt;
+DEALLOCATE PREPARE izzy_soporte_stmt;
+-- IZZY BLOQUE FIN conexion-segura-cliente
+
+-- IZZY BLOQUE INICIO retirar-pin-soporte-legado (DB_MAIN y esquemas cliente)
+-- Ejecutar después de validar el nuevo acceso. Conserva las filas históricas sin el PIN reutilizable.
+SET @izzy_pin_legado_ddl := IF(EXISTS (
+    SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pin'
+), 'UPDATE pin SET pin=0,fecha_hora_fin=LEAST(fecha_hora_fin,NOW()) WHERE pin<>0 OR fecha_hora_fin>NOW()', 'SELECT 1');
+PREPARE izzy_pin_legado_stmt FROM @izzy_pin_legado_ddl;
+EXECUTE izzy_pin_legado_stmt;
+DEALLOCATE PREPARE izzy_pin_legado_stmt;
+-- IZZY BLOQUE FIN retirar-pin-soporte-legado

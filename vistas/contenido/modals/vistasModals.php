@@ -3098,7 +3098,6 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
             <div class="modal-body">
                 <form class="FormularioAjax" id="formColaboradores" action="" method="POST" data-form="" autocomplete="off" enctype="multipart/form-data">
                     <input type="hidden" id="colaborador_id" name="colaborador_id">
-                    <input type="hidden" id="main_db" name="main_db">
 
                     <div class="izzy-profile-summary d-none" id="izzy-profile-summary">
                         <span class="account-avatar" aria-hidden="true" id="izzy-profile-initials"></span><strong id="izzy-profile-name">Mi perfil</strong><span data-profile-protection class="account-pill" hidden></span><small id="izzy-profile-affiliation"></small><small id="izzy-profile-customer" hidden></small>
@@ -3106,32 +3105,10 @@ if (empty($_SESSION['csrf_api_cuenta'])) $_SESSION['csrf_api_cuenta']=bin2hex(ra
                         <button type="button" class="btn btn-secondary" data-account-password><i class="fas fa-key"></i> Cambiar contraseña</button>
                         <button type="button" class="btn btn-secondary" data-toggle="modal" data-target="#izzyAccountSecurity"><i class="fas fa-user-shield"></i> Seguridad de la cuenta</button>
                     </div>
-                    <!-- Sección de Datos de Seguridad -->
-                    <div class="card mb-3" id="datosClientes" style="display: none;">
-                        <div class="card-header bg-secondary text-white">
-                            <h5 class="mb-0">Credenciales de Seguridad</h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="form-row">
-                                <div class="col-md-6 form-group">
-                                    <label for="cliente_codigo_colaborador"><i class="fas fa-id-card mr-1"></i>Código de Cliente</label>
-                                    <input type="text" class="form-control" id="cliente_codigo_colaborador" name="cliente_codigo_colaborador" readonly>
-                                    <small class="form-text text-muted">Identificador único para soporte técnico</small>
-                                </div>
-                                <div class="col-md-6 form-group">
-                                    <label for="pin_colaborador"><i class="fas fa-key mr-1"></i>PIN de Verificación</label>
-                                    <div class="input-group">
-                                        <input type="text" class="form-control" id="pin_colaborador" name="pin_colaborador" readonly>
-                                        <div class="input-group-append">
-                                            <button class="btn btn-primary" type="button" id="generarPin">
-                                                <i class="fas fa-sync-alt"></i> Generar Nuevo PIN
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <small class="form-text text-muted">Código temporal válido por 5 minutos</small>
-                                </div>
-                            </div>
-                        </div>
+                    <div id="izzy-perfil-enlace-soporte" class="account-context" hidden>
+                        <span><i class="fas fa-id-card text-primary"></i> Código de cliente <strong data-perfil-codigo></strong></span>
+                        <button type="button" class="btn btn-primary" data-copiar-codigo><i class="fas fa-copy"></i> Copiar código</button>
+                        <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#izzySupportPinModal"><i class="fas fa-key"></i> PIN de soporte</button>
                     </div>
 
                     <!-- Sección de Información Básica -->
@@ -8199,37 +8176,71 @@ $izzyProductoMuestraPreparacion = ($izzyProducto['producto'] ?? '') === 'pos'
 </div>
 
 <?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
-<?php if (IzzySupportAccess::operatorId() !== null): ?>
 <?php $_SESSION['izzy_support_csrf'] ??= bin2hex(random_bytes(32)); ?>
-<div class="modal fade izzy-standard-modal izzy-standard-modal-md" id="izzySupportAccessModal" tabindex="-1" aria-labelledby="izzySupportAccessTitle" aria-hidden="true">
+<?php if (IzzySupportAccess::operatorId() !== null): ?>
+<div class="modal izzy-standard-modal izzy-standard-modal-md" id="izzySupportAccessModal" tabindex="-1" aria-labelledby="izzySupportAccessTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span>
-                    <div><h4 class="modal-title" id="izzySupportAccessTitle">Cambiar al perfil de un cliente</h4>
+                    <div><h4 class="modal-title" id="izzySupportAccessTitle">Conexión a Cliente</h4>
                     <p class="izzy-standard-subtitle">Acceso de soporte con autorización del cliente.</p></div>
                 </div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button>
             </div>
             <div class="modal-body">
-                <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Ingresa el código y el PIN que te compartió el cliente. Al confirmar, la sesión pasará al perfil de soporte del cliente.</p>
+                <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Ingresa el código del cliente y el PIN compartido por el usuario. El acceso se abrirá en una pestaña independiente.</p>
                 <form id="izzySupportAccessForm" method="post" autocomplete="off" action="<?= htmlspecialchars(SERVERURL.'ajax/cambiarPerfilClienteAjax.php', ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_support_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                     <div class="form-row">
-                        <div class="form-group col-sm-6"><label class="required" for="supportClientCode">Código del cliente</label><input id="supportClientCode" class="form-control" name="inputCliente" inputmode="numeric" maxlength="8" pattern="[0-9]{1,8}" required></div>
-                        <div class="form-group col-sm-6"><label class="required" for="supportClientPin">PIN temporal</label><input id="supportClientPin" class="form-control" name="inputPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" required></div>
+                        <div class="form-group col-sm-6"><label class="required" for="supportClientCode">Código del cliente</label><input id="supportClientCode" class="form-control" name="inputCliente" inputmode="numeric" maxlength="10" pattern="[1-9][0-9]{0,9}" required></div>
+                        <div class="form-group col-sm-6"><label class="required" for="supportClientPin">PIN temporal</label><input id="supportClientPin" class="form-control" name="inputPin" type="password" maxlength="23" autocapitalize="none" autocomplete="off" required></div>
                     </div>
                     <div class="form-group"><label class="required" for="supportCurrentPassword">Tu contraseña actual</label><input id="supportCurrentPassword" class="form-control" name="inputPassword" type="password" autocomplete="current-password" required></div>
-                    <div class="form-group" id="supportFactorGroup" hidden><label class="required" for="supportFactorCode" id="supportFactorLabel">Código de tu autenticador</label><input id="supportFactorCode" class="form-control" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled></div>
+                    <div class="form-group"><label for="supportFactorCode">Código de autenticador, si está habilitado</label><input id="supportFactorCode" class="form-control" name="izzy_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
                     <p id="supportAccessMessage" class="mb-0 text-danger" role="status"></p>
                 </form>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cancelar</button>
-                <button type="submit" form="izzySupportAccessForm" class="btn btn-primary"><i class="fas fa-exchange-alt mr-1" aria-hidden="true"></i> Cambiar perfil</button>
+                <button type="submit" form="izzySupportAccessForm" class="btn btn-primary"><i class="fas fa-exchange-alt mr-1" aria-hidden="true"></i> Abrir soporte</button>
             </div>
         </div>
     </div>
+</div>
+<?php endif; ?>
+
+<?php if (!IZZY_PUBLIC_DEMO && ($_SESSION['db_cliente'] ?? '') !== DB_MAIN): ?>
+<div class="modal izzy-standard-modal" id="izzySupportPinModal" tabindex="-1" aria-labelledby="izzySupportPinTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-key"></i></span>
+            <div><h4 class="modal-title" id="izzySupportPinTitle">PIN de soporte</h4>
+            <p class="izzy-standard-subtitle">Autoriza una sesión para tu empresa y tu usuario.</p></div></div>
+            <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
+        <div class="modal-body">
+            <p class="account-context">Código de cliente <strong data-perfil-codigo></strong>. El PIN vence en cinco minutos y se usa una sola vez.</p>
+            <form id="izzySupportPinForm" action="<?= htmlspecialchars(SERVERURL.'ajax/cambiarPerfilClienteAjax.php',ENT_QUOTES,'UTF-8') ?>" data-destino="<?= htmlspecialchars(SERVERURL.'core/soporte/index.php',ENT_QUOTES,'UTF-8') ?>" autocomplete="off">
+                <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_support_csrf'],ENT_QUOTES,'UTF-8') ?>">
+                <div class="form-group"><label class="required" for="izzyPinClave">Contraseña actual</label>
+                    <input class="form-control" id="izzyPinClave" type="password" name="clave" autocomplete="current-password" required></div>
+                <div class="form-group" data-pin-factor hidden><label class="required" for="izzyPinOtp">Código de autenticador</label>
+                    <input class="form-control" id="izzyPinOtp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
+                <div class="form-group"><label for="izzyPinAlcance">Permiso concedido</label><select class="form-control" id="izzyPinAlcance" name="alcance">
+                    <option value="consulta">Consultar facturas</option><option value="comentario_factura" disabled>Consultar y editar comentarios de facturas</option>
+                </select></div>
+                <div class="form-group" data-pin-entrega hidden><label for="izzyPinEntrega">Enviar una copia</label><select class="form-control" id="izzyPinEntrega" name="canal">
+                    <option value="">Solo mostrar en pantalla</option><option value="correo" disabled>Correo verificado</option><option value="whatsapp" disabled>WhatsApp autorizado</option>
+                </select></div>
+            </form>
+            <div class="account-context" data-pin-resultado hidden><span>PIN <strong data-pin-valor></strong></span>
+                <button type="button" class="btn btn-primary" data-pin-copiar><i class="fas fa-copy"></i> Copiar PIN</button></div>
+            <p data-pin-estado role="status" class="mb-0"></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-danger" data-pin-revocar><i class="fas fa-ban"></i> Revocar accesos</button>
+            <button type="submit" class="btn btn-success" form="izzySupportPinForm"><i class="fas fa-key"></i> Generar PIN</button>
+        </div>
+    </div></div>
 </div>
 <?php endif; ?>
 

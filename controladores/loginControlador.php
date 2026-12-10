@@ -14,19 +14,17 @@ if($peticionAjax){
 
 class loginControlador extends loginModel{
     
-    public function iniciar_sesion_controlador(?int $supportOperator = null) {
+    public function iniciar_sesion_controlador() {
         $username = is_string($_POST['inputEmail'] ?? null) ? mainModel::cleanString($_POST['inputEmail']) : '';
         $password = is_string($_POST['inputPassword'] ?? null) ? $_POST['inputPassword'] : '';
-        $inputCliente = isset($_POST['inputCliente']) ? mainModel::cleanString($_POST['inputCliente']) : "";
-        $inputPin = isset($_POST['inputPin']) ? mainModel::cleanString($_POST['inputPin']) : "";
+        if (isset($_POST['inputCliente']) || isset($_POST['inputPin'])) return json_encode(['', 'SupportDenied']);
 
         if ($password === '' || strlen($password) > 4096 || strlen($username) > 254) {
             return json_encode(['', 'ErrorS']);
         }
         $address = (string)($_SERVER['REMOTE_ADDR'] ?? '');
         try {
-            IzzyAuthRateLimit::consume($supportOperator === null ? $username : (string)$supportOperator,
-                $address, $supportOperator === null ? 'web' : 'support');
+            IzzyAuthRateLimit::consume($username,$address,'web');
         } catch (OverflowException) {
             return json_encode(['', 'ErrorS']);
         } catch (Throwable) {
@@ -34,7 +32,7 @@ class loginControlador extends loginModel{
             return json_encode(['', 'ErrorS']);
         }
 
-        if ($supportOperator === null && $this->validar_pago_pendiente_main_server_controlador() !== '1') {
+        if ($this->validar_pago_pendiente_main_server_controlador() !== '1') {
             return json_encode(['', 'ErrorS']);
         }
 
@@ -42,86 +40,15 @@ class loginControlador extends loginModel{
             $GLOBALS['db'] = $GLOBALS['DB_MAIN'];
         }
 
-        $operator = null;
-        if ($inputCliente !== '' || $inputPin !== '') {
-            require_once __DIR__.'/../core/IzzySupportAccess.php';
-            if ($supportOperator === null || $supportOperator !== IzzySupportAccess::operatorId() || $password === '') {
-                return json_encode(['', 'SupportDenied']);
-            }
-
-            $main = $this->connectionDBLocal(DB_MAIN);
-            $stmt = $main->prepare('SELECT users_id,password FROM users WHERE users_id=? AND estado=1
-                AND privilegio_id=1 AND empresa_id=1');
-            $stmt->bind_param('i', $supportOperator);
-            $stmt->execute();
-            $operator = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            if (!$operator || !IzzyPassword::verify($password, $operator['password'])) return json_encode(['', 'SupportDenied']);
-        }
-
-        $respuesta = false;
         $codigoCliente = "";
-        $pingInvalido = false;
-        $Consultacliente = false;
-        $mantenimiento = false;
         $consultaServeruser = null;
-        $datosPinSoporte = false;
 
-        if ($inputCliente !== "" && $inputPin !== "") {
-
-            if (!preg_match('/^[0-9]{1,8}$/D', $inputCliente) || !preg_match('/^[0-9]{1,6}$/D', $inputPin)) {
-                $pingInvalido = true;
-                $respuesta = false;
-
-            } else {
-                $datosPinSoporte = $this->validarPinSoporteClienteModelo((int)$inputCliente, (int)$inputPin);
-
-                if ($datosPinSoporte) {
-                    $Consultacliente = true;
-                    $respuesta = true;
-                    $codigoCliente = $datosPinSoporte['codigo_cliente'];
-
-                    $consultaServeruser = [
-                        "server_customers_id" => $datosPinSoporte['server_customers_id'],
-                        "clientes_id" => $datosPinSoporte['clientes_id'],
-                        "db" => $datosPinSoporte['db'],
-                        "codigo_cliente" => $datosPinSoporte['codigo_cliente'],
-                        "planes_id" => $datosPinSoporte['planes_id'],
-                        "sistema_id" => $datosPinSoporte['sistema_id'],
-                        "validar" => $datosPinSoporte['validar'],
-                        "estado" => $datosPinSoporte['estado']
-                    ];
-
-                    $GLOBALS['db'] = $datosPinSoporte['db'] === "" ? $GLOBALS['DB_MAIN'] : $datosPinSoporte['db'];
-
-                } else {
-                    $pingInvalido = true;
-                    $respuesta = false;
-                }
-            }
-
-        } else if ($inputCliente === "" && $inputPin === "") {
-
-            if ($username !== "") {
-                $respuesta = true;
-            } else {
-                $respuesta = false;
-            }
-
-        } else {
-            $respuesta = false;
-        }
-
-        if ($respuesta) {
-
-            if (!$Consultacliente) {
-                $resultServerUser = loginModel::obtener_server_customer_por_email_modelo($username);
-
-                if ($resultServerUser && $resultServerUser->num_rows > 0) {
-                    $consultaServeruser = $resultServerUser->fetch_assoc();
-                    $codigoCliente = $consultaServeruser['codigo_cliente'];
-                    $GLOBALS['db'] = $consultaServeruser['db'] === "" ? $GLOBALS['DB_MAIN'] : $consultaServeruser['db'];
-                }
+        if ($username !== '') {
+            $resultServerUser = loginModel::obtener_server_customer_por_email_modelo($username);
+            if ($resultServerUser && $resultServerUser->num_rows > 0) {
+                $consultaServeruser = $resultServerUser->fetch_assoc();
+                $codigoCliente = $consultaServeruser['codigo_cliente'];
+                $GLOBALS['db'] = $consultaServeruser['db'] === "" ? $GLOBALS['DB_MAIN'] : $consultaServeruser['db'];
             }
 
             if ($consultaServeruser) {
@@ -132,30 +59,20 @@ class loginControlador extends loginModel{
                     "db" => $GLOBALS['db'],
                 ];
 
-                if ($Consultacliente) {
-                    if ($GLOBALS['db'] === DB_MAIN) return json_encode(['', 'SupportDenied']);
-                    $result = $this->iniciar_sesion_soporte_modelo($GLOBALS['db'], (int)$consultaServeruser['server_customers_id']);
-                    if (!$result || $result->num_rows !== 1) return json_encode(['', 'SupportDenied']);
-                    $mantenimiento = true;
-                    $row = $result->fetch_assoc();
-                } else {
-                    $row = $this->iniciar_sesion_modelo($datosLogin);
-                }
+                $row = $this->iniciar_sesion_modelo($datosLogin);
 
                 if ($row) {
                     if (IZZY_PUBLIC_DEMO && ($GLOBALS['db'] !== DB_MAIN || (int)$row['users_id'] !== 1)) {
                         return json_encode(['', 'ErrorS']);
                     }
-                    $factorError = $this->verifyLoginFactors($row, $operator, $inputCliente, $inputPin);
+                    $factorError = $this->verifyLoginFactors($row);
                     if ($factorError !== null) {
                         if (str_ends_with($factorError, 'Invalid')) IzzySecurityEvents::record($GLOBALS['db'], (int)$row['users_id'], 'web_2fa_failed');
                         return json_encode($this->factorSetup ? ['', $factorError, $this->factorSetup] : ['', $factorError]);
                     }
 
-                    if (!$Consultacliente) {
-                        try { IzzyPassword::upgrade($GLOBALS['db'], $row, $password); }
-                        catch (Throwable) { error_log('IZZY: no se pudo actualizar el formato de una contraseña.'); }
-                    }
+                    try { IzzyPassword::upgrade($GLOBALS['db'], $row, $password); }
+                    catch (Throwable) { error_log('IZZY: no se pudo actualizar el formato de una contraseña.'); }
 
                     $fechaActual = date("Y-m-d");
                     $añoActual = date("Y");
@@ -181,7 +98,6 @@ class loginControlador extends loginModel{
 
                     if ($insertarBitacora && IzzyWebSession::rotate(time())) {
                         IzzyWebRegistry::logout();
-                        if ($Consultacliente) $_SESSION = [];
                         $_SESSION['izzy_session_rotated_at'] = time();
                         $_SESSION['izzy_factor_verified'] = $this->factorVerified;
                         $_SESSION['users_id_sd'] = $row['users_id'];
@@ -202,21 +118,13 @@ class loginControlador extends loginModel{
                         $_SESSION['izzy_last_activity'] = $_SESSION['session_time'];
                         $_SESSION['izzy_activity_csrf'] = bin2hex(random_bytes(32));
 
-                        if ($Consultacliente) {
-                            $_SESSION['server_customers_id'] = $consultaServeruser['server_customers_id'];
-                        } else {
-                            $_SESSION['server_customers_id'] = $row['server_customers_id'];
-                        }
+                        $_SESSION['server_customers_id'] = $row['server_customers_id'];
 
                         $resultPlanSistema = mainModel::getPlanSistema()->fetch_assoc();
                         $_SESSION['planes_id'] = $resultPlanSistema['plan_id'];
                         $_SESSION['planes_id_sistema'] = $resultPlanSistema['planes_id'];
 
-                        if ($mantenimiento) {
-                            $_SESSION['modo_soporte'] = "SI";
-                        } else {
-                            $_SESSION['modo_soporte'] = "NO";
-                        }
+                        $_SESSION['modo_soporte'] = "NO";
 
                         $_SESSION['db_cliente'] = $consultaServeruser['db'];
                         try { IzzyWebRegistry::register(); }
@@ -235,32 +143,29 @@ class loginControlador extends loginModel{
                            la capa global de interfaz para consultar/pagar.
                            ===================================================== */
                         $_SESSION['modo_solo_lectura_pago'] =
-                            $this->debe_activar_modo_solo_lectura_pago($mantenimiento, $consultaServeruser)
+                            $this->debe_activar_modo_solo_lectura_pago(false, $consultaServeruser)
                                 ? "SI"
                                 : "NO";
 
-                        IzzySecurityEvents::record($GLOBALS['db'], (int)$row['users_id'], $mantenimiento ? 'support_login' : 'web_login');
-                        if ($mantenimiento && $operator) IzzySecurityEvents::record(DB_MAIN, (int)$operator['users_id'], 'support_login');
-                        if (!$mantenimiento) {
-                            /* El aviso por correo nunca debe contaminar el JSON del login
-                               ni impedir la autenticación por errores SMTP/Graph. */
-                            register_shutdown_function(function () use ($row, $codigoCliente) {
-                                if (function_exists('fastcgi_finish_request')) {
-                                    fastcgi_finish_request();
+                        IzzySecurityEvents::record($GLOBALS['db'], (int)$row['users_id'], 'web_login');
+                        /* El aviso por correo nunca debe contaminar el JSON del login
+                           ni impedir la autenticación por errores SMTP/Graph. */
+                        register_shutdown_function(function () use ($row, $codigoCliente) {
+                            if (function_exists('fastcgi_finish_request')) {
+                                fastcgi_finish_request();
+                            }
+                            $nivelBuffer = ob_get_level();
+                            ob_start();
+                            try {
+                                $this->enviarCorreoInicioSesion($row, $codigoCliente);
+                            } catch (Throwable $errorCorreoLogin) {
+                                error_log('IZZY: no se pudo emitir la notificación de acceso.');
+                            } finally {
+                                while (ob_get_level() > $nivelBuffer) {
+                                    ob_end_clean();
                                 }
-                                $nivelBuffer = ob_get_level();
-                                ob_start();
-                                try {
-                                    $this->enviarCorreoInicioSesion($row, $codigoCliente);
-                                } catch (Throwable $errorCorreoLogin) {
-                                    error_log('IZZY: no se pudo emitir la notificación de acceso.');
-                                } finally {
-                                    while (ob_get_level() > $nivelBuffer) {
-                                        ob_end_clean();
-                                    }
-                                }
-                            });
-                        }
+                            }
+                        });
 
                         $result_consultaMenu = loginModel::getMenuAccesoLogin($row['privilegio_id']);
 
@@ -327,27 +232,17 @@ class loginControlador extends loginModel{
             }
 
         } else {
-            if ($pingInvalido) {
-                $datos = [
-                    0 => "",
-                    1 => "ErrorPinInvalido",
-                ];
-            } else {
-                $datos = [
-                    0 => "",
-                    1 => "ErrorVacio",
-                ];
-            }
+            $datos = ['', 'ErrorVacio'];
         }
 
-        if ($supportOperator === null && ($datos[1] ?? '') === 'ErrorC') $datos[1] = 'ErrorS';
+        if (($datos[1] ?? '') === 'ErrorC') $datos[1] = 'ErrorS';
         return json_encode($datos);
     }
 
     private ?array $factorSetup = null;
     private bool $factorVerified = false;
 
-    private function verifyLoginFactors(array $account, ?array $operator, string $client, string $pin): ?string
+    private function verifyLoginFactors(array $account): ?string
     {
         require_once __DIR__.'/../core/IzzyTwoFactor.php';
 
@@ -356,47 +251,20 @@ class loginControlador extends loginModel{
             $database = (string)$GLOBALS['db'];
             $target = (int)$account['users_id'];
             $targetEnabled = IzzyTwoFactor::state($main, $database, $target) !== null;
-            $actor = $operator ? (int)$operator['users_id'] : null;
-
-            if ($actor === null || ($database === DB_MAIN && $actor === $target)) {
-                unset($_SESSION['izzy_support_factor']);
-                if (!$targetEnabled) {
-                    $policy = IzzyTwoFactorPolicy::mode($main, $database, (int)$account['empresa_id']);
-                    if (!IzzyTwoFactorPolicy::applies($policy, (int)$account['privilegio_id'])) return null;
-                    return $this->enrollForPolicy($main, $database, $account);
-                }
-                unset($_SESSION['izzy_login_enrollment']);
-                $recovery = $_POST['izzy_recovery_code'] ?? '';
-                if ($actor === null && is_string($recovery) && $recovery !== '') {
-                    $this->factorVerified = IzzyRecoveryCodes::consume($main, $database, $target, $recovery);
-                    return $this->factorVerified ? null : 'TwoFactorInvalid';
-                }
-                $status = $this->checkLoginCode($main, $database, $target, 'izzy_otp', 'TwoFactor');
-                $this->factorVerified = $status === null;
-                return $status;
+            if (!$targetEnabled) {
+                $policy = IzzyTwoFactorPolicy::mode($main, $database, (int)$account['empresa_id']);
+                if (!IzzyTwoFactorPolicy::applies($policy, (int)$account['privilegio_id'])) return null;
+                return $this->enrollForPolicy($main, $database, $account);
             }
-
-            $actorEnabled = IzzyTwoFactor::state($main, DB_MAIN, $actor) !== null;
-            if (!$actorEnabled || !$targetEnabled) {
-                unset($_SESSION['izzy_support_factor']);
-                return 'SupportEnrollmentRequired';
+            unset($_SESSION['izzy_login_enrollment']);
+            $recovery = $_POST['izzy_recovery_code'] ?? '';
+            if (is_string($recovery) && $recovery !== '') {
+                $this->factorVerified = IzzyRecoveryCodes::consume($main, $database, $target, $recovery);
+                return $this->factorVerified ? null : 'TwoFactorInvalid';
             }
-            $scope = hash_hmac('sha256', json_encode([$actor, $database, $target, $client, $pin]), IzzyCrypto::signingKey('support') ?? SECRET_KEY);
-            $grant = $_SESSION['izzy_support_factor'] ?? [];
-            $hasGrant = ($grant['expires'] ?? 0) > time() && hash_equals($scope, $grant['scope'] ?? '');
-
-            if (!$hasGrant) {
-                unset($_SESSION['izzy_support_factor']);
-                $status = $this->checkLoginCode($main, DB_MAIN, $actor, 'izzy_otp', 'TwoFactor');
-                if ($status !== null) return $status;
-                $_SESSION['izzy_support_factor'] = ['scope'=>$scope, 'expires'=>time()+90];
-            }
-            $status = $this->checkLoginCode($main, $database, $target, 'izzy_support_otp', 'SupportFactor');
-            if ($status !== null) return $status;
-
-            unset($_SESSION['izzy_support_factor']);
-            $this->factorVerified = true;
-            return null;
+            $status = $this->checkLoginCode($main, $database, $target, 'izzy_otp', 'TwoFactor');
+            $this->factorVerified = $status === null;
+            return $status;
         } catch (Throwable $error) {
             unset($_SESSION['izzy_support_factor']);
             error_log('IZZY 2FA: fallo al comprobar acceso ('.get_class($error).' '.$error->getCode().')');
@@ -438,101 +306,6 @@ class loginControlador extends loginModel{
         $code = $_POST[$field] ?? '';
         if (!is_string($code) || $code === '') return $status.'Required';
         return IzzyTwoFactor::verify($main, $database, $user, $code) ? null : $status.'Invalid';
-    }
-
-    private function validarPinSoporteClienteModelo($codigoCliente, $pin) {
-        try {
-            $mysqli = mainModel::connectionDBLocal(DB_MAIN);
-
-            $query = "SELECT 
-                            sc.server_customers_id,
-                            sc.clientes_id,
-                            sc.codigo_cliente,
-                            sc.db,
-                            sc.planes_id,
-                            sc.sistema_id,
-                            sc.validar,
-                            sc.estado
-                      FROM pin p
-                      INNER JOIN server_customers sc
-                            ON sc.server_customers_id = p.server_customers_id
-                            AND sc.codigo_cliente = p.codigo_cliente
-                      WHERE p.codigo_cliente = ?
-                      AND p.pin = ?
-                      AND p.fecha_hora_inicio <= NOW()
-                      AND p.fecha_hora_fin > NOW()
-                      AND sc.estado = 1 AND sc.sistema_id = 1 AND sc.db_imported = 1
-                      LIMIT 1";
-
-            $stmt = $mysqli->prepare($query);
-
-            if (!$stmt) {
-                error_log("Error validarPinSoporteClienteModelo prepare: " . $mysqli->error);
-                return false;
-            }
-
-            $stmt->bind_param("ii", $codigoCliente, $pin);
-
-            if (!$stmt->execute()) {
-                error_log("Error validarPinSoporteClienteModelo execute: " . $stmt->error);
-                $stmt->close();
-                $mysqli->close();
-                return false;
-            }
-
-            $result = $stmt->get_result();
-
-            if ($result->num_rows <= 0) {
-                $stmt->close();
-                $mysqli->close();
-                return false;
-            }
-
-            $data = $result->fetch_assoc();
-
-            $stmt->close();
-            $mysqli->close();
-
-            return $data;
-
-        } catch (Throwable $e) {
-            error_log("Error validarPinSoporteClienteModelo: " . $e->getMessage());
-            return false;
-        }
-    }
-
-    private function invalidarPinSoporteClienteModelo($serverCustomersId, $codigoCliente, $pin) {
-        try {
-            $mysqli = mainModel::connectionDBLocal(DB_MAIN);
-
-            $fechaActual = date("Y-m-d H:i:s");
-
-            $query = "UPDATE pin
-                      SET fecha_hora_fin = ?
-                      WHERE server_customers_id = ?
-                      AND codigo_cliente = ?
-                      AND pin = ?
-                      AND fecha_hora_fin > NOW()";
-
-            $stmt = $mysqli->prepare($query);
-
-            if (!$stmt) {
-                error_log("Error invalidarPinSoporteClienteModelo prepare: " . $mysqli->error);
-                return false;
-            }
-
-            $stmt->bind_param("siii", $fechaActual, $serverCustomersId, $codigoCliente, $pin);
-            $result = $stmt->execute();
-
-            $stmt->close();
-            $mysqli->close();
-
-            return $result;
-
-        } catch (Throwable $e) {
-            error_log("Error invalidarPinSoporteClienteModelo: " . $e->getMessage());
-            return false;
-        }
     }
 
     private function obtenerNombreSistemaCorreo() {

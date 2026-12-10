@@ -614,7 +614,6 @@ function obtenerProgramaPuntosAsync() {
 }
 
 // LLAMAMOS EL MÉTODO QUE IDENTIFICA EL USUARIO QUE HA INICIADO SESIÓN
-getUserSessionStart();
 // LLAMAMOS LOS MÉTODOS CORRESPONDIENTES A LOS MENÚS
 // getImagenHeader();
 if (!document.body.classList.contains('izzy-experiencia-pos')) {
@@ -1653,23 +1652,6 @@ function getPrivilegioTipoUsuario() {
     return izzyPermisosVista?.type || null;
 }
 //FIN MENUS
-
-//INICIO OBTETNER EL NOMBRE DE USUARIO QUE INICIO SESIÓN
-function getUserSessionStart() {
-    var url = '<?php echo SERVERURL;?>core/getUserSession.php';
-
-    $.ajax({
-        type: "POST",
-        url: url,
-        dataType: 'json',
-        data: {formato: 'navbar'},
-        success: function (data) {
-            if (data.nombre) $('#user_session, #izzy-user-menu-display-name').text(data.nombre);
-            $('#izzy-user-role').text(data.rol || '').prop('hidden', !data.rol);
-        }
-    });
-}
-//FIN OBTETNER EL NOMBRE DE USUARIO QUE INICIO SESIÓN
 
 //INICIO VALORES PARA DATATABLE
 //INICIO IDIOMA
@@ -3592,7 +3574,6 @@ function modal_colaboradores() {
     $('#formColaboradores #buscar_colaborador_empresa').show();
     $('#formColaboradores #estado_colaboradores').hide();
 
-    $('#formColaboradores #datosClientes').hide();
     $('#formColaboradores #estado_colaborador').hide();
 
     $('#formColaboradores #proceso_colaboradores').val("Registro");
@@ -3849,247 +3830,6 @@ $('#formAsistencia #asistencia_empleado').on('change', function() {
 
 //FIN MARCAR ASISTENCIA
 
-// Función para cargar código de cliente y PIN - Versión Final
-async function cargarDatosCliente() {
-    if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
-    try {
-        const response = await $.ajax({
-            url: '<?php echo SERVERURL; ?>core/getCodigoCliente.php',
-            type: 'POST',
-            dataType: 'json'
-        });
-
-        // Ocultar/mostrar elementos según si es DB_MAIN
-        if (response.is_main_db) {
-            // Si es la base de datos principal, ocultamos todo relacionado con PIN
-            $('#badge-codigo-cliente').addClass('d-none');
-            $('#ver-pin-usuario').addClass('d-none');
-            return null;
-        }
-
-        // Validación del código de cliente para bases de datos no principales
-        if (response.success && response.codigo_cliente && !isNaN(response.codigo_cliente)) {
-            const codigo = String(response.codigo_cliente).trim();
-            
-            // Actualizar UI del código de cliente
-            $('#badge-codigo-cliente')
-                .text('CLIENTE: ' + codigo)
-                .removeClass('d-none bg-secondary bg-danger')
-                .addClass('bg-primary');
-            
-            // Mostrar opción de PIN y cargarlo
-            $('#ver-pin-usuario').removeClass('d-none');
-            await cargarPinCliente(codigo, false);
-            
-            return codigo;
-        } else {
-            // Manejar caso cuando no hay código de cliente válido
-            $('#badge-codigo-cliente')
-                .text('Sin código')
-                .removeClass('bg-primary d-none')
-                .addClass('bg-warning');
-                
-            $('#ver-pin-usuario').addClass('d-none');
-            
-            throw new Error(response.error || 'Código de cliente no disponible para esta base de datos');
-        }
-    } catch (error) {        
-        $('#ver-pin-usuario').addClass('d-none');
-        $('#badge-codigo-cliente')
-            .text('Error')
-            .removeClass('d-none bg-primary')
-            .addClass('bg-danger');
-            
-        mostrarErrorCliente(error.message || 'Error al cargar datos del cliente');
-        return null;
-    }
-}
-
-// Función para cargar/actualizar el PIN - Versión Final
-async function cargarPinCliente(codigoCliente, generateNew = false) {
-    // Validación robusta del código de cliente
-    if (!codigoCliente || isNaN(codigoCliente)) {
-        mostrarErrorBadgePin('Código inválido');
-        return null;
-    }
-
-    try {
-        const response = await $.ajax({
-            url: '<?php echo SERVERURL;?>core/generarPinCliente.php',
-            type: 'POST',
-            data: {
-                codigoCliente: codigoCliente,
-                generateNew: generateNew ? 1 : 0
-            },
-            dataType: 'json'
-        });
-
-        if (response.success && response.pin) {
-            const pin = String(response.pin);
-            actualizarUIPin(pin);
-            return pin;
-        } else {
-            throw new Error(response.error || 'PIN no generado');
-        }
-    } catch (error) {        
-        mostrarErrorBadgePin(error.message);
-        return null;
-    }
-}
-
-// Helper para actualizar la UI del PIN
-function actualizarUIPin(pin) {
-    $('#badge-pin-cliente')
-        .text(pin.slice(-4) + '...')
-        .removeClass('bg-danger d-none')
-        .addClass('bg-info');
-        
-    $('#ver-pin-usuario').attr('data-content', `
-        <div class="pin-popover-content">
-            <div class="pin-header">
-                <i class="fas fa-lock mr-2"></i>
-                <span>Tu PIN de acceso</span>
-            </div>
-            <div class="pin-value">${pin}</div>
-            <div class="pin-footer">
-                <small class="text-muted">Válido por 5 minutos</small>
-                <button class="btn btn-sm btn-outline-primary btn-regenerate-pin mt-2">
-                    <i class="fas fa-sync-alt mr-1"></i> Regenerar
-                </button>
-            </div>
-        </div>
-    `);
-}
-
-// Helper para mostrar errores en el badge del PIN
-function mostrarErrorBadgePin(mensaje) {
-    $('#badge-pin-cliente')
-        .text('Error')
-        .removeClass('bg-info')
-        .addClass('bg-danger');
-        
-    if (mensaje) {        
-        mostrarErrorCliente(mensaje);
-    }
-}
-
-// Mostrar error con notificación
-function mostrarErrorCliente(mensaje) {
-    showNotify("error", "Error", mensaje);
-}
-
-// Inicializar popover
-function inicializarPopoverPIN() {
-    $('#ver-pin-usuario').popover({
-        html: true,
-        placement: 'right',
-        trigger: 'click',
-        container: 'body',
-        template: `
-            <div class="popover pin-popover" role="tooltip">
-                <div class="popover-arrow"></div>
-                <div class="popover-body"></div>
-            </div>
-        `
-    });
-    
-    // Cerrar popover al hacer clic fuera
-    $(document).on('click', function(e) {
-        if ($(e.target).data('toggle') !== 'popover'
-            && $(e.target).parents('[data-toggle="popover"]').length === 0
-            && $(e.target).parents('.popover.in').length === 0) { 
-            $('#ver-pin-usuario').popover('hide');
-        }
-    });
-    
-    // Manejar regeneración de PIN desde el popover
-    $(document).on('click', '.btn-regenerate-pin', async function() {
-        const codigoCliente = $('#badge-codigo-cliente').text().replace('CLIENTE: ', '');
-        if (codigoCliente) {
-            await cargarPinCliente(codigoCliente, true);
-            $('#ver-pin-usuario').popover('hide');
-            showNotify("success", "PIN actualizado", "Se ha generado un nuevo PIN");
-        }
-    });
-}
-
-// GENERAR PIN - Versión Final
-async function generatePin(generateNew) {
-    const codigoCliente = $('#formColaboradores #cliente_codigo_colaborador').val();
-    const main_db = $('#formColaboradores #main_db').val();
-
-    // No generar PIN si es la base de datos principal
-    if (main_db === "true") {
-        return;
-    }
-
-    // Validación estricta para bases de datos no principales
-    if (!codigoCliente || isNaN(codigoCliente)) {
-        showNotify("error", "Error", "Código de cliente no válido");
-        return;
-    }
-
-    try {
-        const response = await $.ajax({
-            url: '<?php echo SERVERURL; ?>core/generarPinCliente.php',
-            type: 'POST',
-            data: {
-                codigoCliente: codigoCliente,
-                generateNew: generateNew
-            },
-            dataType: 'json'
-        });
-
-        // Verificación robusta de la respuesta
-        if (response && response.pin !== undefined && response.pin !== null) {
-            const pinDisplay = String(response.pin);
-            
-            // Actualizar UI
-            $('#formColaboradores #pin_colaborador').val(pinDisplay);
-            actualizarUIPin(pinDisplay);
-            
-            showNotify("success", "PIN generado", "Se ha creado un nuevo PIN");
-        } else {
-            throw new Error(response.error || 'No se recibió un PIN válido del servidor');
-        }
-    } catch (error) {        
-        mostrarErrorBadgePin(error.message);
-        showNotify("error", "Error de conexión", "No se pudo generar el PIN");
-    }
-}
-
-// CONSULTAR CÓDIGO DE CLIENTE - Versión Final
-async function getCodigoCliente() {
-    if (<?= json_encode(IZZY_PUBLIC_DEMO) ?>) return;
-    try {
-        const response = await $.ajax({
-            url: '<?php echo SERVERURL; ?>core/getCodigoCliente.php',
-            type: 'POST',
-            dataType: 'json'
-        });
-
-        // Asignar valores con validación
-        const codigoCliente = response.codigo_cliente || '';
-        $('#formColaboradores #cliente_codigo_colaborador').val(codigoCliente); 
-        $('#formColaboradores #main_db').val(response.is_main_db);
-
-        // Mostrar/ocultar sección de PIN según el tipo de DB
-        if (response.is_main_db) {
-            $('#formColaboradores #datosClientes').hide();
-            $('#badge-codigo-cliente').addClass('d-none');
-        } else {
-            $('#formColaboradores #datosClientes').show();
-            
-            // Generar PIN solo si hay código de cliente válido
-            if (response.success && codigoCliente && !isNaN(codigoCliente)) {
-                await generatePin(0);
-            }
-        }
-    } catch (error) {
-        
-    }
-}
-
 // MODIFICAR PERFIL USUARIO SISTEMA - Versión Final
 $('#modal_registrar_colaboradores').on('hidden.bs.modal', function() {
     $(this).removeClass('izzy-profile-modal');
@@ -4106,7 +3846,7 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
     try {
         const [valores] = await Promise.all([
             $.ajax({url: '<?php echo SERVERURL;?>core/editarColaboradoresUsuario.php', type: 'POST', dataType: 'json'}),
-            getCodigoCliente(), getPuestoColaboradores(), getEmpresaColaboradores()
+            getPuestoColaboradores(), getEmpresaColaboradores()
         ]);
         $('#izzy-colaborador-modal-title').text('Mi perfil');
         $('#estado_colaboradores').hide();
@@ -4162,44 +3902,6 @@ $('#modificar_perfil_usuario_sistema').on('click', async function(e) {
     } finally {
         $trigger.removeAttr('aria-busy');
     }
-});
-
-// Evento para regenerar PIN desde botón
-$(document).on('click', '#regenerar-pin', async function() {
-    const codigoCliente = $('#badge-codigo-cliente').text().replace('CLIENTE: ', '');
-    if (codigoCliente) {
-        await cargarPinCliente(codigoCliente, true);
-        showNotify("success", "PIN actualizado", "Se ha generado un nuevo PIN");
-    }
-});
-
-// Evento para mostrar modal del PIN
-$(document).on('click', '#ver-pin-usuario', function(e) {
-    e.preventDefault();
-    $('#pinModal').modal('show');
-});
-
-// Inicialización al cargar la página
-$(document).ready(function() {
-    inicializarPopoverPIN();
-    cargarDatosCliente();
-    
-    // Actualizar PIN periódicamente (cada minuto) solo si no es DB_MAIN
-    setInterval(async function() {
-        const main_db = $('#formColaboradores #main_db').val();
-        if (main_db === "true") return;
-        
-        const codigoCliente = $('#badge-codigo-cliente').text().replace('CLIENTE: ', '');
-        if (codigoCliente) {
-            await cargarPinCliente(codigoCliente, false);
-        }
-    }, 60000);
-    
-    // Evento para botón Generar PIN
-    $('#generarPin').on('click', function(event) {
-        event.preventDefault();
-        generatePin(1);
-    });
 });
 
 function getImagenHeaderConsulta(callback) {
@@ -17474,62 +17176,7 @@ function esc(v) {
 })();
 </script>
 
-<script>
-(() => {
-    const $form = $('#izzySupportAccessForm');
-    if (!$form.length) return;
-    const $modal = $('#izzySupportAccessModal');
-    const $code = $('#supportFactorCode');
-    const $message = $('#supportAccessMessage');
-    const $submit = $('[form="izzySupportAccessForm"]');
-    let busy = false;
-    let challenged = false;
-    const messages = {
-        SupportDenied: 'Verifica tu contraseña y que tu cuenta tenga permisos de soporte.',
-        SupportEnrollmentRequired: 'Configura la verificación en dos pasos para el operador y para la cuenta autorizada del cliente antes de cambiar de perfil.',
-        ErrorPinInvalido: 'El código o el PIN del cliente no coincide o ya venció.',
-        ErrorVacio: 'Completa el código del cliente, el PIN y tu contraseña.',
-        ErrorS: 'La cuenta de soporte del cliente no está disponible.',
-        TwoFactorUnavailable: 'No se pudo comprobar el autenticador.'
-    };
-
-    $modal.on('hide.bs.modal', event => { if (busy) event.preventDefault(); })
-        .on('hidden.bs.modal', () => {
-            if (challenged) $.post($form.attr('action'), {action:'cancel', csrf:$form.find('[name=csrf]').val()});
-            challenged = false;
-            $form[0].reset();
-            $code.prop({disabled:true, required:false}).removeAttr('name');
-            $('#supportFactorGroup').prop('hidden', true);
-            $message.empty();
-        });
-    $form.on('submit', async event => {
-        event.preventDefault();
-        if (busy || !$form[0].reportValidity()) return;
-        busy = true;
-        $submit.prop('disabled', true);
-        $message.empty();
-        try {
-            const [url, status] = await $.ajax({url:$form.attr('action'), method:'POST', dataType:'json', data:$form.serialize()});
-            if (url) return window.location.assign(url);
-            if (/^(TwoFactor|SupportFactor)(Required|Invalid)$/.test(status)) {
-                challenged = true;
-                const target = status.startsWith('SupportFactor');
-                $('#supportFactorLabel').text(target ? 'Código del autenticador de la cuenta de soporte' : 'Código de tu autenticador');
-                $('#supportFactorGroup').prop('hidden', false);
-                $code.val('').attr('name', target ? 'izzy_support_otp' : 'izzy_otp').prop({disabled:false, required:true}).trigger('focus');
-                if (status.endsWith('Invalid')) $message.text('El código no es válido. Usa un código vigente.');
-            } else {
-                $message.text(messages[status] || 'No se pudo abrir el perfil del cliente.');
-            }
-        } catch (error) {
-            $message.text(error.status === 403 ? messages.SupportDenied : 'No se pudo verificar el acceso. Inténtalo de nuevo.');
-        } finally {
-            busy = false;
-            $submit.prop('disabled', false);
-        }
-    });
-})();
-</script>
+<script src="<?= htmlspecialchars(SERVERURL,ENT_QUOTES,'UTF-8') ?>ajax/js/conexionCliente.js" defer></script>
 
 <script>
 function confirmarAccionCuenta(title, text, action = 'Descartar') {

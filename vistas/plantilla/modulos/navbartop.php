@@ -1,3 +1,9 @@
+<?php
+$identidadNavbar = (new mainModel())->identidadNavbar();
+$nombreNavbar = htmlspecialchars(trim((string)($identidadNavbar['nombre'] ?? '')), ENT_QUOTES, 'UTF-8');
+$empresaNavbar = htmlspecialchars(trim((string)($identidadNavbar['empresa'] ?? '')), ENT_QUOTES, 'UTF-8');
+$rolNavbar = htmlspecialchars(trim((string)($identidadNavbar['rol'] ?? '')), ENT_QUOTES, 'UTF-8');
+?>
 <nav class="sb-topnav navbar izzy-topbar nav-loading" aria-label="Barra superior">
   <div class="navbar-brand">
     <a href="<?= htmlspecialchars($izzyRutaOperativa('dashboard'), ENT_QUOTES, 'UTF-8') ?>">
@@ -97,31 +103,28 @@
     </li>
     <li class="nav-item dropdown izzy-account-nav">
       <?php $izzyDemoPosition = 'navbar'; require __DIR__.'/indicadorDemo.php'; ?>
-      <button type="button" class="izzy-top-control" id="userDropdown" title="Mi cuenta" aria-label="Mi cuenta"
+      <button type="button" class="izzy-top-control" id="userDropdown" title="<?= $nombreNavbar ?: 'Mi cuenta' ?>" aria-label="<?= $nombreNavbar ?: 'Mi cuenta' ?>"
               aria-controls="izzy-user-panel" aria-expanded="false">
-        <span class="izzy-user-avatar"><i class="fas fa-building" aria-hidden="true"></i></span><span id="user_session" class="izzy-user-name"></span><i class="fas fa-angle-down izzy-user-chevron" aria-hidden="true"></i>
+        <span class="izzy-user-avatar"><i class="fas fa-building" aria-hidden="true"></i></span><span id="user_session" class="izzy-user-name"><?= $nombreNavbar ?></span><i class="fas fa-angle-down izzy-user-chevron" aria-hidden="true"></i>
       </button>
       <div id="izzy-user-panel" class="izzy-top-panel izzy-user-panel" aria-labelledby="userDropdown" hidden>
         <div class="izzy-user-panel-heading">
           <span class="izzy-user-panel-avatar"><i class="fas fa-building" aria-hidden="true"></i></span>
           <div class="izzy-user-panel-identity">
-            <strong id="izzy-user-menu-display-name">Mi empresa</strong>
+            <strong id="izzy-user-menu-display-name"><?= $nombreNavbar ?: 'Datos de cuenta no disponibles' ?></strong>
             <?php $izzyDemoPosition = 'menu'; require __DIR__.'/indicadorDemo.php'; ?>
-            <small>Mi cuenta</small>
+            <?php if ($empresaNavbar !== ''): ?><small id="izzy-user-empresa"><?= $empresaNavbar ?></small><?php endif; ?>
           </div>
-          <span id="izzy-user-role" class="account-pill account-pill--info" hidden></span>
+          <span id="izzy-user-role" class="account-pill account-pill--info"<?= $rolNavbar === '' ? ' hidden' : '' ?>><?= $rolNavbar ?></span>
         </div>
         <a class="dropdown-item izzy-account-action" href="#" id="cambiar_contraseña_usuarios_sistema"><i class="fas fa-key izzy-account-icon izzy-account-icon-key"></i> Modificar Contraseña</a>
         <a href="#izzyAccountSecurity" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>
-        <a class="dropdown-item izzy-account-action" href="#" id="modificar_perfil_usuario_sistema"><i class="fas fa-id-card izzy-account-icon izzy-account-icon-profile"></i> Mi Perfil<?php if (!IZZY_PUBLIC_DEMO): ?><span id="badge-codigo-cliente" class="badge bg-primary ml-2"></span><?php endif; ?></a>
+        <a class="dropdown-item izzy-account-action" href="#" id="modificar_perfil_usuario_sistema"><i class="fas fa-id-card izzy-account-icon izzy-account-icon-profile"></i> Mi Perfil</a>
         <?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
         <?php if (IzzySupportAccess::operatorId() !== null): ?>
-        <button type="button" class="dropdown-item izzy-account-action" data-toggle="modal" data-target="#izzySupportAccessModal"><i class="fas fa-user-shield izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Cambiar al perfil de un cliente</button>
+        <button type="button" class="dropdown-item izzy-account-action" data-toggle="modal" data-target="#izzySupportAccessModal"><i class="fas fa-user-shield izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Conexión a Cliente</button>
         <?php endif; ?>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-mi-cuenta-api" style="display:none"><i class="fas fa-plug izzy-account-icon izzy-account-icon-api"></i> Integraciones API</a>
-        <?php if (!IZZY_PUBLIC_DEMO): ?>
-        <a class="dropdown-item izzy-account-action" href="#" id="ver-pin-usuario" data-toggle="popover"><i class="fas fa-lock izzy-account-icon izzy-account-icon-pin"></i> Ver mi PIN<span id="badge-pin-cliente" class="badge bg-info ml-2"></span></a>
-        <?php endif; ?>
         <div class="dropdown-divider"></div>
         <a class="dropdown-item d-flex align-items-center izzy-account-action" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>DetallesFacturacion/"><i class="fas fa-file-invoice izzy-account-icon izzy-account-icon-billing"></i><span class="flex-grow-1 ml-2">Detalles de Facturación</span><span id="izzy-estado-cuenta-facturacion" class="badge badge-warning ml-2" style="display:none;"></span><span id="badge-facturas-pendientes-dropdown" class="badge bg-danger" style="display:none;">0</span></a>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-open-help-center"><i class="fas fa-question-circle izzy-account-icon izzy-account-icon-help"></i> Centro de Ayuda</a>

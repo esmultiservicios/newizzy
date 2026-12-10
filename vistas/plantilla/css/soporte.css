@@ -1,0 +1,13 @@
+body { min-height: 100vh; display: flex; flex-direction: column; background: #f2f6fc; color: #102b40; }
+.izzy-soporte-barra, footer { background: #102b40; color: #fff; padding: 1rem; }
+.izzy-soporte-barra { display: flex; align-items: center; gap: 1rem; }
+.izzy-soporte-barra img { width: 84px; background: #fff; border-radius: 8px; padding: 4px; }
+.izzy-soporte-panel { background: #fff; border: 1px solid #dce5ef; border-radius: 12px; padding: 1rem; }
+.izzy-soporte-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+h1 { font-size: clamp(1.25rem, 3vw, 1.75rem); margin-top: .5rem; }
+h2 { font-size: 1.15rem; }
+.izzy-soporte-factura { border-top: 1px solid #dce5ef; overflow-wrap: anywhere; }
+.izzy-soporte-factura summary { cursor: pointer; padding: .75rem 0; }
+.izzy-soporte-factura summary span { display: inline-block; margin-inline-start: .75rem; }
+.btn { min-height: 44px; }
+footer { margin-top: auto; }

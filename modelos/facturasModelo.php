@@ -1046,9 +1046,9 @@ class facturasModelo extends mainModel{
         return $row;
     }
 
-    protected function actualizar_comentario_factura_modelo($datos) {
-        $cn = mainModel::connection();
-        $cn->begin_transaction();
+    public function actualizar_comentario_factura_modelo($datos, ?mysqli $conexion = null) {
+        $cn = $conexion ?? mainModel::connection();
+        if (!$conexion) $cn->begin_transaction();
 
         try {
             $facturas_id = (int)$datos['facturas_id'];
@@ -1096,7 +1096,7 @@ class facturasModelo extends mainModel{
             }
             $stmtAudit->close();
 
-            $cn->commit();
+            if (!$conexion) $cn->commit();
             return [
                 'ok' => true,
                 'numero' => $factura['number'] ?? $facturas_id,
@@ -1104,6 +1104,7 @@ class facturasModelo extends mainModel{
                 'comentario_nuevo' => $comentario_nuevo
             ];
         } catch (Throwable $e) {
+            if ($conexion) throw $e;
             $cn->rollback();
             return ['ok' => false, 'mensaje' => $e->getMessage()];
         }

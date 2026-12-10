@@ -1,8 +1,17 @@
 # NEWIZZY
 
-## Sistema IZZY 7.2.0
+## Sistema IZZY 7.3.0
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
+
+### Conexión a Cliente
+
+- Aplique el bloque `conexion-segura-cliente (solo DB_MAIN)` en la base central de la instalación. Compruebe el diagnóstico de códigos duplicados y la existencia de `uq_izzy_soporte_codigo`. Si hay duplicados, resuélvalos con autorización administrativa y repita el bloque. Los códigos ambiguos quedan bloqueados en soporte hasta quedar conciliados.
+- Habilite expresamente los administradores activos de la empresa central en `izzy_soporte_operador`. Configure `IZZY_CRYPTO_KEY` en el entorno privado. La plantilla cliente conserva el esquema comercial. Sus altas nuevas no necesitan una tabla de PIN de soporte.
+- Desde Mi perfil, el usuario consulta y copia su código y pide un PIN de cinco minutos. Puede delegar consulta de facturas o, con permisos efectivos, añadir la edición del comentario de una factura emitida. El operador usa el mismo modal desde Sistema o Navbar Top. La nueva pestaña usa un acceso independiente de hasta 30 minutos y puede finalizarlo sin cerrar su sesión principal. El usuario puede revocar sus accesos desde Mi perfil.
+- El envío opcional requiere un destino previamente verificado, autorizado y vigente en `izzy_soporte_contacto`, identificado por cliente, base, empresa y usuario. Para correo se exige coincidencia con la cuenta actual y un remitente institucional configurado. Para WhatsApp configure una conexión ZYNKO activa con `izzy_support_delivery`, `database` y `company` en sus parámetros. Use solo canales autorizados para credenciales de un solo uso. El PIN siempre se presenta localmente tras generarlo, incluso si el envío falla.
+- Tras respaldar los esquemas y validar el flujo nuevo, ejecute `retirar-pin-soporte-legado (DB_MAIN y esquemas cliente)` allí donde se replicó el PIN anterior. El bloque invalida y elimina el valor histórico del PIN manteniendo las demás columnas. La restauración de un respaldo requiere reaplicar la invalidación antes de habilitar el acceso.
+- La seguridad general de APIs queda para su siguiente fase. Mantenga pendientes la validación explícita de sesión DB_MAIN en el panel central, el alcance por empresa dentro de un esquema compartido y el retiro y rotación de la credencial de divisas identificada en la auditoría.
 
 ### Facturación interna de servicios · CAMI y ZYNKO
 

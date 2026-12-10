@@ -23,20 +23,6 @@
             }
         }
 
-        protected function iniciar_sesion_soporte_modelo(string $database, int $customer): mysqli_result {
-            $db = $this->connectionDBLocal($database);
-            $stmt = $db->prepare("SELECT u.*, tu.nombre cuentaTipo, c.identidad
-                FROM users u JOIN tipo_user tu ON tu.tipo_user_id=u.tipo_user_id
-                JOIN colaboradores c ON c.colaboradores_id=u.colaboradores_id
-                WHERE BINARY u.username='admin' AND u.privilegio_id=1 AND u.estado=1 AND u.server_customers_id=?
-                LIMIT 2");
-            $stmt->bind_param('i', $customer);
-            $stmt->execute();
-            $result = $stmt->get_result();
-            $stmt->close();
-            return $result;
-        }
-
         protected function obtener_server_customer_por_email_modelo($username){
             $mysqli_main = mainModel::connect_mysqli_main_server();
 

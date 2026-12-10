@@ -562,6 +562,19 @@ final class IzzyExternalProviderService {
         return $match;
     }
 
+    public function enviarPinSoporte(int $id,string $base,int $empresa,string $telefono,string $referencia,string $pin): bool
+    {
+        $connection = $this->zynkoConnection($id);
+        $scope = json_decode($connection['configuracion_json'],true)['izzy_support_delivery'] ?? [];
+        if (($scope['database'] ?? null) !== $base || ($scope['company'] ?? null) !== $empresa) return false;
+        $numeros = self::testRecipients($telefono,'single');
+        $canales = $this->zynkoTransport($connection,'v1/channels');
+        if (!$canales['ok'] || empty($canales['canal']['canal_detectado'])) return false;
+        $payload = json_encode(['channel_id'=>(int)$canales['canal']['canal_id'],'to'=>$numeros[0],
+            'message'=>'Tu PIN de soporte IZZY es '.$pin.'. Vence en cinco minutos.'],JSON_THROW_ON_ERROR);
+        return $this->zynkoTransport($connection,'v1/whatsapp/send',$payload,'izzy-support-'.$referencia,null,null,true)['ok'];
+    }
+
     public function dispatchDocument(array $connection,string $database,int $company,string $type,int $id,
         int $actor,string $phone,string $url): array {
         $connectionId=(int)$connection['id'];
@@ -636,7 +649,7 @@ final class IzzyExternalProviderService {
         return $numbers+['rows'=>$rows];
     }
 
-    private function zynkoTransport(array $row,string $route,?string $json=null,?string $idempotency=null,?string $uuid=null,?int $historyPage=null): array {
+    private function zynkoTransport(array $row,string $route,?string $json=null,?string $idempotency=null,?string $uuid=null,?int $historyPage=null,bool $privado=false): array {
         $id=(int)$row['id'];
         if(!function_exists('curl_init'))throw new RuntimeException('CURL_MISSING: PHP necesita la extensión cURL para realizar conexiones HTTPS.');
         $url='https://zynkocloud.app/api.php?r='.rawurlencode($route);
@@ -745,6 +758,7 @@ final class IzzyExternalProviderService {
         // api_external_connections.ultimo_resultado VARCHAR(160).
         // Un HTTP 401 debe registrarse como error del proveedor, NO provocar
         // una excepcion SQL 1406 por exceso de longitud del diagnostico.
+        if ($privado) return ['ok'=>$ok];
         $logMessage=mb_strimwidth($logMessage,0,160,'','UTF-8');
         $stmt=$this->db->prepare('INSERT INTO api_external_checks (connection_id,ruta,http_status,exitoso,descripcion) VALUES (?,?,?,?,?)');
         $flag=$ok?1:0;$stmt->bind_param('isiis',$id,$route,$status,$flag,$logMessage);$stmt->execute();$stmt->close();

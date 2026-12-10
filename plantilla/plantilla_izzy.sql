@@ -1002,15 +1002,6 @@ CREATE TABLE `permisos` (
   `fecha_registro` datetime NOT NULL
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
 
-CREATE TABLE `pin` (
-  `pin_id` int NOT NULL,
-  `server_customers_id` int NOT NULL,
-  `codigo_cliente` int NOT NULL,
-  `pin` int NOT NULL,
-  `fecha_hora_inicio` datetime NOT NULL,
-  `fecha_hora_fin` datetime NOT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish_ci;
-
 CREATE TABLE `plan` (
   `plan_id` int NOT NULL,
   `planes_id` int NOT NULL,
@@ -1757,11 +1748,6 @@ ALTER TABLE `pago_planificado`
 ALTER TABLE `permisos`
   ADD PRIMARY KEY (`permisos_id`);
 
-ALTER TABLE `pin`
-  ADD PRIMARY KEY (`pin_id`),
-  ADD KEY `idx_pin_login` (`codigo_cliente`,`pin`,`fecha_hora_fin`),
-  ADD KEY `idx_pin_cliente` (`server_customers_id`,`codigo_cliente`,`fecha_hora_fin`);
-
 ALTER TABLE `plan`
   ADD PRIMARY KEY (`plan_id`);
 
@@ -1969,9 +1955,6 @@ ALTER TABLE `notas_credito_detalle`
 
 ALTER TABLE `notas_credito_inventario`
   MODIFY `nota_credito_inventario_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT;
-
-ALTER TABLE `pin`
-  MODIFY `pin_id` int NOT NULL AUTO_INCREMENT;
 
 ALTER TABLE `plan`
   MODIFY `plan_id` int NOT NULL AUTO_INCREMENT;

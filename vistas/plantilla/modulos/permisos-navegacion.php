@@ -3,7 +3,7 @@ $izzyPermisosVista = null;
 try {
     $izzyPermisosVista = IzzyNavigationPermissions::snapshot('all', $izzyProducto);
 } catch (Throwable) {
-    error_log('IZZY: no se pudieron consultar los permisos de navegación de la vista.');
+    error_log('IZZY: no se pudieron consultar los permisos de navegaciÃ³n de la vista.');
 }
 if ($izzyPermisosVista !== null):
 ?>
@@ -42,7 +42,11 @@ function pintarPermisosNavegacion(navigation) {
     const sidenav = document.getElementById('sidenavAccordion');
     Array.from(sidenav?.querySelectorAll('[data-sidebar-branch]') || []).reverse().forEach(control => {
         const panel = document.getElementById(control.getAttribute('aria-controls'));
-        if (panel && !panel.querySelector('a.link:not(.perm-hidden)')) control.classList.add('perm-hidden');
+        if (control.hasAttribute('data-sidebar-soporte') && panel?.querySelector('[data-sidebar-soporte-accion]')) {
+            control.classList.remove('perm-hidden');
+        } else if (panel && !panel.querySelector('a.link:not(.perm-hidden)')) {
+            control.classList.add('perm-hidden');
+        }
     });
     document.querySelectorAll('.izzy-topbar .link').forEach(link => {
         const route = Array.from(link.classList).find(name => sidenav?.contains(document.getElementById(name)));

@@ -1,29 +1,15 @@
 (() => {
     'use strict';
+    if (window.IzzyFullscreen) return;
     const controls = new Map();
-    const hint = 'Para salir de la pantalla completa del navegador, presiona F11 o usa el menú del navegador.';
     let pending = false;
-    let chromeVisible = false;
-
-    function element() {
-        return document.fullscreenElement || document.webkitFullscreenElement || null;
-    }
-
-    function navegadorCompleto() {
-        if (window !== window.top || matchMedia('(pointer: coarse)').matches) return false;
-        const tolerancia = 2;
-        if (window.outerHeight - window.innerHeight > 8) chromeVisible = true;
-        const areaReservada = screen.availHeight < screen.height || screen.availWidth < screen.width;
-        if (!chromeVisible && !areaReservada) return false;
-        return Math.abs(window.innerWidth - screen.width) <= tolerancia
-            && Math.abs(window.innerHeight - screen.height) <= tolerancia
-            && Math.abs(window.outerHeight - window.innerHeight) <= tolerancia;
-    }
-
-    function estado() {
-        if (element()) return 'aplicacion';
-        return navegadorCompleto() ? 'navegador' : 'normal';
-    }
+    const standard = 'fullscreenElement' in document;
+    const element = () => standard ? document.fullscreenElement : document.webkitFullscreenElement ?? null;
+    const soporte = () => standard
+        ? document.fullscreenEnabled !== false && typeof document.documentElement.requestFullscreen === 'function'
+            && typeof document.exitFullscreen === 'function'
+        : document.webkitFullscreenEnabled !== false && typeof document.documentElement.webkitRequestFullscreen === 'function'
+            && typeof document.webkitExitFullscreen === 'function';
 
     function report(message) {
         let status = document.getElementById('izzy-fullscreen-status');
@@ -39,14 +25,15 @@
     }
 
     function refresh() {
-        const mode = estado();
-        const active = mode !== 'normal';
+        const active = Boolean(element());
         for (const [button, onChange] of controls) {
-            const label = mode === 'navegador' ? 'Salir con F11' : active ? 'Salir de pantalla completa' : 'Activar pantalla completa';
+            const label = !active && !soporte() ? 'Pantalla completa no disponible'
+                : active ? 'Salir de pantalla completa' : 'Activar pantalla completa';
             button.setAttribute('aria-pressed', String(active));
             button.setAttribute('aria-label', label);
-            button.dataset.fullscreen = mode;
-            button.title = mode === 'navegador' ? hint : mode === 'normal' ? label + '. ' + hint : label;
+            button.setAttribute('aria-disabled', String(!active && !soporte()));
+            button.dataset.fullscreen = active ? 'aplicacion' : 'normal';
+            button.title = label;
             button.classList.toggle('active', active);
             const icon = button.querySelector('i');
             icon?.classList.toggle('fa-expand', !active);
@@ -59,35 +46,31 @@
 
     async function change(active) {
         if (pending) return;
-        if (estado() === 'navegador') {
-            report(hint);
-            return;
-        }
         if (Boolean(element()) === active) return;
-        const target = active ? document.documentElement : document;
-        const standard = active ? target.requestFullscreen : target.exitFullscreen;
-        const fallback = active ? target.webkitRequestFullscreen : target.webkitExitFullscreen;
-        if (!standard && !fallback) {
-            report('El navegador no admite este control. ' + hint);
+        if (active && !soporte()) {
+            report('El navegador no permite activar la pantalla completa de la pÃ¡gina.');
+            refresh();
             return;
         }
+        const target = active ? document.documentElement : document;
+        const accion = standard ? (active ? target.requestFullscreen : target.exitFullscreen)
+            : (active ? target.webkitRequestFullscreen : target.webkitExitFullscreen);
+        if (typeof accion !== 'function') { refresh(); return; }
         pending = true;
         try {
-            await (standard || fallback).call(target);
+            await accion.call(target);
         } catch {
-            report('El navegador no permitió el cambio. ' + hint);
+            report('El navegador no permitiÃ³ cambiar la pantalla completa de la pÃ¡gina.');
         } finally {
             pending = false;
             refresh();
         }
     }
 
-    for (const event of ['fullscreenchange','webkitfullscreenchange','fullscreenerror','webkitfullscreenerror']) {
+    for (const event of standard ? ['fullscreenchange','fullscreenerror'] : ['webkitfullscreenchange','webkitfullscreenerror']) {
         document.addEventListener(event, refresh);
     }
-    window.addEventListener('resize', refresh);
     window.addEventListener('pageshow', refresh);
-    window.addEventListener('focus', refresh);
 
     window.IzzyFullscreen = {
         element, change,
@@ -96,7 +79,7 @@
             controls.set(button, onChange);
             button.addEventListener('click', event => {
                 event.preventDefault();
-                change(estado() === 'normal');
+                change(!element());
             });
             refresh();
         }

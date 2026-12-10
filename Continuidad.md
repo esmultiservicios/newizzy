@@ -542,3 +542,15 @@ El bloque `producto-superior-conciliacion (clientes)` añade la bitácora y el �
 ### Conciliación de datos reales
 
 La operación por empresa requiere un conteo físico firmado, autorización del responsable de inventario y respaldo recuperable. Las fichas con diferencias de conteo, costos, almacenes, lotes o destino dudoso quedan pendientes hasta su revisión. La validación usó bases sintéticas. Las bases operativas no participaron.
+
+## 2026-12-09 · Conexión a Cliente y navbar compartido · 7.3.0
+
+Conexión a Cliente comparte el modal desde Sistema y Navbar Top. El PIN individual se verifica en DB_MAIN y se consume una sola vez. La pestaña delegada usa una cookie propia, revalida usuario, operador y permisos, y permite finalizar o revocar el soporte independientemente. La escritura inicial disponible es el comentario de una factura emitida, con permiso explícito y auditoría en la misma transacción. Las demás acciones comerciales se mantienen en su entorno original.
+
+En Laragon aislado se verificaron dos empresas con identificadores de empresa y usuario coincidentes, un segundo usuario, PIN inválido, vencido, revocado y reutilizado, consumo por dos procesos PHP, 2FA en los dos lados, revocación del operador, consulta, edición autorizada y cierre separado. Se comprobó que el bloque SQL detecta códigos duplicados, que se puede ejecutar de nuevo y que la limpieza del PIN antiguo es idempotente. Chrome abrió ambos accesos, Mi perfil y la pestaña delegada con datos sintéticos. El envío real por correo y WhatsApp queda pendiente de canales autorizados. La generación local se verificó sin proveedor de envío.
+
+En Edge se reprodujo el selector vacío en el Dashboard autenticado de Laragon. El navbar anterior enviaba HTML vacío en el selector y textos genéricos en el menú hasta que una consulta AJAX aportara un nombre. Ahora renderiza en el servidor nombre, empresa y rol del usuario activo. Se verificaron recarga y navegación al Dashboard. En Edge funcionaron dos clics, Escape y el botón de la página después de F11. La sesión nativa queda bajo control del navegador.
+
+Chrome, con datos aislados, conservó el nombre tras abrir Dashboard, recargar, entrar en Facturas y volver. El menú de cuenta funcionó a 390 px. La ejecución sin interfaz rechazó la entrada a pantalla completa y el botón conservó el estado inactivo cuando se simuló ausencia de soporte. La consola no reportó excepciones. Facturas devolvió HTTP 409 en la consulta de Pantalla de cliente del entorno sintético. NIVO no montó el widget en ese entorno. Firefox y Safari no se probaron.
+
+La Fase SAR y los hallazgos generales de APIs siguen reservados para su siguiente intervención. [Requisitos de instalación y habilitación](README.md#conexión-a-cliente)

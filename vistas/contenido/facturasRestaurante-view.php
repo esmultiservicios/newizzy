@@ -17,13 +17,12 @@ try {
 ?>
 <?php
 $restAdmin = in_array((int)($_SESSION['privilegio_sd'] ?? 0), [1, 2], true);
-$restEsPos = ($izzyProducto['producto'] ?? '') === 'pos';
 $restPermisos = new mainModel();
 $restVerVentas = (bool)$restPermisos->getSubMenu1AccesoLoginConsulta((int)($_SESSION['privilegio_sd'] ?? 0),'reporteVentas')->num_rows;
-$restCapacidades = $izzyProducto['capacidades'] ?? [];
-$restCuentas = !$restEsPos || in_array('cuentas_abiertas',$restCapacidades,true);
-$restEditarReceta = $restAdmin && (!$restEsPos || in_array('recetas', $restCapacidades, true));
-$restPuedeProducir = $restAdmin && (!$restEsPos || in_array('produccion', $restCapacidades, true));
+$restCapacidades = $izzyProductoPos['capacidades'];
+$restCuentas = in_array('cuentas_abiertas',$restCapacidades,true);
+$restEditarReceta = $restAdmin && in_array('recetas', $restCapacidades, true);
+$restPuedeProducir = $restAdmin && in_array('produccion', $restCapacidades, true);
 if ($restEditarReceta || $restPuedeProducir) {
     $_SESSION['izzy_recetas_csrf'] ??= bin2hex(random_bytes(32));
 }
@@ -309,10 +308,10 @@ if ($restEditarReceta || $restPuedeProducir) {
               <div id="rs-catalogo-tipos" class="rs-view-control rs-catalogo-tipos rs-mobile-controls" role="group" aria-label="Tipo de producto">
                 <button type="button" data-catalogo-tipo="todos" aria-pressed="true"><i class="fas fa-th-large" aria-hidden="true"></i> Todos</button>
                 <button type="button" data-catalogo-tipo="productos" aria-pressed="false"><i class="fas fa-box" aria-hidden="true"></i> Productos</button>
-                <?php if (!$restEsPos || in_array('combos',$restCapacidades,true)): ?>
+                <?php if (in_array('combos',$restCapacidades,true)): ?>
                 <button type="button" data-catalogo-tipo="combos" aria-pressed="false"><i class="fas fa-layer-group" aria-hidden="true"></i> Combos</button>
                 <?php endif; ?>
-                <?php if (!$restEsPos || array_intersect(['promociones','ofertas'],$restCapacidades)): ?>
+                <?php if (array_intersect(['promociones','ofertas'],$restCapacidades)): ?>
                 <button type="button" data-catalogo-tipo="promociones" aria-label="Promociones" aria-pressed="false"><i class="fas fa-tags" aria-hidden="true"></i><span class="rs-titulo-desktop">Promociones</span><span class="rs-titulo-movil">Promos</span></button>
                 <?php endif; ?>
                 <button type="button" data-catalogo-tipo="favoritos" aria-pressed="false"><i class="fas fa-heart" aria-hidden="true"></i> Favoritos</button>
@@ -1534,7 +1533,7 @@ if ($restEditarReceta || $restPuedeProducir) {
     window.REST_COLABORADOR_ID = <?php echo json_encode((int)($_SESSION['colaborador_id_sd'] ?? 0)); ?>;
     window.REST_EMPRESA = <?= (int)($_SESSION['empresa_id_sd'] ?? 0) ?>;
     window.REST_FECHA_SERVIDOR = <?php echo json_encode(date('Y-m-d')); ?>;
-    window.REST_PRODUCTO = <?= json_encode($izzyProducto, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.REST_PRODUCTO = <?= json_encode($izzyProductoPos, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.REST_MESAS_CONTRATADAS = <?= empty($izzySinMesas) ? 'true' : 'false' ?>;
     window.REST_CONFIG = <?= json_encode($izzyConfiguracionRestaurante ?? null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.REST_DB = <?php echo json_encode($GLOBALS['db'] ?? (defined('DB') ? DB : '')); ?>;

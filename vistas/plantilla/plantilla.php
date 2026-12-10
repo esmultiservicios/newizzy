@@ -67,53 +67,47 @@ if (!$esRutaPublicaInicial && !$sesionValida) {
     $vt = new vistasControlador();
     $consultaOriginal = [];
     parse_str((string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY), $consultaOriginal);
-    $entornoSolicitado = ($posCanonico || ($consultaOriginal['entorno'] ?? '') === 'pos' || $vistaSolicitada === 'facturasRestaurante') && $sesionValida && $izzyProducto['producto'] !== 'pos';
-    $rolEntorno = (int)($_SESSION['privilegio_sd'] ?? 0);
-    $capacidadesRestaurante = array_keys(IzzyPlanComercial::CAPACIDADES);
-    $productoPos = $izzyProducto['producto'] === 'pos';
-    $inicioPos = $sesionValida && ($productoPos || $entornoSolicitado)
-        && ($esRutaPublicaInicial || ($vistaSolicitada === 'dashboard' && ($consultaOriginal['inicio_pos'] ?? '') === '1'));
-    $modeloEntrada = new mainModel();
-    $accesoRestaurante = $entornoSolicitado
-        && $modeloEntrada->getMenuAccesoLoginConsulta($rolEntorno, 'facturasRestaurante')->num_rows > 0;
-    $izzyContextoRestaurante = $accesoRestaurante && ($inicioPos
-        || IzzyProductoEmpresa::permiteRutaPos($modeloEntrada->connection(), $vistaSolicitada, ['capacidades'=>$capacidadesRestaurante]));
-    $inicioPos = $inicioPos && ($productoPos || $izzyContextoRestaurante);
-    $vistasR = $vistaSolicitada === '' ? 'login' : $vt->getVistasControlador($vistaSolicitada);
-    if ($inicioPos || (($productoPos || $izzyContextoRestaurante) && $vistaSolicitada === 'dashboard')) {
-        $modeloEntrada = new mainModel();
-        if ($modeloEntrada->getMenuAccesoLoginConsulta($rolEntorno, 'dashboard')->num_rows) {
-            if ($vistaSolicitada !== 'dashboard' || isset($consultaOriginal['inicio_pos'])) {
-                header('Location: '.IzzyRutasPos::url('dashboard'));
-                exit;
-            }
-            $vistasR = './vistas/contenido/dashboard-pos-view.php';
-            $partesRuta[0] = 'dashboard-pos';
-        } elseif ($inicioPos) {
-            require_once __DIR__.'/modulos/DynamicNavbar.php';
-            $contexto = $productoPos ? $izzyProducto : ['capacidades'=>$capacidadesRestaurante];
-            $menu = new DynamicNavbar(IzzyPlanComercial::MENU_POS, $contexto['capacidades']);
-            foreach ($menu->rutasNavegables($modeloEntrada, $rolEntorno) as $rutaPos) {
-                if (!IzzyProductoEmpresa::permiteRutaPos($modeloEntrada->connection(), $rutaPos, $contexto)
-                    || $vt->getVistasControlador($rutaPos) !== './vistas/contenido/'.$rutaPos.'-view.php') continue;
-                header('Location: '.IzzyRutasPos::url($rutaPos));
-                exit;
-            }
-            http_response_code(403);
-            $vistasR = './vistas/contenido/401-view.php';
-        } else {
-            http_response_code(403);
-            $vistasR = './vistas/contenido/401-view.php';
-        }
-    }
+$modeloEntrada = new mainModel();
+$rolEntorno = (int)($_SESSION['privilegio_sd'] ?? 0);
+$acceso = $sesionValida ? IzzyProductoEmpresa::navegacion($modeloEntrada, $izzyProducto) : ['empresarial'=>false, 'pos'=>null];
+$izzyProductoPos = $acceso['pos'];
+$posSolicitado = $posCanonico || ($consultaOriginal['entorno'] ?? '') === 'pos'
+    || IzzyRutasPos::esExclusiva($vistaSolicitada);
+
+if ($izzyProductoPos !== null && !$acceso['empresarial'] && !$posSolicitado
+    && ($esRutaPublicaInicial || $vistaSolicitada === 'dashboard')) {
+    header('Location: '.IzzyRutasPos::url('dashboard'));
+    exit;
+}
+
+$izzyNavegacionOperativa = $posSolicitado && $izzyProductoPos !== null;
+$izzyClientePos = $izzyNavegacionOperativa;
+$denegado = $sesionValida && ($posSolicitado
+    ? (!$izzyNavegacionOperativa || !isset(IzzyRutasPos::catalogo()[$vistaSolicitada])
+        || !IzzyProductoEmpresa::permiteRutaPos($modeloEntrada->connection(), $vistaSolicitada, $izzyProductoPos))
+    : (!$esRutaPublicaInicial && !$acceso['empresarial']));
+$izzyIrPos = !$izzyNavegacionOperativa && $acceso['empresarial'] && $izzyProductoPos !== null
+    ? IzzyRutasPos::url('dashboard') : null;
+$izzyVolverEmpresarial = $izzyNavegacionOperativa && $acceso['empresarial'] ? SERVERURL.'dashboard/' : null;
+
+$vistasR = 'login';
+if ($denegado) {
+    http_response_code(403);
+    $vistasR = './vistas/contenido/401-view.php';
+} elseif ($izzyNavegacionOperativa && $vistaSolicitada === 'dashboard') {
+    $vistasR = './vistas/contenido/dashboard-pos-view.php';
+    $partesRuta[0] = 'dashboard-pos';
+} elseif ($vistaSolicitada !== '') {
+    $vistasR = $vt->getVistasControlador($vistaSolicitada);
+    if ($vistasR === './vistas/contenido/401-view.php') http_response_code(403);
+}
 $izzyPanelPos = IzzyRutasPos::panel($vistaSolicitada);
-if ($izzyPanelPos !== null) {
+if ($izzyNavegacionOperativa && !$denegado && $izzyPanelPos !== null) {
     $modeloPos = new mainModel();
     $rolPos = (int)($_SESSION['privilegio_sd'] ?? 0);
-    $capacidadesPos = $izzyContextoRestaurante ? $capacidadesRestaurante : $izzyProducto['capacidades'];
-    $operacionPos = $modeloPos->getMenuAccesoLoginConsulta($rolPos, 'facturasRestaurante')->num_rows > 0;
+    $capacidadesPos = $izzyProductoPos['capacidades'];
     $autorizadoPos = match ($izzyPanelPos) {
-        'mesas' => $izzyContextoRestaurante || IzzyProductoEmpresa::usaMesas($izzyProducto),
+        'mesas' => IzzyProductoEmpresa::usaMesas($izzyProductoPos),
         'comandas' => in_array('comandas',$capacidadesPos,true),
         'produccion' => in_array($rolPos,[1,2],true) && (bool)array_intersect(['recetas','produccion'],$capacidadesPos),
         'inventario' => in_array('inventario',$capacidadesPos,true) && $modeloPos->getSubMenuAccesoLoginConsulta($rolPos,'inventario')->num_rows > 0,
@@ -122,7 +116,7 @@ if ($izzyPanelPos !== null) {
         'promociones' => (bool)array_intersect(['promociones','ofertas'],$capacidadesPos) && $modeloPos->puedeGestionarRestaurante('promociones'),
         'configuracion' => $modeloPos->puedeGestionarRestaurante('configuracion')
     };
-    if (($izzyProducto['producto'] === 'pos' || $izzyContextoRestaurante) && $operacionPos && $autorizadoPos && $modeloPos->puedeAbrirModuloPos($vistaSolicitada)) {
+    if ($autorizadoPos && $modeloPos->puedeAbrirModuloPos($vistaSolicitada)) {
         $vistasR = in_array($izzyPanelPos,['combos','promociones','configuracion'],true)
             ? './vistas/contenido/gestion-pos-view.php' : (in_array($izzyPanelPos,['mesas','comandas'],true)
                 ? './vistas/contenido/salon-pos-view.php' : './vistas/contenido/administracion-pos-view.php');
@@ -132,41 +126,8 @@ if ($izzyPanelPos !== null) {
     }
 }
 
-if ($izzyProducto['producto'] === 'pos' && (
-    !$inicioPos && !IzzyProductoEmpresa::permiteRutaPos((new mainModel())->connection(), $vistaSolicitada, $izzyProducto)
-)) {
-    http_response_code(403);
-    $vistasR = './vistas/contenido/401-view.php';
-}
 $izzyVistaRestaurante = $vistasR === './vistas/contenido/facturasRestaurante-view.php';
 $izzyDashboardPos = $vistasR === './vistas/contenido/dashboard-pos-view.php';
-$izzyClientePos = $izzyProducto['producto'] === 'pos';
-$izzyVolverEmpresarial = null;
-if (($izzyVistaRestaurante || $izzyContextoRestaurante) && !$izzyClientePos) {
-    if ($modeloEntrada->getMenuAccesoLoginConsulta($rolEntorno, 'dashboard')->num_rows) {
-        $izzyVolverEmpresarial = SERVERURL.'dashboard/';
-    } else {
-        require_once __DIR__.'/modulos/DynamicNavbar.php';
-        foreach ((new DynamicNavbar())->rutasNavegables($modeloEntrada, $rolEntorno) as $rutaEmpresarial) {
-            if ($vt->getVistasControlador($rutaEmpresarial) !== './vistas/contenido/'.$rutaEmpresarial.'-view.php') continue;
-            $izzyVolverEmpresarial = SERVERURL.$rutaEmpresarial.'/';
-            break;
-        }
-    }
-}
-$izzyNavegacionOperativa = $izzyClientePos || $izzyVistaRestaurante || $izzyContextoRestaurante;
-if (($entornoSolicitado && !$izzyContextoRestaurante)
-    || ($posCanonico && !isset(IzzyRutasPos::catalogo()[$vistaSolicitada]))) {
-    http_response_code(403);
-    $vistasR = './vistas/contenido/401-view.php';
-}
-if ($sesionValida && ($izzyNavegacionOperativa || $posCanonico)) {
-    require_once dirname(__DIR__, 2).'/core/IzzyNavigationPermissions.php';
-    if (!IzzyNavigationPermissions::autorizado()) {
-        http_response_code(403);
-        $vistasR = './vistas/contenido/401-view.php';
-    }
-}
 if ($izzyNavegacionOperativa && isset(IzzyRutasPos::catalogo()[$vistaSolicitada])
     && $vistasR !== './vistas/contenido/401-view.php'
     && in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET','HEAD'], true)) {
@@ -185,9 +146,8 @@ $izzyRutaOperativa = static fn(string $ruta, array $consulta = []): string => $i
 if ($posCanonico && $vistasR === './vistas/contenido/cocina-view.php') {
     return require dirname(__DIR__, 2).'/cocina/index.php';
 }
-$izzySinMesas = $izzyVistaRestaurante && $izzyProducto['producto'] === 'pos' && !IzzyProductoEmpresa::usaMesas($izzyProducto);
-$izzySinPreparacion = $izzyVistaRestaurante && $izzyProducto['producto'] === 'pos'
-    && !array_intersect(['cocina','barra'], $izzyProducto['capacidades']);
+$izzySinMesas = $izzyVistaRestaurante && !IzzyProductoEmpresa::usaMesas($izzyProductoPos);
+$izzySinPreparacion = $izzyVistaRestaurante && !array_intersect(['cocina','barra'], $izzyProductoPos['capacidades']);
 $izzyConfiguracionRestaurante = null;
 if ($vistasR === './vistas/contenido/facturasRestaurante-view.php') {
     require_once dirname(__DIR__, 2).'/core/facturasRestaurante/facturasRestauranteModelo.php';
@@ -227,7 +187,7 @@ $izzyScriptAtributo = $izzyTituloAtributo.($izzyScriptModulo === '' ? '' : ' dat
 if ($sesionValida) {
     require_once dirname(__DIR__, 2).'/core/IzzyNavigationPermissions.php';
 }
-$izzyEntornoVista = $izzyClientePos ? 'pos' : ($izzyNavegacionOperativa ? 'restaurante' : 'empresarial');
+$izzyEntornoVista = $izzyNavegacionOperativa ? 'pos' : 'empresarial';
 if ($sesionValida && ($_SERVER['HTTP_X_IZZY_VISTA'] ?? '') === 'operacion-pos') {
     header('Cache-Control: private, no-store');
     if (!$izzyNavegacionParcial || http_response_code() >= 400 || $izzyEntornoVista !== ($_SERVER['HTTP_X_IZZY_ENTORNO'] ?? '')

@@ -31,7 +31,7 @@ final class IzzyNavigationPermissions
         }
         $capacidades = $producto['capacidades'] ?? [];
         sort($capacidades, SORT_STRING);
-        $scope[] = [$producto['producto'], $producto['modalidad'], $capacidades];
+        $scope[] = [$producto['producto'], $producto['modalidad'], $capacidades, $producto['pos_adicional'] ?? null];
         foreach ($permisos as $filas) {
             $registros = array_map('serialize', $filas);
             sort($registros, SORT_STRING);
@@ -54,7 +54,9 @@ final class IzzyNavigationPermissions
     {
         $user = (int)($_SESSION['user_sd'] ?? 0);
         $company = (int)($_SESSION['empresa_id_sd'] ?? 0);
-        $stmt = $db->prepare('SELECT privilegio_id, tipo_user_id FROM users WHERE users_id=? AND empresa_id=? AND estado=1');
+        $stmt = $db->prepare('SELECT u.privilegio_id, u.tipo_user_id FROM users u
+            JOIN privilegio p ON p.privilegio_id=u.privilegio_id AND p.estado=1
+            WHERE u.users_id=? AND u.empresa_id=? AND u.estado=1');
         $stmt->bind_param('ii', $user, $company);
         $stmt->execute();
         $actor = $stmt->get_result()->fetch_assoc();

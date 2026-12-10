@@ -19,9 +19,13 @@ try {
     $csrf=(string)($_SERVER['HTTP_X_CSRF_TOKEN']??$_POST['csrf']??'');
     if ($csrf==='' || !hash_equals((string)($_SESSION['csrf_api_cuenta']??''),$csrf)) $reply(419,false,'Recargue la página.');
     $action=(string)($_POST['action']??'status');
+    if (IZZY_PUBLIC_DEMO || ($_SESSION['modo_soporte']??'')==='SI' || ($_SESSION['modo_solo_lectura_pago']??'')==='SI') {
+        if ($action==='status') $reply(200,true,'Esta sesión no administra credenciales.',['habilitada'=>false]);
+        $reply(403,false,'Esta sesión no administra credenciales.');
+    }
     $id=(int)($_SESSION['server_customers_id']??0);
     $db=(string)($_SESSION['db_cliente']??'');
-    $userId=(int)($_SESSION['users_id_sd']??0);
+    $userId=(int)($_SESSION['user_sd']??0);
     $privilegeId=(int)($_SESSION['privilegio_sd']??0);
     if ($id<=0 || $userId<=0 || !preg_match('/^[a-zA-Z0-9_]+$/D',$db)) {
         if ($action==='status') $reply(200,true,'Sin empresa cliente activa.',['habilitada'=>false]);
@@ -36,24 +40,26 @@ try {
         $reply(403,false,'Empresa no autorizada.');
     }
     $tenant=$main->connectionDBLocal($db);
-    $stmt=$tenant->prepare('SELECT p.nombre FROM users u INNER JOIN privilegio p ON p.privilegio_id=u.privilegio_id WHERE u.users_id=? AND u.empresa_id=? AND u.privilegio_id=? AND u.estado=1 LIMIT 1');
+    $stmt=$tenant->prepare('SELECT p.nombre FROM users u INNER JOIN privilegio p ON p.privilegio_id=u.privilegio_id AND p.estado=1
+        INNER JOIN empresa e ON e.empresa_id=u.empresa_id AND e.estado=1
+        WHERE u.users_id=? AND u.empresa_id=? AND u.privilegio_id=? AND u.server_customers_id=? AND u.estado=1 LIMIT 1');
     $empresa=(int)($_SESSION['empresa_id_sd']??0);
-    $stmt->bind_param('iii',$userId,$empresa,$privilegeId);$stmt->execute();$actor=$stmt->get_result()->fetch_assoc();$stmt->close();$tenant->close();
+    $stmt->bind_param('iiii',$userId,$empresa,$privilegeId,$id);$stmt->execute();$actor=$stmt->get_result()->fetch_assoc();$stmt->close();$tenant->close();
     $admin=in_array(trim((string)($actor['nombre']??'')),['Administrador','Super Administrador'],true);
     require_once dirname(__DIR__).'/core/api/ApiIntegrationService.php';
     $service=new IzzyApiIntegrationService();
     $allowed=$admin && $service->permitido($id);
     if ($action==='status') $reply(200,true,'Estado consultado.',['habilitada'=>$allowed]);
     if (!$allowed) $reply(403,false,'IZZY no ha autorizado esta función para su empresa o usuario.');
-    if ($action==='list') $reply(200,true,'Integraciones cargadas.',['integraciones'=>$service->listarCliente($id)]);
+    if ($action==='list') $reply(200,true,'Integraciones cargadas.',['integraciones'=>$service->listarCliente($id,$empresa)]);
     if ($action==='create') {
         $scopes=$_POST['scopes']??[];
         if (!is_array($scopes)) $reply(422,false,'Alcances inválidos.');
-        $created=$service->crear((string)($_POST['name']??''),(int)($_POST['expires_in']??90),$userId,$id,$scopes);
+        $created=$service->crear((string)($_POST['name']??''),(int)($_POST['expires_in']??90),$userId,$id,$scopes,false,$empresa);
         $reply(200,true,'Credenciales generadas. Guarde el secreto ahora.',['integracion'=>$created]);
     }
     if ($action==='revoke') {
-        $service->revocar((int)($_POST['id']??0),$id);
+        $service->revocar((int)($_POST['id']??0),$id,$empresa);
         $reply(200,true,'Integración revocada.');
     }
     $reply(400,false,'Acción no reconocida.');

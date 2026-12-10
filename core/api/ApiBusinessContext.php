@@ -29,9 +29,12 @@ final class IzzyApiBusinessContext
                 require_once dirname(__DIR__).'/services/AuthService.php';
                 $db=(string)$tenant['db_cliente'];
                 $GLOBALS['db']=$db;
-                if ((new IzzyApiLoginModel())->pagosVencidos($db)) throw new DomainException('Cuenta limitada a consulta por pago vencido.');
+                if ((new IzzyApiLoginModel())->pagosVencidos($db, $tenant['server_customers_id'])) {
+                    throw new DomainException('Cuenta limitada a consulta por pago vencido.');
+                }
             }
-            return ['tipo'=>'integracion','db'=>$tenant['db_cliente'],'empresa_id'=>null,'users_id'=>null,'colaborador_id'=>1,'solo_lectura'=>false];
+            return ['tipo'=>'integracion','db'=>$tenant['db_cliente'],'empresa_id'=>$tenant['empresa_id'],
+                'planes_id'=>$tenant['planes_id'],'users_id'=>null,'colaborador_id'=>0,'solo_lectura'=>false];
         }
         if (!str_starts_with($token,'izzy_')) throw new DomainException('Token inválido.');
         require_once dirname(__DIR__).'/services/AuthService.php';
@@ -46,6 +49,8 @@ final class IzzyApiBusinessContext
         if ($accion==='create') $allowed=['guardar','crear'];
         if (!array_intersect($allowed,$perfil['acciones']??[])) throw new DomainException('El usuario no tiene permiso para esta operación.');
         if ($accion!=='read' && !empty($perfil['cliente']['solo_lectura_pago'])) throw new DomainException('Cuenta restringida a consulta por estado de pago.');
-        return ['tipo'=>'movil','db'=>$session['db_cliente'],'empresa_id'=>(int)$session['empresa_id'],'users_id'=>(int)$session['users_id'],'colaborador_id'=>(int)($perfil['usuario']['colaborador_id']??1),'solo_lectura'=>!empty($perfil['cliente']['solo_lectura_pago'])];
+        return ['tipo'=>'movil','db'=>$session['db_cliente'],'empresa_id'=>(int)$session['empresa_id'],
+            'planes_id'=>(int)$perfil['cliente']['plan_id'],'users_id'=>(int)$session['users_id'],
+            'colaborador_id'=>(int)$perfil['usuario']['colaborador_id'],'solo_lectura'=>!empty($perfil['cliente']['solo_lectura_pago'])];
     }
 }

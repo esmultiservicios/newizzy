@@ -6,6 +6,7 @@ final class IzzyApiCatalogWriteService
 {
     private mysqli $db;
     private array $identity;
+    private int $company;
 
     private const CATALOGS = [
         'clientes' => ['id' => 'clientes_id', 'nombre_max' => 100, 'rtn_digits' => [13, 14]],
@@ -18,9 +19,11 @@ final class IzzyApiCatalogWriteService
         if (!preg_match('/^[a-zA-Z0-9_]+$/D', $db)) throw new DomainException('Empresa no autorizada.');
         require_once dirname(__DIR__) . '/configGenerales.php';
         require_once dirname(__DIR__) . '/mainModel.php';
+        require_once __DIR__.'/ApiPartyScope.php';
         $this->db = (new mainModel())->connectionDBLocal($db);
         $this->db->set_charset('utf8mb4');
         $this->identity = $identity;
+        $this->company = IzzyApiPartyScope::empresa($this->db, $identity);
     }
 
     private function fields(string $module, array $body, bool $update): array
@@ -64,9 +67,9 @@ final class IzzyApiCatalogWriteService
     {
         if ($rtn === '') return;
         $cfg = self::CATALOGS[$module];
-        $sql = 'SELECT '.$cfg['id'].' FROM '.$module.' WHERE rtn=? AND '.$cfg['id'].'<>? LIMIT 1';
+        $sql = 'SELECT '.$cfg['id'].' FROM '.$module.' WHERE rtn=? AND '.$cfg['id'].'<>? AND '.IzzyApiPartyScope::condition().' LIMIT 1';
         $stmt = $this->db->prepare($sql);
-        $stmt->bind_param('si', $rtn, $except);
+        $stmt->bind_param('sii', $rtn, $except, $this->company);
         $stmt->execute();
         $exists = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -76,7 +79,9 @@ final class IzzyApiCatalogWriteService
     private function planAllows(string $module): void
     {
         // Se consulta el plan en la propia base de datos asociada al token.
-        $result = $this->db->query('SELECT p.configuraciones FROM planes p INNER JOIN plan a ON a.planes_id=p.planes_id LIMIT 1');
+        $plan = (int)($this->identity['planes_id'] ?? 0);
+        if ($plan <= 0) throw new DomainException('No se pudo verificar el plan de la empresa.');
+        $result = $this->db->execute_query('SELECT configuraciones FROM planes WHERE planes_id=?', [$plan]);
         $row = $result ? $result->fetch_assoc() : null;
         if (!$row) throw new DomainException('No se pudo verificar el plan de la empresa.');
         $limits = json_decode((string) $row['configuraciones'], true);
@@ -84,7 +89,7 @@ final class IzzyApiCatalogWriteService
         if (!array_key_exists($module, $limits)) return;
         $max = (int) $limits[$module];
         if ($max <= 0) throw new DomainException('El plan no permite nuevos registros de '.$module.'.');
-        $res = $this->db->query('SELECT COUNT(*) AS total FROM '.$module);
+        $res = $this->db->execute_query('SELECT COUNT(*) AS total FROM '.$module.' WHERE '.IzzyApiPartyScope::condition(), [$this->company]);
         if ((int) $res->fetch_assoc()['total'] >= $max) throw new DomainException('Se alcanzó el límite del plan para '.$module.'.');
     }
 
@@ -104,8 +109,8 @@ final class IzzyApiCatalogWriteService
         try {
             $cfg = self::CATALOGS[$module];
             if ($update) {
-                $stmt = $this->db->prepare('SELECT '.$cfg['id'].' FROM '.$module.' WHERE '.$cfg['id'].'=? LIMIT 1');
-                $stmt->bind_param('i', $id);
+                $stmt = $this->db->prepare('SELECT '.$cfg['id'].' FROM '.$module.' WHERE '.$cfg['id'].'=? AND '.IzzyApiPartyScope::condition().' LIMIT 1');
+                $stmt->bind_param('ii', $id, $this->company);
                 $stmt->execute(); $exists = $stmt->get_result()->fetch_assoc(); $stmt->close();
                 if (!$exists) throw new OutOfBoundsException('Registro no encontrado.');
             } else {
@@ -120,10 +125,11 @@ final class IzzyApiCatalogWriteService
             if ($update) {
                 $assignments = [];
                 foreach ($fields as $key=>$value) { $assignments[]=$key.'=?'; $types.=is_int($value)?'i':'s'; $values[]=$value; }
-                $types.='i'; $values[]=$id;
-                $sql='UPDATE '.$module.' SET '.implode(', ', $assignments).' WHERE '.$cfg['id'].'=?';
+                $types.='ii'; $values[]=$id; $values[]=$this->company;
+                $sql='UPDATE '.$module.' SET '.implode(', ', $assignments).' WHERE '.$cfg['id'].'=? AND '.IzzyApiPartyScope::condition();
             } else {
-                $fields = [$cfg['id']=>$id] + $fields + ['colaboradores_id'=>max(1,(int)($this->identity['colaborador_id']??1)), 'fecha_registro'=>date('Y-m-d H:i:s')];
+                $fields = [$cfg['id']=>$id, 'api_empresa_id'=>$this->company] + $fields
+                    + ['colaboradores_id'=>(int)($this->identity['colaborador_id']??0), 'fecha_registro'=>date('Y-m-d H:i:s')];
                 if ($module==='clientes') $fields += ['empresa'=>'', 'eslogan'=>'', 'otra_informacion'=>'', 'whatsapp'=>''];
                 foreach ($fields as $value) { $types.=is_int($value)?'i':'s'; $values[]=$value; }
                 $sql='INSERT INTO '.$module.' ('.implode(', ',array_keys($fields)).') VALUES ('.implode(', ',array_fill(0,count($fields),'?')).')';

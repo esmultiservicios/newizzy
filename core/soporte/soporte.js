@@ -13,3 +13,14 @@ if (relojSoporte) {
     const intervalo = setInterval(actualizarReloj, 1000);
     actualizarReloj();
 }
+
+const cerrarPestana = document.querySelector('[data-soporte-cerrar]');
+cerrarPestana?.addEventListener('click', () => {
+    document.querySelector('[data-soporte-cierre-manual]').hidden = false;
+    window.close();
+});
+const soporteActivo = document.querySelector('[data-soporte-activo]');
+if (soporteActivo) {
+    window.addEventListener('pagehide', () => { soporteActivo.hidden = true; });
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+}

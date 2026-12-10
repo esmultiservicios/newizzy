@@ -62,7 +62,7 @@ class loginControlador extends loginModel{
                 $row = $this->iniciar_sesion_modelo($datosLogin);
 
                 if ($row) {
-                    if (IZZY_PUBLIC_DEMO && ($GLOBALS['db'] !== DB_MAIN || (int)$row['users_id'] !== 1)) {
+                    if (IZZY_PUBLIC_DEMO && !izzyEsCuentaDemoPublica($GLOBALS['db'], (int)$row['users_id'])) {
                         return json_encode(['', 'ErrorS']);
                     }
                     $factorError = $this->verifyLoginFactors($row);
@@ -200,8 +200,14 @@ class loginControlador extends loginModel{
                         }
 
                         require_once __DIR__.'/../core/planes/IzzyProductoEmpresa.php';
-                        if (IzzyProductoEmpresa::sesion(new mainModel())['producto'] === 'pos') {
-                            $url = IzzyRutasPos::url('dashboard', ['inicio_pos'=>1]);
+                        $modeloNavegacion = new mainModel();
+                        $productoNavegacion = IzzyProductoEmpresa::sesion($modeloNavegacion);
+                        $accesoNavegacion = IzzyProductoEmpresa::navegacion($modeloNavegacion, $productoNavegacion);
+                        if (!$accesoNavegacion['empresarial'] && $accesoNavegacion['pos'] !== null) {
+                            $url = IzzyRutasPos::url('dashboard');
+                        } elseif (IzzyRutasPos::esExclusiva((string)($consultaMenu ?? $consultaSubMenu ?? $consultaSubMenu1 ?? ''))
+                            || !$accesoNavegacion['empresarial']) {
+                            $url = SERVERURL.'dashboard/';
                         }
 
                         $datos = [

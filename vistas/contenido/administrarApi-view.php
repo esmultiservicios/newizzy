@@ -1,5 +1,18 @@
 <?php
 if (session_status() !== PHP_SESSION_ACTIVE) session_start(['name' => 'SD']);
+require_once dirname(__DIR__,2).'/core/api/ApiCentralAccess.php';
+try {
+    IzzyApiCentralAccess::exigir();
+} catch (DomainException $error) {
+    http_response_code(403);
+    require __DIR__.'/401-view.php';
+    return;
+} catch (mysqli_sql_exception $error) {
+    if ((int)$error->getCode() !== 1146) throw $error;
+    http_response_code(503);
+    echo '<p role="alert">La administración de APIs requiere la actualización de DB_MAIN.</p>';
+    return;
+}
 if (empty($_SESSION['csrf_administrar_api'])) $_SESSION['csrf_administrar_api'] = bin2hex(random_bytes(32));
 $apiCsrf = htmlspecialchars($_SESSION['csrf_administrar_api'], ENT_QUOTES, 'UTF-8');
 $apiBase = rtrim(SERVERURL, '/') . '/api/v1/';
@@ -337,6 +350,7 @@ Authorization: Bearer TOKEN</pre><p>Para consultar un registro use <code>?id=N</
                 <div class="api-integration-purpose"><i class="fas fa-network-wired"></i><span><strong>Acceso de un sistema externo a IZZY</strong><small>Para un cliente autorizado. No es para configurar pasarelas de pagos, SMS o WhatsApp de otros proveedores.</small></span></div>
                 <div class="api-integration-form-grid">
                     <div class="api-integration-field api-integration-field-company"><label for="api_integration_customer"><i class="fas fa-building"></i> Empresa autorizada</label><select id="api_integration_customer" required><option value="">Seleccione una empresa</option></select></div>
+                    <div class="api-integration-field"><label for="api_integration_company">ID de empresa en la instalación</label><input class="api-integration-text-input" id="api_integration_company" type="number" min="1" step="1" aria-describedby="api_integration_company_help"><small id="api_integration_company_help">Indíquelo si hay varias empresas. Para CAMI y ZYNKO, el vínculo de facturación se obtiene de la configuración central.</small></div>
                     <div class="api-no-authorized-hint" id="api_no_authorized_hint" hidden><i class="fas fa-info-circle"></i><span>No hay empresas activas con acceso API autorizado. Primero autorice al cliente en <strong>Empresas autorizadas</strong>.</span><button type="button" class="btn btn-primary btn-sm" id="api_go_authorizations"><i class="fas fa-user-shield"></i> Autorizar empresa</button></div>
                     <div class="api-integration-field"><label for="api_integration_name"><i class="fas fa-tag"></i> Nombre de la integración</label><input class="api-integration-text-input" id="api_integration_name" name="name" type="text" maxlength="100" placeholder="Ej. Sistema de reportes" required></div>
                     <div class="api-integration-field"><label for="api_integration_expiry"><i class="fas fa-calendar-alt"></i> Vencimiento</label><select id="api_integration_expiry" name="expires_in" data-placeholder="Seleccione vencimiento" required><option value="">Seleccione vencimiento</option><option value="30">30 días</option><option value="90">90 días</option><option value="365">1 año</option><option value="0">Sin vencimiento</option></select></div>

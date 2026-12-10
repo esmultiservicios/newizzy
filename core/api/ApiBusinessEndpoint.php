@@ -23,10 +23,15 @@ function izzyEjecutarCatalogo(string $modulo): void
         header('Allow: '.implode(', ',$allowed));
         izzyResponderCatalogo(405,'Esta operación aún no está habilitada para este recurso.');
     }
+    if (array_diff_key($_GET, array_flip(['id','pagina','limite']))) {
+        izzyResponderCatalogo(422,'Parámetros de consulta no admitidos.');
+    }
     try{
         require_once __DIR__.'/ApiBusinessContext.php';
         require_once __DIR__.'/ApiCatalogService.php';
         $identity=IzzyApiBusinessContext::identificar($modulo,$method==='GET'?'read':($method==='POST'?'create':'update'));
+        $company = (int)($identity['empresa_id'] ?? 0);
+        if ($company <= 0) throw new DomainException('Empresa no autorizada.');
         if($method!=='GET'){
             $contentType=(string)($_SERVER['CONTENT_TYPE']??'');
             if(stripos($contentType,'application/json')!==0)izzyResponderCatalogo(415,'Debe enviar application/json.');
@@ -48,6 +53,16 @@ function izzyEjecutarCatalogo(string $modulo): void
         $page=filter_input(INPUT_GET,'pagina',FILTER_VALIDATE_INT);
         $limit=filter_input(INPUT_GET,'limite',FILTER_VALIDATE_INT);
         if(isset($_GET['id'])&&($id===false||$id===null||$id<=0))throw new InvalidArgumentException('ID inválido.');
+        if ($writeEnabled) {
+            require_once __DIR__.'/ApiPartyScope.php';
+            $connection = (new mainModel())->connectionDBLocal($identity['db']);
+            try {
+                $rows = IzzyApiPartyScope::consultar($connection, $modulo, $company, $id?:0, $page?:1, $limit?:25);
+            } finally {
+                $connection->close();
+            }
+            izzyResponderCatalogo(200,'Consulta completada.',$rows);
+        }
         $service=new IzzyApiCatalogService($identity);
         if($modulo==='facturas'&&$id>0){
             izzyResponderCatalogo(200,'Factura consultada.',['factura'=>$service->detalleFactura($id)]);

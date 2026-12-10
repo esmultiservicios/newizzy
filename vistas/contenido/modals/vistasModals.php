@@ -8177,33 +8177,60 @@ $izzyProductoMuestraPreparacion = ($izzyProducto['producto'] ?? '') === 'pos'
 
 <?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
 <?php $_SESSION['izzy_support_csrf'] ??= bin2hex(random_bytes(32)); ?>
-<?php if (IzzySupportAccess::operatorId() !== null): ?>
-<div class="modal izzy-standard-modal izzy-standard-modal-md" id="izzySupportAccessModal" tabindex="-1" aria-labelledby="izzySupportAccessTitle" aria-hidden="true">
+<?php if (($operadorSoporte = IzzySupportAccess::operatorId()) !== null):
+    $factorSoporte = IzzySupportAccess::factorOperador($operadorSoporte);
+    $soporteDisponible = $factorSoporte !== null && (!$factorSoporte['requerido'] || $factorSoporte['activo']);
+?>
+<div class="modal izzy-standard-modal izzy-support-access" id="izzySupportAccessModal" data-backdrop="static" tabindex="-1" aria-labelledby="izzySupportAccessTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-user-shield" aria-hidden="true"></i></span>
+                <div class="izzy-standard-heading"><span class="izzy-standard-heading-icon"><i class="fas fa-headset izzy-support-icon" aria-hidden="true"></i></span>
                     <div><h4 class="modal-title" id="izzySupportAccessTitle">Conexión a Cliente</h4>
-                    <p class="izzy-standard-subtitle">Acceso de soporte con autorización del cliente.</p></div>
+                    <p class="izzy-standard-subtitle">Acceso remoto seguro al entorno IZZY.</p></div>
                 </div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button>
             </div>
             <div class="modal-body">
-                <p class="account-context"><i class="fas fa-info-circle" aria-hidden="true"></i> Ingresa el código del cliente y el PIN compartido por el usuario. El acceso se abrirá en una pestaña independiente.</p>
+                <div class="account-context izzy-support-context">
+                    <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                    <div><strong>Conexión segura y auditada</strong><small>Tu sesión principal permanecerá activa.</small></div>
+                </div>
                 <form id="izzySupportAccessForm" method="post" autocomplete="off" action="<?= htmlspecialchars(SERVERURL.'ajax/cambiarPerfilClienteAjax.php', ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['izzy_support_csrf'], ENT_QUOTES, 'UTF-8') ?>">
-                    <div class="form-row">
-                        <div class="form-group col-sm-6"><label class="required" for="supportClientCode">Código del cliente</label><input id="supportClientCode" class="form-control" name="inputCliente" inputmode="numeric" maxlength="10" pattern="[1-9][0-9]{0,9}" required></div>
-                        <div class="form-group col-sm-6"><label class="required" for="supportClientPin">PIN temporal</label><input id="supportClientPin" class="form-control" name="inputPin" type="password" maxlength="23" autocapitalize="none" autocomplete="off" required></div>
-                    </div>
-                    <div class="form-group"><label class="required" for="supportCurrentPassword">Tu contraseña actual</label><input id="supportCurrentPassword" class="form-control" name="inputPassword" type="password" autocomplete="current-password" required></div>
-                    <div class="form-group"><label for="supportFactorCode">Código de autenticador, si está habilitado</label><input id="supportFactorCode" class="form-control" name="izzy_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
+                    <fieldset class="izzy-support-fields">
+                        <legend>Identificación del cliente</legend>
+                        <div class="izzy-support-grid">
+                            <div class="form-group"><label class="required" for="supportClientCode">Código del cliente</label><div class="input-group"><div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-building" aria-hidden="true"></i></span></div><input id="supportClientCode" class="form-control" name="inputCliente" inputmode="numeric" maxlength="10" pattern="[1-9][0-9]{0,9}" placeholder="Código" required></div></div>
+                            <div class="form-group izzy-support-pin-field"><label class="required" for="supportClientPin">PIN temporal</label><div class="input-group"><div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-key" aria-hidden="true"></i></span></div><input id="supportClientPin" class="form-control" name="inputPin" type="password" maxlength="23" autocapitalize="none" autocomplete="off" placeholder="Ingresar PIN" required></div></div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="izzy-support-fields izzy-support-verification">
+                        <legend>Verificación de tu identidad</legend>
+                        <div class="izzy-support-grid<?= !empty($factorSoporte['activo']) ? '' : ' izzy-support-grid-single' ?>">
+                            <div class="form-group izzy-support-password-field">
+                                <label class="required" for="supportCurrentPassword">Tu contraseña actual</label>
+                                <div class="input-group"><div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-lock" aria-hidden="true"></i></span></div>
+                                    <input id="supportCurrentPassword" class="form-control" name="inputPassword" type="password" autocomplete="current-password" placeholder="Confirma tu contraseña" required>
+                                    <div class="input-group-append"><button type="button" class="btn btn-secondary btn-toggle-password" data-password-for="supportCurrentPassword" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña"><i class="fas fa-eye" aria-hidden="true"></i></button></div>
+                                </div>
+                            </div>
+                            <?php if (!empty($factorSoporte['activo'])): ?>
+                            <div class="form-group"><label class="required" for="supportFactorCode">Código del autenticador</label><div class="input-group"><div class="input-group-prepend"><span class="input-group-text"><i class="fas fa-shield-alt" aria-hidden="true"></i></span></div><input id="supportFactorCode" class="form-control" name="izzy_otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="Seis dígitos" required></div></div>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!$soporteDisponible): ?>
+                            <p class="small text-danger mb-0" role="alert"><?= $factorSoporte === null ? 'No se pudo verificar tu política de seguridad. Recarga la página para intentarlo nuevamente.' : 'Activa la verificación en dos pasos desde Seguridad de la cuenta antes de conectar.' ?></p>
+                        <?php endif; ?>
+                    </fieldset>
+                    <p class="izzy-support-note"><i class="far fa-clock mr-1" aria-hidden="true"></i> PIN de un solo uso · Sesión de hasta 30 minutos.</p>
                     <p id="supportAccessMessage" class="mb-0 text-danger" role="status"></p>
                 </form>
             </div>
             <div class="modal-footer">
+                <small class="text-muted mr-auto"><i class="fas fa-shield-alt text-success mr-1" aria-hidden="true"></i> Acceso auditado</small>
                 <button type="button" class="btn btn-secondary" data-dismiss="modal"><i class="fas fa-times mr-1" aria-hidden="true"></i> Cancelar</button>
-                <button type="submit" form="izzySupportAccessForm" class="btn btn-primary"><i class="fas fa-exchange-alt mr-1" aria-hidden="true"></i> Abrir soporte</button>
+                <button type="submit" form="izzySupportAccessForm" class="btn btn-primary"<?= $soporteDisponible ? '' : ' disabled' ?>><i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i> Conectar</button>
             </div>
         </div>
     </div>

@@ -11,11 +11,12 @@ require_once dirname(__DIR__) . '/mainModel.php';
 /** Reutiliza las mismas consultas y el mismo cifrado del login web. */
 final class IzzyApiLoginModel extends mainModel
 {
-    public function buscarCliente(string $email)
+    public function buscarCliente(string $identificador, bool $esCorreo): ?array
     {
         $cn = $this->connectionDBLocal(DB_MAIN);
         try {
-            $sql = "SELECT COALESCE(s.server_customers_id, 0) AS server_customers_id,
+            $columna = $esCorreo ? 'u.email' : 'u.username';
+            $sql = "SELECT DISTINCT COALESCE(s.server_customers_id, 0) AS server_customers_id,
                            COALESCE(s.db, ?) AS db,
                            COALESCE(s.codigo_cliente, 0) AS codigo_cliente,
                            COALESCE(s.clientes_id, 0) AS clientes_id,
@@ -25,53 +26,23 @@ final class IzzyApiLoginModel extends mainModel
                     FROM users AS u
                     LEFT JOIN server_customers AS s
                       ON u.server_customers_id = s.server_customers_id
-                    WHERE BINARY u.email = ? LIMIT 1";
+                    WHERE BINARY {$columna} = ? AND u.estado = 1 LIMIT 2";
             $stmt = $cn->prepare($sql);
             if (!$stmt) {
-                throw new RuntimeException('No se pudo consultar el correo.');
+                throw new RuntimeException('No se pudo consultar la cuenta.');
             }
             $default = DB_MAIN;
-            $stmt->bind_param('ss', $default, $email);
+            $stmt->bind_param('ss', $default, $identificador);
             $stmt->execute();
             $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
-            return $result[0] ?? null;
+            return count($result) === 1 ? $result[0] : null;
         } finally {
             $cn->close();
         }
     }
 
-    public function buscarClientePorUsuario(string $username)
-    {
-        $cn = $this->connectionDBLocal(DB_MAIN);
-        try {
-            $sql = "SELECT COALESCE(s.server_customers_id, 0) AS server_customers_id,
-                           COALESCE(s.db, ?) AS db,
-                           COALESCE(s.codigo_cliente, 0) AS codigo_cliente,
-                           COALESCE(s.clientes_id, 0) AS clientes_id,
-                           COALESCE(s.planes_id, 0) AS planes_id,
-                           COALESCE(s.validar, 1) AS validar,
-                           COALESCE(s.estado, 0) AS estado
-                    FROM users AS u
-                    LEFT JOIN server_customers AS s
-                      ON u.server_customers_id = s.server_customers_id
-                    WHERE BINARY u.username = ? LIMIT 1";
-            $stmt = $cn->prepare($sql);
-            if (!$stmt) {
-                throw new RuntimeException('No se pudo consultar el usuario.');
-            }
-            $default = DB_MAIN;
-            $stmt->bind_param('ss', $default, $username);
-            $stmt->execute();
-            $result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmt->close();
-            return $result[0] ?? null;
-        } finally {
-            $cn->close();
-        }
-    }
-
-    public function autenticar(string $identificador, string $plain, string $db, bool $esCorreo)
+    public function autenticar(string $identificador, string $plain, string $db, bool $esCorreo, int $clienteId)
     {
         $cn = $this->connectionDBLocal($db);
         try {
@@ -80,13 +51,14 @@ final class IzzyApiLoginModel extends mainModel
                     FROM users AS u
                     INNER JOIN tipo_user AS tu ON u.tipo_user_id = tu.tipo_user_id
                     INNER JOIN colaboradores AS c ON u.colaboradores_id = c.colaboradores_id
-                    LEFT JOIN privilegio AS p ON p.privilegio_id = u.privilegio_id
-                    WHERE BINARY {$columna} = ? AND u.estado = 1";
+                    INNER JOIN privilegio AS p ON p.privilegio_id = u.privilegio_id AND p.estado = 1
+                    INNER JOIN empresa AS e ON e.empresa_id = u.empresa_id AND e.estado = 1
+                    WHERE BINARY {$columna} = ? AND u.estado = 1 AND COALESCE(u.server_customers_id, 0) = ?";
             $stmt = $cn->prepare($sql);
             if (!$stmt) {
                 throw new RuntimeException('No se pudo validar el inicio de sesión.');
             }
-            $stmt->bind_param('s', $identificador);
+            $stmt->bind_param('si', $identificador, $clienteId);
             $stmt->execute();
             $account = IzzyPassword::match($stmt->get_result(), $plain, $db);
             $stmt->close();
@@ -97,8 +69,9 @@ final class IzzyApiLoginModel extends mainModel
     }
 
     /** Conserva el criterio vigente de pagos vencidos del modelo web. */
-    public function pagosVencidos(string $db): bool
+    public function pagosVencidos(string $db, int $clienteId): bool
     {
+        if ($clienteId <= 0) throw new DomainException('Cuenta no autorizada.');
         $cn = $this->connectionDBLocal(DB_MAIN);
         try {
             $fechaEfectiva = "(CASE WHEN cc.fecha = LAST_DAY(cc.fecha)
@@ -108,7 +81,7 @@ final class IzzyApiLoginModel extends mainModel
             $sql = "SELECT 1 FROM server_customers AS sc
                     INNER JOIN clientes AS c ON sc.clientes_id = c.clientes_id
                     INNER JOIN cobrar_clientes AS cc ON cc.clientes_id = sc.clientes_id
-                    WHERE cc.estado = 1 AND sc.db = ?
+                    WHERE cc.estado = 1 AND sc.db = ? AND sc.server_customers_id = ?
                     AND ({$fechaEfectiva} < DATE_FORMAT(CURDATE(), '%Y-%m-01')
                          OR (DAY(CURDATE()) >= 16
                              AND YEAR({$fechaEfectiva}) = YEAR(CURDATE())
@@ -118,7 +91,7 @@ final class IzzyApiLoginModel extends mainModel
             if (!$stmt) {
                 throw new RuntimeException('No se pudo consultar la cuenta.');
             }
-            $stmt->bind_param('s', $db);
+            $stmt->bind_param('si', $db, $clienteId);
             $stmt->execute();
             $pendiente = $stmt->get_result()->num_rows > 0;
             $stmt->close();
@@ -143,7 +116,7 @@ final class IzzyApiAuthService {
             throw new InvalidArgumentException('Ingrese su correo y contraseña.');
         }
         $esCorreo=filter_var($correo,FILTER_VALIDATE_EMAIL)!==false;
-        $cliente = $esCorreo ? $this->modelo->buscarCliente($correo) : $this->modelo->buscarClientePorUsuario($correo);
+        $cliente = $this->modelo->buscarCliente($correo, $esCorreo);
         if (!$cliente) {
             IzzyPassword::equalizeRejectedAttempt($clave);
             throw new DomainException('Credenciales inválidas.');
@@ -155,7 +128,7 @@ final class IzzyApiAuthService {
         if ($db !== DB_MAIN && (int)($cliente['server_customers_id'] ?? 0) <= 0) throw new DomainException('Cuenta sin asignación válida.');
         $GLOBALS['db'] = $db;
         // Resolver el tenant desde DB_MAIN y validar contra su base asignada.
-        $u = $this->modelo->autenticar($correo, $clave, $db, $esCorreo);
+        $u = $this->modelo->autenticar($correo, $clave, $db, $esCorreo, (int)$cliente['server_customers_id']);
         if (!$u) throw new DomainException('Credenciales inválidas.');
         require_once dirname(__DIR__).'/IzzyTwoFactor.php';
         $factorDb = $this->modelo->connectionDBLocal(DB_MAIN);
@@ -180,7 +153,7 @@ final class IzzyApiAuthService {
         catch (Throwable) { error_log('IZZY: no se pudo actualizar el formato de una contraseña móvil.'); }
         $soloLectura = false;
         if ($db !== DB_MAIN && (int)($cliente['validar'] ?? 1) !== 2) {
-            $soloLectura = $this->modelo->pagosVencidos($db);
+            $soloLectura = $this->modelo->pagosVencidos($db, (int)$cliente['server_customers_id']);
         }
         // Resolver todos los permisos antes de emitir tokens; una consulta fallida
         // nunca debe dejar una sesión móvil creada sin perfil completo.
@@ -279,15 +252,15 @@ final class IzzyApiAuthService {
         if (!$u) throw new DomainException('Usuario no autorizado.');
         $principal=$this->modelo->connectionDBLocal(DB_MAIN);
         try {
-            $stmt=$principal->prepare('SELECT server_customers_id, codigo_cliente, planes_id, validar, estado FROM server_customers WHERE db=? LIMIT 1');
-            $stmt->bind_param('s',$db);$stmt->execute();$cliente=$stmt->get_result()->fetch_assoc();$stmt->close();
+            $stmt=$principal->prepare('SELECT server_customers_id, codigo_cliente, planes_id, validar, estado FROM server_customers WHERE server_customers_id=? AND db=?');
+            $stmt->bind_param('is',$sesion['server_customers_id'],$db);$stmt->execute();$cliente=$stmt->get_result()->fetch_assoc();$stmt->close();
         } finally {$principal->close();}
         if ($db !== DB_MAIN && (!$cliente || (int)$cliente['estado']!==1 || (int)$cliente['server_customers_id'] !== (int)$sesion['server_customers_id'])) throw new DomainException('Cuenta no autorizada.');
         if (!$cliente) $cliente=['planes_id'=>0];
         $soloLectura=false;
         if ($db !== DB_MAIN && (int)($cliente['validar']??1)!==2) {
             $GLOBALS['db']=$db;
-            $soloLectura = $this->modelo->pagosVencidos($db);
+            $soloLectura = $this->modelo->pagosVencidos($db, (int)$sesion['server_customers_id']);
         }
         return $this->perfilMovil($db,$u,$cliente,$soloLectura);
     }
@@ -374,11 +347,15 @@ final class IzzyApiAuthService {
         $GLOBALS['db']=$db;
         $dbconn=$this->modelo->connectionDBLocal($db);
         try {
-            $stmt=$dbconn->prepare('SELECT users_id, empresa_id, estado, privilegio_id FROM users WHERE users_id=? AND empresa_id=? LIMIT 1');
+            $stmt=$dbconn->prepare('SELECT u.estado,u.privilegio_id,u.server_customers_id FROM users u
+                JOIN empresa e ON e.empresa_id=u.empresa_id AND e.estado=1
+                JOIN privilegio p ON p.privilegio_id=u.privilegio_id AND p.estado=1
+                WHERE u.users_id=? AND u.empresa_id=? LIMIT 1');
             $id=(int)$row['users_id']; $eid=(int)$row['empresa_id'];
             $stmt->bind_param('ii',$id,$eid); $stmt->execute(); $actual=$stmt->get_result()->fetch_assoc(); $stmt->close();
         } finally { $dbconn->close(); }
-        if (!$actual || (int)$actual['estado']!==1) throw new DomainException('Usuario no autorizado.');
+        if (!$actual || (int)$actual['estado']!==1
+            || (int)$actual['server_customers_id'] !== (int)$row['server_customers_id']) throw new DomainException('Usuario no autorizado.');
         $principal = $this->modelo->connectionDBLocal(DB_MAIN);
         try { $this->checkMobilePolicy($principal, $row, (int)$actual['privilegio_id']); }
         finally { $principal->close(); }
@@ -627,7 +604,10 @@ final class IzzyApiAuthService {
         $cn = $this->modelo->connectionDBLocal($db);
         try {
             $stmt = $cn->prepare(
-                'SELECT estado, privilegio_id FROM users WHERE users_id = ? AND empresa_id = ? LIMIT 1'
+                'SELECT u.estado,u.privilegio_id,u.server_customers_id FROM users u
+                 JOIN empresa e ON e.empresa_id=u.empresa_id AND e.estado=1
+                 JOIN privilegio p ON p.privilegio_id=u.privilegio_id AND p.estado=1
+                 WHERE u.users_id=? AND u.empresa_id=? LIMIT 1'
             );
             $stmt->bind_param('ii', $userId, $empresaId);
             $stmt->execute();
@@ -637,7 +617,7 @@ final class IzzyApiAuthService {
             $cn->close();
         }
 
-        if (!$usuario || (int) $usuario['estado'] !== 1) {
+        if (!$usuario || (int)$usuario['estado'] !== 1 || (int)$usuario['server_customers_id'] !== $clienteId) {
             throw new DomainException('Usuario no autorizado.');
         }
         return (int)$usuario['privilegio_id'];

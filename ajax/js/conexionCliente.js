@@ -18,6 +18,10 @@
         const modal = document.getElementById('izzySupportAccessModal');
         const mensaje = document.getElementById('supportAccessMessage');
         const boton = document.querySelector('[form="izzySupportAccessForm"]');
+        const limpiarCentral = () => {
+            window.IzzyPasswordVisibility?.conceal(central);
+            central.reset();
+        };
         central.addEventListener('submit', async evento => {
             evento.preventDefault();
             if (boton.disabled) return;
@@ -27,6 +31,7 @@
                 return;
             }
             boton.disabled = true;
+            boton.setAttribute('aria-busy', 'true');
             mensaje.textContent = 'Verificando acceso…';
             try {
                 const resultado = await enviar(central, 'autorizar');
@@ -43,20 +48,21 @@
                 pestaña.opener = null;
                 pestaña.document.body.append(traspaso);
                 traspaso.submit();
-                central.reset();
+                limpiarCentral();
                 mensaje.textContent = 'El acceso se abrió en otra pestaña.';
                 window.jQuery(modal).trigger('izzy:form-baseline');
             } catch (error) {
                 pestaña.close();
                 mensaje.textContent = error.message;
             } finally {
+                boton.removeAttribute('aria-busy');
                 boton.disabled = false;
             }
         });
         window.jQuery(modal).on('hide.bs.modal', event => {
-            if (boton.disabled) event.preventDefault();
+            if (boton.getAttribute('aria-busy') === 'true') event.preventDefault();
         }).on('hidden.bs.modal', () => {
-            central.reset();
+            limpiarCentral();
             mensaje.textContent = '';
         });
     }

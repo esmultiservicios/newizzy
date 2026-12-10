@@ -141,11 +141,10 @@ try {
 
     $m = new facturasRestauranteModelo();
     require_once __DIR__.'/../planes/IzzyProductoEmpresa.php';
-    $producto = IzzyProductoEmpresa::sesion($m);
+    $producto = IzzyProductoEmpresa::accesoPos($m);
     $role = (int)($_SESSION['privilegio_sd'] ?? 0);
-    require_once __DIR__.'/../IzzyNavigationPermissions.php';
-    if (!IzzyNavigationPermissions::autorizado()) {
-        AjaxHelper::json(['status'=>false,'message'=>'La sesión ya no tiene permisos vigentes.'],401);
+    if ($producto === null) {
+        AjaxHelper::json(['status'=>false,'message'=>'La cuenta no tiene acceso vigente a Punto de venta.'],403);
         exit;
     }
     $operacionesModulo = [

@@ -638,8 +638,6 @@ function izzyOpcionesInicialesProducto() {
 }
 if (!izzyArranqueRestaurante) {
     izzyOpcionesInicialesProducto();
-    getEmpresaColaboradores();
-    getPuestoColaboradores();
     getCollaboradoresModalPagoFacturasCompras();
     getClientesCXC();
     getProveedoresCXP();
@@ -17176,7 +17174,7 @@ function esc(v) {
 })();
 </script>
 
-<script src="<?= htmlspecialchars(SERVERURL,ENT_QUOTES,'UTF-8') ?>ajax/js/conexionCliente.js" defer></script>
+<script src="<?= htmlspecialchars(SERVERURL,ENT_QUOTES,'UTF-8') ?>ajax/js/conexionCliente.js?v=<?= (int)filemtime(__DIR__.'/conexionCliente.js') ?>" defer></script>
 
 <script>
 function confirmarAccionCuenta(title, text, action = 'Descartar') {

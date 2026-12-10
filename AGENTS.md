@@ -24,7 +24,7 @@
 - Mantén la estructura completa de nuevas instalaciones en `plantilla/plantilla_izzy.sql` y las modificaciones de actualización en `DB_Cambios.sql`. Asegura que las migraciones puedan volver a ejecutarse sin pérdida de datos. Sincroniza el esquema de cliente y mantén las estructuras centrales exclusivamente en DB_MAIN. Verifica la equivalencia estructural y el funcionamiento de un alta nueva y de una instalación actualizada.
 - Usa datos sintéticos exclusivamente en entornos aislados de prueba. Conserva en el código y SQL oficial solo los catálogos y registros iniciales indispensables. Excluye productos, recetas, promociones, combos, mesas, clientes, usuarios y transacciones sintéticos de los scripts de instalación y las migraciones. Excluye también las credenciales y los archivos temporales. Preserva los datos reales durante todas las pruebas.
 - Verifica sintaxis y comportamiento con los estados normales y de error. Cuando sea posible, comprueba la interfaz en escritorio, tablet y móvil, incluido el teclado, el desplazamiento y el cierre. Declara las pruebas que no se pudieron ejecutar.
-- Entrega los cambios directamente en el proyecto local, sin generar ZIP ni archivos para descargar. Evita el commit, push y despliegue automáticos.
+- Trabaja y entrega directamente en Laragon. Evita ZIP, archivos descargables, paquetes incrementales, manifiestos y copias innecesarias. Evita el commit, push y despliegue automáticos.
 - Conserva el servicio IIS para los reportes que lo utilizan. Mantén sus rutas, formatos y parámetros de envío.
 
 - Comprueba el color original de los iconos en reposo, foco, selección y hover. Permite que los títulos ocupen varias líneas. Mide los diálogos antes y después de cambiar su contenido, desde 360 px hasta escritorio. Verifica el marcado y los estilos que carga la vista real.
@@ -103,10 +103,12 @@ Usa account-card, account-context, account-section-heading, account-avatar y acc
 
 - En IZZY POS y Empresarial, mantener texto, iconos y acciones visibles y con contraste durante hover, foco, estado activo y deshabilitado. Conservar la opacidad y geometría del contenido. Evitar fondos blancos en controles, bordes oscuros añadidos y cambios que desplacen elementos vecinos.
 - Centralizar los estados en el componente compartido. Usar transiciones de 150–220 ms, sombra discreta y, cuando corresponda, elevación por transform. Desactivar la animación y el desplazamiento con prefers-reduced-motion y evitar hover persistente en pantallas táctiles. Verificar con estilos computados y con el navegador real.
+- Usa el componente de accesos rápidos del navbar superior en Empresarial y POS, incluido el panel de desbordamiento. Conserva el fondo transparente en reposo, el azul suave en hover y foco, y los colores semánticos de los iconos. Excluye fondos azul oscuro y estilos del menú lateral.
+- Renderiza los tonos semánticos del menú lateral en el HTML inicial de Empresarial y POS. Carga sus estilos en el encabezado y conserva los tonos al aplicar permisos, abrir paneles y cambiar de vista. Usa las mismas dimensiones, fondo y hover en todos los submenús, incluido Conexión a Cliente.
 
 ## Versionamiento y correcciones integrales
 
-- La versión vigente de IZZY es 7.3.0. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
+- La versión vigente de IZZY es 7.3.1. Mantén la versión del sistema en core/version.php y reutilízala en Empresarial, POS y sus footers. Sincroniza README.md y Continuidad.md al cambiarla. Preserva las versiones independientes de las API, las dependencias y el historial.
 - Incrementa PATCH para correcciones y mejoras menores aceptadas. Incrementa MINOR para funcionalidades nuevas y compatibles. Incrementa MAJOR únicamente con autorización expresa.
 - Resuelve todos los casos equivalentes dentro del alcance autorizado. Centraliza las correcciones y reutiliza los componentes compartidos de KPI, tarjetas, gráficos, botones, modales, iconos y estilos. Evita duplicaciones y refactorizaciones masivas innecesarias.
 

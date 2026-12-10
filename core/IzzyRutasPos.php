@@ -14,7 +14,7 @@ final class IzzyRutasPos
 
     public static function esExclusiva(string $vista): bool
     {
-        return self::panel($vista) !== null;
+        return self::panel($vista) !== null || in_array($vista, ['facturasRestaurante', 'cocina'], true);
     }
 
     private const NOMBRES = [

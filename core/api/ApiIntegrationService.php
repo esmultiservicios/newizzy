@@ -17,8 +17,10 @@ final class IzzyApiIntegrationService
     public function listar(): array
     {
         $result = $this->db->query('SELECT i.id, i.nombre, i.client_id, i.server_customers_id, i.scopes, i.expires_at, i.revoked_at, i.created_at, '
+            . 'b.empresa_id, b.db_registrada, s.db AS db_actual, '
             . 'COALESCE(NULLIF(TRIM(c.nombre),\'\'),\'Empresa sin nombre\') AS nombre_empresa '
             . 'FROM api_integrations i LEFT JOIN server_customers s ON s.server_customers_id=i.server_customers_id '
+            . 'LEFT JOIN api_business_bindings b ON b.integration_id=i.id '
             . 'LEFT JOIN clientes c ON c.clientes_id=s.clientes_id ORDER BY i.created_at DESC, i.id DESC LIMIT 200');
         if (!$result) throw new RuntimeException('No se pudieron cargar las integraciones. Verifique la migración api_integrations.');
         return $result->fetch_all(MYSQLI_ASSOC);
@@ -87,14 +89,14 @@ final class IzzyApiIntegrationService
         return (new IzzyApiServiceBillingConfig())->scopes($clienteId);
     }
 
-    public function listarCliente(int $clienteId): array
+    public function listarCliente(int $clienteId, int $empresa): array
     {
         $stmt=$this->db->prepare('SELECT id,nombre,client_id,scopes,expires_at,revoked_at,created_at FROM api_integrations WHERE server_customers_id=?'.self::tenantIntegrationFilter().' ORDER BY id DESC LIMIT 100');
-        $stmt->bind_param('i',$clienteId); $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $stmt->bind_param('ii',$clienteId,$empresa); $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         return $rows;
     }
 
-    public function crear(string $name, int $expiresInDays, int $createdBy, int $clienteId, array $scopes, bool $centralBilling = false): array
+    public function crear(string $name, int $expiresInDays, int $createdBy, int $clienteId, array $scopes, bool $centralBilling = false, int $empresa = 0): array
     {
         $name = trim($name);
         $nameLength = function_exists('mb_strlen') ? mb_strlen($name, 'UTF-8') : strlen($name);
@@ -110,10 +112,13 @@ final class IzzyApiIntegrationService
         if (!$scopes || array_diff($scopes,$validos)) throw new InvalidArgumentException('Seleccione alcances autorizados válidos.');
         require_once __DIR__.'/ApiServiceBillingConfig.php';
         $billing = array_intersect($scopes, array_keys(IzzyApiServiceBillingConfig::SCOPES));
+        $binding = null;
         if ($billing || $sistema !== 1) {
             if (!$centralBilling || count($scopes) !== 1 || !$billing || array_diff($billing,$this->billingScopes($clienteId))) {
                 throw new InvalidArgumentException('Seleccione exclusivamente un alcance de facturación habilitado para esta empresa.');
             }
+        } else {
+            $binding = $this->resolverVinculo($clienteId, $empresa);
         }
 
         $clientId = 'izzy_cli_' . bin2hex(random_bytes(12));
@@ -122,25 +127,116 @@ final class IzzyApiIntegrationService
         $expiresAt = $expiresInDays > 0 ? date('Y-m-d H:i:s', time() + ($expiresInDays * 86400)) : null;
 
         $scopeText=implode(' ',$scopes);
-        $stmt = $this->db->prepare('INSERT INTO api_integrations (nombre, client_id, secret_hash, created_by, server_customers_id, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        if (!$stmt) throw new RuntimeException('No se pudo preparar el registro de la integración.');
-        $stmt->bind_param('sssiiss', $name, $clientId, $secretHash, $createdBy, $clienteId, $scopeText, $expiresAt);
-        if (!$stmt->execute()) {
-            $stmt->close();
-            throw new RuntimeException('No se pudo guardar la integración en DB_MAIN.');
+        $this->db->begin_transaction();
+        try {
+            $this->db->execute_query(
+                'INSERT INTO api_integrations (nombre,client_id,secret_hash,created_by,server_customers_id,scopes,expires_at)
+                 VALUES (?,?,?,?,?,?,?)', [$name,$clientId,$secretHash,$createdBy,$clienteId,$scopeText,$expiresAt]
+            );
+            $id = (int)$this->db->insert_id;
+            if ($binding !== null) $this->guardarVinculo($id, $clienteId, $binding, $createdBy);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
         }
-        $id = (int)$stmt->insert_id;
-        $stmt->close();
         return ['id' => $id, 'nombre' => $name, 'client_id' => $clientId, 'client_secret' => $secret, 'expires_at' => $expiresAt];
     }
 
-    public function revocar(int $id, ?int $clienteId = null): void
+    public function diagnosticarVinculos(): array
+    {
+        return $this->db->query(
+            'SELECT i.id,i.nombre,i.client_id,i.server_customers_id,i.scopes,i.revoked_at,i.expires_at,
+                    s.db AS db_actual,b.db_registrada,b.empresa_id
+             FROM api_integrations i LEFT JOIN server_customers s USING(server_customers_id)
+             LEFT JOIN api_business_bindings b ON b.integration_id=i.id
+             ORDER BY i.id DESC LIMIT 200'
+        )->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function conciliar(int $id, int $empresa, int $operador): array
+    {
+        require_once __DIR__.'/ApiModuleCatalog.php';
+        require_once __DIR__.'/ApiServiceBillingConfig.php';
+        $this->db->begin_transaction();
+        try {
+            $row = $this->db->execute_query(
+                'SELECT server_customers_id,scopes,revoked_at FROM api_integrations WHERE id=? FOR UPDATE', [$id]
+            )->fetch_assoc();
+            $scopes = preg_split('/\s+/', trim((string)($row['scopes'] ?? '')), -1, PREG_SPLIT_NO_EMPTY);
+            $supported = array_map(static fn(array $module): string => $module['clave'].':read', IzzyApiModuleCatalog::integrations());
+            $supported = array_diff([...$supported,'clientes:write','proveedores:write'], array_keys(IzzyApiServiceBillingConfig::SCOPES));
+            if (!$row || $row['revoked_at'] !== null || !$scopes || array_diff($scopes,$supported)) {
+                throw new DomainException('La credencial no tiene un cliente y alcances comerciales verificables.');
+            }
+            $customer = (int)$row['server_customers_id'];
+            $binding = $this->resolverVinculo($customer, $empresa);
+            $prior = $this->db->execute_query(
+                'SELECT server_customers_id,db_registrada,empresa_id FROM api_business_bindings WHERE integration_id=?', [$id]
+            )->fetch_assoc();
+            if ($prior) {
+                if ((int)$prior['server_customers_id'] !== $customer || $prior['db_registrada'] !== $binding['db']
+                    || (int)$prior['empresa_id'] !== $binding['empresa_id']) {
+                    throw new DomainException('La credencial ya tiene otro vínculo. Emita una credencial nueva y revoque la anterior.');
+                }
+            } else {
+                $this->guardarVinculo($id, $customer, $binding, $operador);
+                $this->db->execute_query('UPDATE api_integration_tokens SET revoked_at=NOW() WHERE integration_id=? AND revoked_at IS NULL', [$id]);
+            }
+            $this->db->commit();
+            return $binding;
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
+    private function resolverVinculo(int $cliente, int $empresa): array
+    {
+        require_once __DIR__.'/ApiBusinessBinding.php';
+        $row = $this->db->execute_query(
+            'SELECT s.db FROM server_customers s JOIN api_empresa_autorizacion a USING(server_customers_id)
+             WHERE s.server_customers_id=? AND s.estado=1 AND s.sistema_id=1 AND a.habilitada=1', [$cliente]
+        )->fetch_assoc();
+        if (!$row) throw new DomainException('Cliente comercial no autorizado.');
+        return ['db'=>$row['db'],'empresa_id'=>IzzyApiBusinessBinding::empresa($row['db'], $cliente, $empresa)];
+    }
+
+    private function guardarVinculo(int $id, int $cliente, array $binding, int $operador): void
+    {
+        $this->db->execute_query(
+            'INSERT INTO api_business_bindings (integration_id,server_customers_id,db_registrada,empresa_id,operador_id)
+             VALUES (?,?,?,?,?)', [$id,$cliente,$binding['db'],$binding['empresa_id'],$operador]
+        );
+    }
+
+    public function rotar(int $id): array
+    {
+        $this->db->begin_transaction();
+        try {
+            $row = $this->db->execute_query(
+                'SELECT client_id FROM api_integrations WHERE id=? AND revoked_at IS NULL
+                 AND (expires_at IS NULL OR expires_at>NOW()) FOR UPDATE', [$id]
+            )->fetch_assoc();
+            if (!$row) throw new DomainException('La credencial no está vigente.');
+            $secret = 'izzy_sec_'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            $this->db->execute_query('UPDATE api_integrations SET secret_hash=? WHERE id=?', [hash('sha256',$secret),$id]);
+            $this->db->execute_query('UPDATE api_integration_tokens SET revoked_at=NOW() WHERE integration_id=? AND revoked_at IS NULL', [$id]);
+            $this->db->commit();
+            return ['client_id'=>$row['client_id'],'client_secret'=>$secret];
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+    }
+
+    public function revocar(int $id, ?int $clienteId = null, ?int $empresa = null): void
     {
         if ($id <= 0) throw new InvalidArgumentException('La integración seleccionada no es válida.');
         $tenantFilter = $clienteId !== null ? ' AND server_customers_id = ?'.self::tenantIntegrationFilter() : '';
         $stmt = $this->db->prepare('UPDATE api_integrations SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = ?'.$tenantFilter);
         if (!$stmt) throw new RuntimeException('No se pudo preparar la revocación.');
-        if ($clienteId!==null) $stmt->bind_param('ii',$id,$clienteId);
+        if ($clienteId!==null) $stmt->bind_param('iii',$id,$clienteId,$empresa);
         else $stmt->bind_param('i', $id);
         $stmt->execute();
         $changed = $stmt->affected_rows;
@@ -148,7 +244,7 @@ final class IzzyApiIntegrationService
         if ($changed < 1) {
             $check = $this->db->prepare('SELECT id FROM api_integrations WHERE id = ?'.$tenantFilter.' LIMIT 1');
             if (!$check) throw new RuntimeException('No se pudo verificar la integración.');
-            if ($clienteId!==null) $check->bind_param('ii',$id,$clienteId);
+            if ($clienteId!==null) $check->bind_param('iii',$id,$clienteId,$empresa);
             else $check->bind_param('i',$id);
             $check->execute();
             $exists = (bool)$check->get_result()->fetch_assoc(); $check->close();
@@ -160,9 +256,8 @@ final class IzzyApiIntegrationService
 
     private static function tenantIntegrationFilter(): string
     {
-        require_once __DIR__.'/ApiServiceBillingConfig.php';
-        $scopes = implode("','", array_keys(IzzyApiServiceBillingConfig::SCOPES));
-        return " AND TRIM(scopes) NOT IN ('$scopes')";
+        return ' AND EXISTS (SELECT 1 FROM api_business_bindings b WHERE b.integration_id=api_integrations.id
+            AND b.server_customers_id=api_integrations.server_customers_id AND b.empresa_id=?)';
     }
 
     public function __destruct()

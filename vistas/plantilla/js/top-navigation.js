@@ -111,7 +111,7 @@
 
     const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
     const title = link => (link.querySelector('.menu-text')?.textContent || link.textContent).trim();
-    const tones = {cyan:'#007b98',green:'#12834b',orange:'#a65b0d',violet:'#7046a2',indigo:'#5551a8',yellow:'#876200',red:'#ae243c',accounting:'#6d28d9'};
+    const tones = {cyan:'#007b98',teal:'#087771',green:'#12834b',orange:'#a65b0d',violet:'#7046a2',indigo:'#5551a8',yellow:'#876200',red:'#ae243c',slate:'#526980',accounting:'#6d28d9'};
 
     function buildCatalog() {
         if (!permissionsReady) return [];

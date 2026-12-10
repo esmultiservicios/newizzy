@@ -15,18 +15,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         require_once dirname(__DIR__, 2) . '/core/mainModel.php';
         $session = mainModel::validarSesion();
         if (!empty($session['error'])) $respond(false, 'La sesión venció. Inicie sesión nuevamente.', [], 401);
-        if ((int)($_SESSION['empresa_id_sd'] ?? 0) !== 1) $respond(false, 'Esta administración está disponible para el equipo principal de IZZY.', [], 403);
-
-        $main = (new mainModel())->connectionDBLocal(DB_MAIN);
-        $privilegeId = (int)($_SESSION['privilegio_sd'] ?? 0);
-        $stmt = $main->prepare('SELECT nombre FROM privilegio WHERE privilegio_id=? LIMIT 1');
-        $stmt->bind_param('i', $privilegeId); $stmt->execute(); $role = $stmt->get_result()->fetch_assoc(); $stmt->close(); $main->close();
-        if (!in_array(trim((string)($role['nombre'] ?? '')), ['Administrador', 'Super Administrador'], true)) $respond(false, 'No tiene autorización para administrar la API.', [], 403);
+        require_once dirname(__DIR__, 2).'/core/api/ApiCentralAccess.php';
+        $operador = IzzyApiCentralAccess::exigir();
 
         $csrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf'] ?? '');
         if ($csrf === '' || !hash_equals((string)($_SESSION['csrf_administrar_api'] ?? ''), $csrf)) $respond(false, 'La solicitud expiró. Recargue la página e intente nuevamente.', [], 419);
 
         $action = (string)($_POST['action'] ?? '');
+        require_once dirname(__DIR__, 2).'/core/IzzySecurityEvents.php';
         // Conexiones salientes: reutiliza sesión de administrador global y CSRF anteriores.
         if (str_starts_with($action, 'external_')) {
             require_once dirname(__DIR__,2).'/core/api/ExternalProviderService.php';
@@ -75,7 +71,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             if ($action==='external_wa_send' || $action==='external_wa_retry') {
                 $result=$external->sendWhatsappTest((int)($_POST['id']??0),(string)($_POST['operation']??''),
-                    (int)($_SESSION['users_id_sd']??0),$action==='external_wa_send'?$_POST:null);
+                    $operador,$action==='external_wa_send'?$_POST:null);
                 $respond(true,$result['detail'] ?: 'Operación registrada.',$result);
             }
             if ($action==='external_wa_status') {
@@ -101,25 +97,40 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $service->revocarSesion((int)($_POST['id'] ?? 0));
             $respond(true, 'Sesión móvil revocada. El dispositivo tendrá que iniciar sesión nuevamente.');
         }
-        if (in_array($action, ['list_integrations', 'create_integration', 'revoke_integration', 'list_authorizations', 'set_authorization'], true)) {
+        if (in_array($action, ['list_integrations', 'create_integration', 'revoke_integration', 'list_authorizations',
+            'set_authorization', 'diagnose_business_bindings', 'bind_business_integration', 'rotate_integration'], true)) {
             require_once dirname(__DIR__, 2) . '/core/api/ApiIntegrationService.php';
             $integrations = new IzzyApiIntegrationService();
         }
         if ($action === 'list_integrations') $respond(true, 'Integraciones cargadas.', ['integraciones' => $integrations->listar()]);
+        if ($action === 'diagnose_business_bindings') $respond(true, 'Vínculos de credenciales.', ['integraciones'=>$integrations->diagnosticarVinculos()]);
+        if ($action === 'bind_business_integration') {
+            $binding = $integrations->conciliar((int)($_POST['id'] ?? 0), (int)($_POST['empresa_id'] ?? 0), $operador);
+            IzzySecurityEvents::record(DB_MAIN,$operador,'api_integration_bound');
+            $respond(true, 'Vínculo comercial verificado.', $binding);
+        }
         if ($action === 'list_authorizations') $respond(true, 'Empresas cargadas.', ['empresas' => $integrations->autorizaciones()]);
         if ($action === 'set_authorization') {
-            $integrations->autorizar((int)($_POST['cliente_id'] ?? 0), (int)($_POST['habilitada'] ?? 0)===1, (int)($_SESSION['users_id_sd'] ?? 0));
+            $integrations->autorizar((int)($_POST['cliente_id'] ?? 0), (int)($_POST['habilitada'] ?? 0)===1, $operador);
+            IzzySecurityEvents::record(DB_MAIN,$operador,'api_authorization_changed');
             $respond(true,'Autorización de API actualizada.');
         }
         if ($action === 'create_integration') {
             $scopes=$_POST['scopes'] ?? [];
             if (!is_array($scopes)) $respond(false,'Alcances inválidos.',[],422);
-            $created = $integrations->crear((string)($_POST['name'] ?? ''), (int)($_POST['expires_in'] ?? 90), (int)($_SESSION['users_id_sd'] ?? 0), (int)($_POST['cliente_id'] ?? 0), $scopes, true);
+            $created = $integrations->crear((string)($_POST['name'] ?? ''), (int)($_POST['expires_in'] ?? 90), $operador, (int)($_POST['cliente_id'] ?? 0), $scopes, true, (int)($_POST['empresa_id'] ?? 0));
+            IzzySecurityEvents::record(DB_MAIN,$operador,'api_integration_created');
             $respond(true, 'Integración creada. Copie el secreto ahora; no se volverá a mostrar.', ['integracion' => $created]);
         }
         if ($action === 'revoke_integration') {
             $integrations->revocar((int)($_POST['id'] ?? 0));
+            IzzySecurityEvents::record(DB_MAIN,$operador,'api_integration_revoked');
             $respond(true, 'Credencial revocada.');
+        }
+        if ($action === 'rotate_integration') {
+            $rotated = $integrations->rotar((int)($_POST['id'] ?? 0));
+            IzzySecurityEvents::record(DB_MAIN,$operador,'api_integration_rotated');
+            $respond(true,'Credencial rotada. Guarde el secreto; los tokens anteriores quedaron revocados.',['integracion'=>$rotated]);
         }
         $respond(false, 'Acción no reconocida.', [], 400);
     } catch (InvalidArgumentException $e) {
@@ -662,9 +673,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $('#api_authorizations_system').on('change',renderAuthorizations);
     if($.fn.select2)$('#api_authorizations_status').select2({width:'100%',minimumResultsForSearch:0});
     if($.fn.select2)$('#api_authorizations_system').select2({width:'100%',minimumResultsForSearch:0});
-    function confirmAuthorization(title,description,company,enable){
+    function confirmAuthorization(title,description,company,enable,actionLabel){
+        const label=actionLabel||(enable?'Autorizar empresa':'Suspender acceso');
         if(typeof window.swal==='function'){
-            return window.swal({title,text:company+' — '+description,icon:'warning',buttons:{cancel:{text:'Cancelar',value:null,visible:true,className:'izzy-swal-cancel'},confirm:{text:enable?'Sí, autorizar':'Sí, suspender',value:true,visible:true,className:enable?'izzy-swal-approve':'izzy-swal-danger'}},dangerMode:!enable,closeOnClickOutside:false,closeOnEsc:true}).then(result=>result===true);
+            return window.swal({title,text:company+' — '+description,icon:'warning',buttons:{cancel:{text:'Cancelar',value:null,visible:true,className:'izzy-swal-cancel'},confirm:{text:label,value:true,visible:true,className:enable?'izzy-swal-approve':'izzy-swal-danger'}},dangerMode:!enable,closeOnClickOutside:false,closeOnEsc:true}).then(result=>result===true);
         }
         // Confirmación accesible de respaldo cuando el swal clásico no está disponible.
         return new Promise(resolve=>{
@@ -672,7 +684,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $('#api_confirm_title').text(title);
             $('#api_confirm_description').text(description);
             $('#api_confirm_company').text(company);
-            accept.removeClass('btn-primary btn-danger').addClass(enable?'btn-primary':'btn-danger').html('<i class="fas fa-'+(enable?'shield-alt':'ban')+'"></i> '+(enable?'Autorizar empresa':'Suspender acceso'));
+            accept.removeClass('btn-primary btn-danger').addClass(enable?'btn-primary':'btn-danger').html('<i class="fas fa-'+(enable?'shield-alt':'ban')+'"></i> '+esc(label));
             dialog.addClass('is-open').attr('aria-hidden','false');
             $('body').addClass('api-modal-open');
             const finish=confirmed=>{dialog.removeClass('is-open').attr('aria-hidden','true');$('body').removeClass('api-modal-open');accept.off('click.apiConfirm');dialog.off('click.apiConfirm');$(document).off('keydown.apiConfirm');resolve(confirmed);};
@@ -700,8 +712,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if(!rows.length){$('#api_integrations_rows').html('<div class="api-empty-state"><i class="fas fa-plug"></i><strong>No hay integraciones registradas</strong><span>Use “Nueva integración” para emitir una credencial de servidor.</span></div>');return;}
             $('#api_integrations_rows').html(rows.map(row=>{
                 const revoked=!!row.revoked_at,expired=row.expires_at&&new Date(String(row.expires_at).replace(' ','T'))<new Date();
-                const action=revoked||expired?'<span class="api-no-action">—</span>':'<button type="button" class="btn btn-danger api-row-action" data-integration-id="'+Number(row.id)+'"><i class="fas fa-ban"></i> Revocar</button>';
-                return '<article class="api-record-card api-integration-card"><div class="api-record-main"><span class="api-record-icon"><i class="fas fa-plug"></i></span><div class="api-record-title"><strong>'+esc(row.nombre)+'</strong><span>'+esc(row.nombre_empresa)+' · Client ID <code>'+esc(row.client_id)+'</code></span><span>URL: <code>'+esc(integrationTokenUrl)+'</code></span><span>Permisos: '+esc(row.scopes||'No configurados')+'</span></div></div><div class="api-record-meta"><div><small>Creada</small><span>'+formatDate(row.created_at)+'</span></div><div><small>Expira</small><span>'+formatDate(row.expires_at)+'</span></div><div><small>Estado</small>'+integrationState(row)+'</div></div><div class="api-record-actions">'+action+'</div></article>';
+                const id = Number(row.id);
+                const billing = ['facturacion-cami:read','facturacion-zynko:read'].includes(String(row.scopes).trim());
+                const bound = Boolean(row.empresa_id) && row.db_registrada === row.db_actual;
+                const scopeStatus = billing ? 'Facturación de servicios'
+                    : bound ? 'Empresa '+Number(row.empresa_id)+' · '+row.db_registrada
+                    : row.empresa_id ? 'Base modificada. Emita una credencial nueva.' : 'Pendiente de conciliación';
+                const reconciliar = !billing && !row.empresa_id
+                    ? '<label for="api_bind_company_'+id+'">ID de empresa</label><input id="api_bind_company_'+id+'" class="api-integration-text-input" type="number" min="1" step="1" placeholder="Si hay varias"><button type="button" class="btn btn-primary" data-api-bind="'+id+'"><i class="fas fa-link"></i> Conciliar</button>'
+                    : '';
+                const rotar = bound || billing
+                    ? '<button type="button" class="btn btn-primary api-row-action" data-api-rotate="'+id+'"><i class="fas fa-sync"></i> Rotar</button>' : '';
+                const action = revoked || expired ? '<span class="api-no-action">—</span>' : reconciliar + rotar
+                    + '<button type="button" class="btn btn-danger api-row-action" data-integration-id="'+id+'"><i class="fas fa-ban"></i> Revocar</button>';
+                return '<article class="api-record-card api-integration-card"><div class="api-record-main"><span class="api-record-icon"><i class="fas fa-plug"></i></span><div class="api-record-title"><strong>'+esc(row.nombre)+'</strong><span>'+esc(row.nombre_empresa)+' · Client ID <code>'+esc(row.client_id)+'</code></span><span>URL: <code>'+esc(integrationTokenUrl)+'</code></span><span>Permisos: '+esc(row.scopes||'No configurados')+'</span><span>'+esc(scopeStatus)+'</span></div></div><div class="api-record-meta"><div><small>Creada</small><span>'+formatDate(row.created_at)+'</span></div><div><small>Expira</small><span>'+formatDate(row.expires_at)+'</span></div><div><small>Estado</small>'+integrationState(row)+'</div></div><div class="api-record-actions">'+action+'</div></article>';
             }).join(''));
         }).fail(xhr=>$('#api_integrations_rows').html('<div class="api-error-state"><i class="fas fa-triangle-exclamation"></i><strong>No se pudieron cargar las integraciones</strong><span>'+esc(xhr.responseJSON?.mensaje||'Verifique la conexión e instalación de la tabla api_integrations.')+'</span></div>'));
     }
@@ -721,6 +745,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     function openModal(modal,focusSelector){modal.addClass('is-open').attr('aria-hidden','false');$('body').addClass('api-modal-open');if(focusSelector)setTimeout(()=>modal.find(focusSelector).trigger('focus'),30);}
     function closeModal(modal){
         if(modal.is('#api_external_modal'))closeExternalDropdowns();
+        if(modal.is('#api_secret_modal'))$('#api_created_client_id, #api_created_client_secret').empty();
         const focused=document.activeElement;
         if(focused && modal[0] && modal[0].contains(focused))focused.blur();
         modal.removeClass('is-open').attr('aria-hidden','true');
@@ -780,19 +805,41 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $('#api_integration_form').on('submit',function(event){
         event.preventDefault();if(!$('#api_integration_customer').val()){notify('Primero seleccione una empresa activa y autorizada.','error');return;}const button=$('#api_create_integration');button.prop('disabled',true).html('<i class="fas fa-spinner fa-spin"></i> Creando…');
         const scopes=$('[name="api_scope"]:checked:enabled').map(function(){return this.value;}).get();
-        post({action:'create_integration',name:$('#api_integration_name').val(),expires_in:$('#api_integration_expiry').val(),cliente_id:$('#api_integration_customer').val(),scopes}).done(response=>{
+        post({action:'create_integration',name:$('#api_integration_name').val(),expires_in:$('#api_integration_expiry').val(),cliente_id:$('#api_integration_customer').val(),empresa_id:$('#api_integration_company').val(),scopes}).done(response=>{
             const item=response.datos.integracion||{};$('#api_created_client_id').text(item.client_id||'');$('#api_created_client_secret').text(item.client_secret||'');closeModal(integrationModal);openModal(secretModal,'[data-copy-api-value="client"]');notify(response.mensaje,'success');loadIntegrations();
         }).fail(xhr=>notify(xhr.responseJSON?.mensaje||'No se pudo crear la integración.','error')).always(()=>button.prop('disabled',false).html('<i class="fas fa-key"></i> Crear credenciales'));
     });
     $('[data-copy-api-value]').on('click',function(){const id=$(this).data('copy-api-value')==='client'?'#api_created_client_id':'#api_created_client_secret',value=$(id).text();if(navigator.clipboard)navigator.clipboard.writeText(value).then(()=>notify('Dato copiado.','success'));else{const field=document.createElement('textarea');field.value=value;document.body.appendChild(field);field.select();document.execCommand('copy');field.remove();notify('Dato copiado.','success');}});
+    $('#api_integrations_rows').on('click','[data-api-bind], [data-api-rotate]',async function(){
+        const rotating = this.hasAttribute('data-api-rotate');
+        const id = Number(this.getAttribute(rotating?'data-api-rotate':'data-api-bind'));
+        const company = document.getElementById('api_bind_company_'+id);
+        if (company && !company.reportValidity()) return;
+        const confirmed = await confirmAuthorization(rotating?'¿Rotar el secreto?':'¿Conciliar esta credencial?',
+            rotating?'El secreto y los tokens anteriores dejarán de funcionar.':'Confirme la empresa verificada. Se invalidarán los tokens anteriores si se crea el vínculo.',
+            'Credencial #'+id,!rotating,rotating?'Rotar secreto':'Conciliar vínculo');
+        if (!confirmed) return;
+        this.disabled = true;
+        post({action:rotating?'rotate_integration':'bind_business_integration',id,empresa_id:company?.value||''})
+            .done(response=>{
+                if (rotating) {
+                    $('#api_created_client_id').text(response.datos.integracion.client_id);
+                    $('#api_created_client_secret').text(response.datos.integracion.client_secret);
+                    openModal(secretModal,'[data-copy-api-value="client"]');
+                }
+                notify(response.mensaje,'success');
+                loadIntegrations();
+            }).fail(xhr=>notify(xhr.responseJSON?.mensaje||'No se pudo actualizar la credencial.','error'))
+            .always(()=>this.disabled=false);
+    });
     $('#api_integrations_rows').on('click','[data-integration-id]',function(){
         const button=this,id=Number($(this).data('integration-id'));
-        confirmAuthorization('¿Revocar esta credencial?','La integración quedará inactiva y dejará de emitir tokens.','Credencial #'+id,false).then(confirmed=>{if(!confirmed)return;$(button).prop('disabled',true);post({action:'revoke_integration',id}).done(response=>{notify(response.mensaje,'success');loadIntegrations();}).fail(xhr=>{notify(xhr.responseJSON?.mensaje||'No se pudo revocar la integración.','error');$(button).prop('disabled',false);});});
+        confirmAuthorization('¿Revocar esta credencial?','La integración quedará inactiva y dejará de emitir tokens.','Credencial #'+id,false,'Revocar credencial').then(confirmed=>{if(!confirmed)return;$(button).prop('disabled',true);post({action:'revoke_integration',id}).done(response=>{notify(response.mensaje,'success');loadIntegrations();}).fail(xhr=>{notify(xhr.responseJSON?.mensaje||'No se pudo revocar la integración.','error');$(button).prop('disabled',false);});});
     });
     $('#api_refresh_sessions').on('click',loadSessions);
     $('#api_sessions_rows').on('click','[data-session-id]',function(){
         const button=this,id=Number($(this).data('session-id'));
-        confirmAuthorization('¿Revocar esta sesión?','Se invalidarán el token de acceso y su renovación.','Sesión móvil #'+id,false).then(confirmed=>{
+        confirmAuthorization('¿Revocar esta sesión?','Se invalidarán el token de acceso y su renovación.','Sesión móvil #'+id,false,'Revocar sesión').then(confirmed=>{
             if(!confirmed)return;
             $(button).prop('disabled',true);
             post({action:'revoke_session',id}).done(response=>{notify(response.mensaje,'success');loadSessions();}).fail(xhr=>{notify(xhr.responseJSON?.mensaje||'No se pudo revocar la sesión.','error');$(button).prop('disabled',false);});

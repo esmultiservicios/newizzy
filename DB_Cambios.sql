@@ -2564,3 +2564,41 @@ PREPARE izzy_pin_legado_stmt FROM @izzy_pin_legado_ddl;
 EXECUTE izzy_pin_legado_stmt;
 DEALLOCATE PREPARE izzy_pin_legado_stmt;
 -- IZZY BLOQUE FIN retirar-pin-soporte-legado
+
+-- IZZY BLOQUE INICIO api-aislamiento-central (solo DB_MAIN)
+-- Aplicar después de central-api. Los operadores se habilitan explícitamente.
+CREATE TABLE IF NOT EXISTS api_central_operadores (
+    usuario_id INT NOT NULL,
+    empresa_id INT NOT NULL,
+    activo TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (usuario_id,empresa_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS api_business_bindings (
+    integration_id BIGINT UNSIGNED NOT NULL,
+    server_customers_id INT NOT NULL,
+    db_registrada VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    empresa_id INT NOT NULL,
+    operador_id INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (integration_id),
+    KEY ix_api_business_empresa (server_customers_id,empresa_id),
+    CONSTRAINT fk_api_business_integration FOREIGN KEY (integration_id) REFERENCES api_integrations(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- IZZY BLOQUE FIN api-aislamiento-central
+
+-- IZZY BLOQUE INICIO api-aislamiento-catalogos (DB_MAIN y esquemas cliente con API de negocio)
+-- NULL conserva el dato histórico fuera del catálogo API hasta su conciliación explícita.
+SET @izzy_api_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='clientes' AND COLUMN_NAME='api_empresa_id'),
+    'SELECT 1','ALTER TABLE clientes ADD COLUMN api_empresa_id INT NULL, ADD INDEX ix_clientes_api_empresa (api_empresa_id,clientes_id)');
+PREPARE izzy_api_stmt FROM @izzy_api_ddl;
+EXECUTE izzy_api_stmt;
+DEALLOCATE PREPARE izzy_api_stmt;
+SET @izzy_api_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='proveedores' AND COLUMN_NAME='api_empresa_id'),
+    'SELECT 1','ALTER TABLE proveedores ADD COLUMN api_empresa_id INT NULL, ADD INDEX ix_proveedores_api_empresa (api_empresa_id,proveedores_id)');
+PREPARE izzy_api_stmt FROM @izzy_api_ddl;
+EXECUTE izzy_api_stmt;
+DEALLOCATE PREPARE izzy_api_stmt;
+-- IZZY BLOQUE FIN api-aislamiento-catalogos

@@ -21,9 +21,7 @@ $invalido=!$desde || $desde>$fin || $fin>$actual || $desde->diff($fin)->days>=36
     || (isset($consultaOriginal['hasta']) && !$fechaValida($consultaOriginal['hasta']));
 if (!$invalido) $periodo=$desde->diff($fin)->days+1;
 try {
-    $productoDashboard = $izzyProducto;
-    if ($izzyContextoRestaurante) $productoDashboard['capacidades'] = $capacidadesRestaurante;
-    if (!$invalido) $resumen = (new facturasRestauranteModelo())->resumenDashboardPos($productoDashboard, $periodo, $colaborador, $fin);
+    if (!$invalido) $resumen = (new facturasRestauranteModelo())->resumenDashboardPos($izzyProductoPos, $periodo, $colaborador, $fin);
 } catch (Throwable $error) {
     error_log('IZZY Dashboard POS: '.$error->getCode());
 }
@@ -93,7 +91,7 @@ $permiso=static fn($nivel,$ruta) => (bool)($nivel==='menu'
         : $accesoModelo->getSubMenuAccesoLoginConsulta($rol,$ruta)))->num_rows;
 $operacion=$permiso('menu','facturasRestaurante');
 $puedeAdministrarCaja=$permiso('submenu','cajas');
-$puedeConsultarComandas=$operacion && in_array('comandas',$productoDashboard['capacidades'],true) && $accesoModelo->puedeAbrirModuloPos('posComandas');
+$puedeConsultarComandas=$operacion && in_array('comandas',$izzyProductoPos['capacidades'],true) && $accesoModelo->puedeAbrirModuloPos('posComandas');
 $accesos=[
     ['Punto de venta','facturasRestaurante','shopping-cart','verde',$operacion],
     ['Comandas','posComandas','clipboard-list','azul',$puedeConsultarComandas],

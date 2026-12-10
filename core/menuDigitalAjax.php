@@ -17,11 +17,10 @@ try {
         throw new DomainException('Actualiza la página para continuar.',403);
     $modelo = new facturasRestauranteModelo();
     $accion = $descarga ? 'descargar' : (string)($_POST['accion'] ?? '');
-    $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
     $empresa = (int)($_SESSION['empresa_id_sd'] ?? 0);
     $administracion = in_array($accion,['configuracion','cambiar','descargar'],true);
-    $producto = IzzyProductoEmpresa::sesion($modelo);
-    if (!$empresa || !$modelo->getMenuAccesoLoginConsulta($rol,'facturasRestaurante')->num_rows
+    $producto = IzzyProductoEmpresa::accesoPos($modelo);
+    if (!$empresa || $producto === null
         || !IzzyProductoEmpresa::usaMesas($producto)
         || ($administracion && (!$modelo->puedeAbrirModuloPos('posConfiguracion') || !$modelo->puedeGestionarRestaurante('configuracion'))))
         throw new DomainException('No tienes permisos para esta acción.',403);

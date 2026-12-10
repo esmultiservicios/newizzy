@@ -227,7 +227,7 @@ function initConfig()
     }
 
     if (IZZY_PUBLIC_DEMO && !empty($_SESSION['user_sd'])
-        && ((int)$_SESSION['user_sd'] !== 1 || (($_SESSION['db_cliente'] ?? '') ?: DB_MAIN) !== DB_MAIN)) {
+        && !izzyEsCuentaDemoPublica((($_SESSION['db_cliente'] ?? '') ?: DB_MAIN), (int)$_SESSION['user_sd'])) {
         $_SESSION = ['user_sd'=>null];
         session_regenerate_id(true);
     }
@@ -247,4 +247,9 @@ function initConfig()
         header('Location: ' . SERVERURL);
         exit;
     }
+}
+
+function izzyEsCuentaDemoPublica(string $base, int $usuario): bool
+{
+    return IZZY_PUBLIC_DEMO && $base === DB_MAIN && $usuario === 1;
 }

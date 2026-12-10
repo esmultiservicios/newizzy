@@ -438,6 +438,7 @@ $(document).ready(function() {
     inicializarColaboradoresUI();
     listar_colaboradores();
     getEmpresaColaboradores();
+    getPuestoColaboradores();
 
     $('#form_main_colaboradores #search').off('click.colaboradores').on('click.colaboradores', function(e) {
         e.preventDefault();

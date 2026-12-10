@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php';
 $identidadNavbar = (new mainModel())->identidadNavbar();
 $nombreNavbar = htmlspecialchars(trim((string)($identidadNavbar['nombre'] ?? '')), ENT_QUOTES, 'UTF-8');
 $empresaNavbar = htmlspecialchars(trim((string)($identidadNavbar['empresa'] ?? '')), ENT_QUOTES, 'UTF-8');
@@ -21,24 +22,24 @@ $rolNavbar = htmlspecialchars(trim((string)($identidadNavbar['rol'] ?? '')), ENT
             'inventario'=>['fa-boxes','Inventario'],
             'clientes'=>['fa-users','Clientes'],
         ];
-        if ($izzyClientePos && !in_array('inventario', $izzyProducto['capacidades'], true)) unset($accesosPos['inventario']);
-        if (!$izzyClientePos || array_intersect(['cocina','barra'], $izzyProducto['capacidades'])) $accesosPos['cocina'] = ['fa-utensils','Cocina'];
+        if (!in_array('inventario', $izzyProductoPos['capacidades'], true)) unset($accesosPos['inventario']);
+        if (array_intersect(['cocina','barra'], $izzyProductoPos['capacidades'])) $accesosPos['cocina'] = ['fa-utensils','Cocina'];
         foreach ($accesosPos as $rutaAcceso => [$iconoAcceso,$textoAcceso]): ?>
-            <li class="nav-item"><a class="nav-link link menu-item <?= $rutaAcceso ?>"
+            <li class="nav-item"><a class="izzy-quick-link link <?= $rutaAcceso ?>"
                 href="<?= htmlspecialchars($izzyRutaOperativa($rutaAcceso === 'inventario' ? 'posInventario' : $rutaAcceso), ENT_QUOTES, 'UTF-8') ?>" style="display:none">
                 <i class="fas <?= $iconoAcceso ?> mr-2" aria-hidden="true"></i><?= $textoAcceso ?>
             </a></li>
         <?php endforeach; ?>
     <?php else: ?>
-    <li class="nav-item"><a class="nav-link link menu-item reporteVentas" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" style="display:none"><i class="fas fa-file-invoice-dollar fa-lg mr-2"></i>Reporte Ventas</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item reporteCotizacion" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCotizacion/" style="display:none"><i class="fas fa-file-signature fa-lg mr-2"></i>Reporte Cotización</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item reporteCompras" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" style="display:none"><i class="fas fa-shopping-cart fa-lg mr-2"></i>Reporte Compras</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item cobrarClientes" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>cobrarClientes/" style="display:none"><i class="fas fa-hand-holding-usd fa-lg mr-2"></i>CXC Clientes</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item pagarProveedores" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>pagarProveedores/" style="display:none"><i class="fas fa-file-invoice fa-lg mr-2"></i>CXP Proveedores</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item inventario" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>inventario/" style="display:none"><i class="fas fa-exchange-alt fa-lg mr-2"></i>Movimientos</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item transferencia" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>transferencia/" style="display:none"><i class="fas fa-boxes fa-lg mr-2"></i>Inventario</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nómina</a></li>
-    <li class="nav-item"><a class="nav-link link menu-item asistencia" href="#" id="marcarAsistencia"><i class="fas fa-user-clock fa-lg mr-2"></i>Asistencia</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link reporteVentas" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteVentas/" style="display:none"><i class="fas fa-file-invoice-dollar fa-lg mr-2"></i>Reporte Ventas</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link reporteCotizacion" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCotizacion/" style="display:none"><i class="fas fa-file-signature fa-lg mr-2"></i>Reporte Cotización</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link reporteCompras" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>reporteCompras/" style="display:none"><i class="fas fa-shopping-cart fa-lg mr-2"></i>Reporte Compras</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link cobrarClientes" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>cobrarClientes/" style="display:none"><i class="fas fa-hand-holding-usd fa-lg mr-2"></i>CXC Clientes</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link pagarProveedores" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>pagarProveedores/" style="display:none"><i class="fas fa-file-invoice fa-lg mr-2"></i>CXP Proveedores</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link inventario" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>inventario/" style="display:none"><i class="fas fa-exchange-alt fa-lg mr-2"></i>Movimientos</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link transferencia" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>transferencia/" style="display:none"><i class="fas fa-boxes fa-lg mr-2"></i>Inventario</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link nomina" href="<?php echo htmlspecialchars(SERVERURL, ENT_QUOTES, 'UTF-8'); ?>nomina/" style="display:none"><i class="fas fa-money-check-alt fa-lg mr-2"></i>Nómina</a></li>
+    <li class="nav-item"><a class="izzy-quick-link link asistencia" href="#" id="marcarAsistencia"><i class="fas fa-user-clock fa-lg mr-2"></i>Asistencia</a></li>
     <?php endif; ?>
   </ul></div>
   <div class="izzy-top-more is-empty">
@@ -58,6 +59,14 @@ $rolNavbar = htmlspecialchars(trim((string)($identidadNavbar['rol'] ?? '')), ENT
           aria-label="Mostrar u ocultar menú lateral" aria-controls="sidenavAccordion" aria-expanded="false" disabled>
     <i class="fas fa-bars" aria-hidden="true"></i>
   </button>
+
+  <?php if (IzzySupportAccess::operatorId() !== null): ?>
+    <button class="izzy-top-control" id="izzy-nav-support" type="button" data-toggle="modal"
+            data-target="#izzySupportAccessModal" title="Conexión a Cliente"
+            aria-label="Conexión a Cliente">
+      <i class="fas fa-headset izzy-support-icon" aria-hidden="true"></i>
+    </button>
+  <?php endif; ?>
 
   <!-- Control de pantalla completa del navbar. Se mantiene al navegar la preferencia. -->
   <button id="izzy-persistent-fullscreen" class="izzy-top-control"
@@ -111,18 +120,20 @@ $rolNavbar = htmlspecialchars(trim((string)($identidadNavbar['rol'] ?? '')), ENT
         <div class="izzy-user-panel-heading">
           <span class="izzy-user-panel-avatar"><i class="fas fa-building" aria-hidden="true"></i></span>
           <div class="izzy-user-panel-identity">
-            <strong id="izzy-user-menu-display-name"><?= $nombreNavbar ?: 'Datos de cuenta no disponibles' ?></strong>
+            <div class="izzy-user-panel-name-role">
+              <strong id="izzy-user-menu-display-name"><?= $nombreNavbar ?: 'Datos de cuenta no disponibles' ?></strong>
+              <span id="izzy-user-role" class="account-pill account-pill--info account-role-pill"<?= $rolNavbar === '' ? ' hidden' : '' ?>><?= $rolNavbar ?></span>
+            </div>
             <?php $izzyDemoPosition = 'menu'; require __DIR__.'/indicadorDemo.php'; ?>
             <?php if ($empresaNavbar !== ''): ?><small id="izzy-user-empresa"><?= $empresaNavbar ?></small><?php endif; ?>
           </div>
-          <span id="izzy-user-role" class="account-pill account-pill--info"<?= $rolNavbar === '' ? ' hidden' : '' ?>><?= $rolNavbar ?></span>
         </div>
         <a class="dropdown-item izzy-account-action" href="#" id="cambiar_contraseña_usuarios_sistema"><i class="fas fa-key izzy-account-icon izzy-account-icon-key"></i> Modificar Contraseña</a>
         <a href="#izzyAccountSecurity" class="dropdown-item izzy-account-action" data-toggle="modal"><i class="fas fa-shield-alt izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Seguridad de la cuenta</a>
         <a class="dropdown-item izzy-account-action" href="#" id="modificar_perfil_usuario_sistema"><i class="fas fa-id-card izzy-account-icon izzy-account-icon-profile"></i> Mi Perfil</a>
         <?php require_once dirname(__DIR__, 3).'/core/IzzySupportAccess.php'; ?>
         <?php if (IzzySupportAccess::operatorId() !== null): ?>
-        <button type="button" class="dropdown-item izzy-account-action" data-toggle="modal" data-target="#izzySupportAccessModal"><i class="fas fa-user-shield izzy-account-icon izzy-account-icon-profile" aria-hidden="true"></i> Conexión a Cliente</button>
+        <button type="button" class="dropdown-item izzy-account-action" data-toggle="modal" data-target="#izzySupportAccessModal"><i class="fas fa-headset izzy-account-icon izzy-support-icon" aria-hidden="true"></i> Conexión a Cliente</button>
         <?php endif; ?>
         <a class="dropdown-item izzy-account-action" href="#" id="izzy-mi-cuenta-api" style="display:none"><i class="fas fa-plug izzy-account-icon izzy-account-icon-api"></i> Integraciones API</a>
         <div class="dropdown-divider"></div>

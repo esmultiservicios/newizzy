@@ -11,3 +11,18 @@ h2 { font-size: 1.15rem; }
 .izzy-soporte-factura summary span { display: inline-block; margin-inline-start: .75rem; }
 .btn { min-height: 44px; }
 footer { margin-top: auto; }
+
+.izzy-soporte-terminal { flex: 1; display: grid; place-items: center; }
+.izzy-soporte-estado { width: min(100%, 425px); background: #fff; border: 1px solid #d5e2ee; border-radius: 16px; padding: clamp(1rem, 4vw, 1.65rem); text-align: center; box-shadow: 0 12px 30px #102b4010; }
+.izzy-soporte-icono { width: 64px; height: 64px; display: inline-grid; place-items: center; border-radius: 50%; background: #e0f4ec; color: #077352; font-size: 1.45rem; }
+[data-tono="warning"] .izzy-soporte-icono { background: #fff1d5; color: #874b00; }
+[data-tono="danger"] .izzy-soporte-icono { background: #fce8ec; color: #a72844; }
+.izzy-soporte-estado h1 { margin: .85rem 0; }
+.izzy-soporte-estado p { line-height: 1.5; color: #455f76; }
+.izzy-soporte-aviso { display: flex; gap: .75rem; align-items: center; text-align: start; background: #eef5fc; border-radius: 11px; padding: .75rem; margin-bottom: .75rem; }
+.izzy-soporte-aviso small { display: block; }
+.izzy-soporte-cerrar { width: 100%; background: #0878b5; color: #fff; font-weight: 700; border-radius: 10px; margin-bottom: .6rem; }
+.izzy-soporte-cerrar:hover { color: #fff; background: #075783; }
+.izzy-soporte-cerrar:focus-visible { outline: 2px solid #075783; outline-offset: 3px; }
+.izzy-soporte-seguridad { color: #455f76; }
+.izzy-soporte-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem .8rem; font-size: .85rem; }

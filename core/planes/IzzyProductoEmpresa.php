@@ -28,6 +28,60 @@ final class IzzyProductoEmpresa
         return ['producto'=>'empresarial', 'modalidad'=>null, 'capacidades'=>[]];
     }
 
+    public static function navegacion(mainModel $modelo, array $producto): array
+    {
+        require_once dirname(__DIR__).'/IzzyNavigationPermissions.php';
+        $denegado = ['empresarial'=>false, 'pos'=>null];
+        if (!IzzyNavigationPermissions::autorizado()) return $denegado;
+
+        $rol = (int)$_SESSION['privilegio_sd'];
+        $principalPos = $producto['producto'] === 'pos';
+        $pos = $principalPos && $producto['modalidad'] !== null ? $producto : ($producto['pos_adicional'] ?? null);
+        if (self::esPropietarioPosCentral($modelo)) {
+            $pos = ['producto'=>'pos', 'modalidad'=>'mixta', 'capacidades'=>array_keys(IzzyPlanComercial::CAPACIDADES)];
+        }
+
+        return [
+            'empresarial' => !$principalPos && ($pos === null || $modelo->getMenuAccesoLoginConsulta($rol, 'dashboard')->num_rows > 0),
+            'pos' => $pos !== null && $modelo->getMenuAccesoLoginConsulta($rol, 'facturasRestaurante')->num_rows > 0 ? $pos : null,
+        ];
+    }
+
+    private static function esPropietarioPosCentral(mainModel $modelo): bool
+    {
+        $base = (string)($_SESSION['db_cliente'] ?? '');
+        $usuario = (int)($_SESSION['user_sd'] ?? 0);
+        $empresa = (int)($_SESSION['empresa_id_sd'] ?? 0);
+        if ($base !== DB_MAIN || $usuario <= 0 || $empresa <= 0 || ($_SESSION['modo_soporte'] ?? '') === 'SI') {
+            return false;
+        }
+
+        $propietario = filter_var(izzyOptionalEnv('IZZY_POS_OWNER_USER_ID'), FILTER_VALIDATE_INT,
+            ['options'=>['min_range'=>1]]);
+        if (IZZY_PUBLIC_DEMO ? !izzyEsCuentaDemoPublica($base, $usuario) : $propietario !== $usuario) {
+            return false;
+        }
+
+        $db = $modelo->connectionDBLocal(DB_MAIN);
+        try {
+            return $db->execute_query(
+                'SELECT 1 FROM users u
+                 JOIN empresa e ON e.empresa_id=u.empresa_id AND e.estado=1
+                 LEFT JOIN server_customers s ON s.server_customers_id=u.server_customers_id
+                 WHERE u.users_id=? AND u.empresa_id=? AND u.estado=1
+                   AND (u.server_customers_id=0 OR (s.db=DATABASE() AND s.estado=1))',
+                [$usuario, $empresa]
+            )->num_rows === 1;
+        } finally {
+            $db->close();
+        }
+    }
+
+    public static function accesoPos(mainModel $modelo): ?array
+    {
+        return self::navegacion($modelo, self::sesion($modelo))['pos'];
+    }
+
     public static function usaMesas(array $producto): bool
     {
         return $producto['producto'] !== 'pos'
@@ -56,19 +110,26 @@ final class IzzyProductoEmpresa
     public static function resolver(mysqli $db, string $base, int $cuenta): array
     {
         if ($base === DB_MAIN) return self::empresarial();
-        $stmt = $db->prepare("SELECT c.producto, e.modalidad, h.capacidad FROM server_customers s
+        $stmt = $db->prepare("SELECT c.producto, IF(p.planes_id IS NULL, NULL, e.modalidad) modalidad, h.capacidad FROM server_customers s
             LEFT JOIN izzy_plan_comercial c ON c.planes_id=s.planes_id
-            LEFT JOIN izzy_empresa_pos e ON e.server_customers_id=s.server_customers_id AND e.planes_id=s.planes_id
-            LEFT JOIN izzy_plan_capacidades h ON h.planes_id=s.planes_id
-            WHERE s.db=? AND s.server_customers_id=? AND s.sistema_id=1 AND s.estado=1");
+            LEFT JOIN izzy_empresa_pos e ON e.server_customers_id=s.server_customers_id
+                AND (COALESCE(c.producto, 'empresarial')='empresarial' OR e.planes_id=s.planes_id)
+            LEFT JOIN izzy_plan_comercial p ON p.planes_id=e.planes_id AND p.producto='pos'
+            LEFT JOIN izzy_plan_capacidades h ON h.planes_id=p.planes_id
+            WHERE s.db=? AND s.server_customers_id=? AND s.sistema_id=1 AND s.estado=1
+            ORDER BY h.capacidad");
         $stmt->bind_param('si',$base,$cuenta);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        if (!$rows || $rows[0]['producto'] !== 'pos' || !isset(self::MODALIDADES[$rows[0]['modalidad'] ?? ''])) {
+        if (!$rows) return self::empresarial();
+        $principalPos = $rows[0]['producto'] === 'pos';
+        if (!isset(self::MODALIDADES[$rows[0]['modalidad'] ?? ''])) {
+            if ($principalPos) return ['producto'=>'pos','modalidad'=>null,'capacidades'=>[]];
             return self::empresarial();
         }
-        return ['producto'=>'pos','modalidad'=>$rows[0]['modalidad'],
+        $pos = ['producto'=>'pos','modalidad'=>$rows[0]['modalidad'],
             'capacidades'=>array_values(array_filter(array_column($rows,'capacidad')))];
+        return $principalPos ? $pos : self::empresarial() + ['pos_adicional'=>$pos];
     }
 
     /** Participa en la transacción central de asignación de plan. */
@@ -94,14 +155,19 @@ final class IzzyProductoEmpresa
                 ON DUPLICATE KEY UPDATE planes_id=VALUES(planes_id), modalidad=VALUES(modalidad)');
             $stmt->bind_param('iis',$id,$planId,$modalidad);
         } else {
-            $modalidad = null;
-            $stmt = $db->prepare('DELETE FROM izzy_empresa_pos WHERE server_customers_id=?');
-            $stmt->bind_param('i',$id);
+            $adicional = $actual && (int)$actual['planes_id'] !== $anterior['planes_id'];
+            $modalidad = $adicional ? $actual['modalidad'] : null;
+            if (!$adicional) {
+                $stmt = $db->prepare('DELETE FROM izzy_empresa_pos WHERE server_customers_id=?');
+                $stmt->bind_param('i',$id);
+            } else {
+                $stmt = null;
+            }
         }
         if ($baseCliente && $anterior['modalidad'] !== $modalidad) {
             self::verificarCierreOperacion($baseCliente);
         }
-        $stmt->execute();
+        $stmt?->execute();
         $nuevo = ['planes_id'=>$planId,'modalidad'=>$modalidad];
         if ($anterior === $nuevo) return;
         $antes = json_encode($anterior,JSON_THROW_ON_ERROR);

@@ -71,26 +71,29 @@ final class IzzyApiCatalogService
                 $args = [$this->empresa, $texto, $texto];
                 break;
             case 'cliente':
-                $sql = "SELECT c.clientes_id, c.nombre, c.estado FROM clientes c
+                $sql = "SELECT c.clientes_id, c.nombre, c.estado,
+                    (CAST(c.clientes_id AS CHAR)=? OR c.rtn=? OR c.nombre=?) AS exacta
+                    FROM clientes c
                     WHERE EXISTS(SELECT 1 FROM facturas f WHERE f.clientes_id=c.clientes_id AND f.empresa_id=?)
-                    AND (CAST(c.clientes_id AS CHAR)=? OR c.nombre LIKE ? ESCAPE '!') ORDER BY c.nombre LIMIT 5";
-                $args = [$this->empresa, $texto, $pattern];
+                    AND (CAST(c.clientes_id AS CHAR)=? OR c.rtn=? OR c.nombre LIKE ? ESCAPE '!')
+                    ORDER BY exacta DESC,c.nombre,c.clientes_id LIMIT 5";
+                $args = [$texto, $texto, $texto, $this->empresa, $texto, $texto, $pattern];
                 break;
             case 'producto':
-                $sql = "SELECT p.productos_id, p.barCode, p.nombre, p.estado, p.almacen_id, p.precio_venta
+                $sql = "SELECT p.productos_id, p.barCode, p.nombre, p.estado, p.almacen_id, p.precio_venta,
+                    (p.barCode=? OR p.nombre=?) AS exacta
                     FROM productos p WHERE p.empresa_id=? AND (p.barCode=? OR p.nombre LIKE ? ESCAPE '!')
-                    ORDER BY p.nombre LIMIT 5";
-                $args = [$this->empresa, $texto, $pattern];
+                    ORDER BY exacta DESC,p.nombre,p.productos_id LIMIT 5";
+                $args = [$texto, $texto, $this->empresa, $texto, $pattern];
                 break;
             default:
                 throw new InvalidArgumentException('Consulta no permitida.');
         }
 
-        $stmt = $this->db->prepare($sql);
-        $stmt->bind_param('iss', ...$args);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $rows = $this->db->execute_query($sql, $args)->fetch_all(MYSQLI_ASSOC);
+        if (!empty($rows[0]['exacta'])) {
+            return array_values(array_filter($rows, static fn(array $row): bool => (bool) $row['exacta']));
+        }
         return $rows;
     }
 

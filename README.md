@@ -1,6 +1,12 @@
 # NEWIZZY
 
-## Sistema IZZY 7.3.0
+## Sistema IZZY 7.3.1
+
+La navegación operativa aplica el producto contratado y los permisos vigentes. Restaurante, Cocina y las demás rutas exclusivas se presentan en POS. El cambio de producto lleva al Dashboard correspondiente y conserva la sesión.
+
+Para habilitar ambos productos en un cliente, DB_MAIN conserva el plan Empresarial en `server_customers.planes_id` y una asignación POS independiente en `izzy_empresa_pos` vinculada a un plan POS válido, con la modalidad y capacidades contratadas. El plan efectivo y el rol del usuario deben autorizar `dashboard` para Empresarial y `facturasRestaurante` para POS. Los módulos conservan sus permisos particulares. No se requiere una migración SQL para esta versión.
+
+Para habilitar ambos productos al propietario, configure `IZZY_POS_OWNER_USER_ID` en el archivo privado de la instalación con la cuenta propietaria registrada en su DB_MAIN. La cuenta debe estar activa, pertenecer a una empresa central activa y conservar los permisos efectivos de Dashboard y Punto de venta. DEMO público utiliza la misma cuenta central que admite su política de inicio de sesión y conserva sus restricciones. En DEMO privado se aplica la configuración de su propia instalación.
 
 Documentación técnica del proyecto **IZZY**, desarrollado y administrado por **ES MULTISERVICIOS**.
 
@@ -11,7 +17,16 @@ Documentación técnica del proyecto **IZZY**, desarrollado y administrado por *
 - Desde Mi perfil, el usuario consulta y copia su código y pide un PIN de cinco minutos. Puede delegar consulta de facturas o, con permisos efectivos, añadir la edición del comentario de una factura emitida. El operador usa el mismo modal desde Sistema o Navbar Top. La nueva pestaña usa un acceso independiente de hasta 30 minutos y puede finalizarlo sin cerrar su sesión principal. El usuario puede revocar sus accesos desde Mi perfil.
 - El envío opcional requiere un destino previamente verificado, autorizado y vigente en `izzy_soporte_contacto`, identificado por cliente, base, empresa y usuario. Para correo se exige coincidencia con la cuenta actual y un remitente institucional configurado. Para WhatsApp configure una conexión ZYNKO activa con `izzy_support_delivery`, `database` y `company` en sus parámetros. Use solo canales autorizados para credenciales de un solo uso. El PIN siempre se presenta localmente tras generarlo, incluso si el envío falla.
 - Tras respaldar los esquemas y validar el flujo nuevo, ejecute `retirar-pin-soporte-legado (DB_MAIN y esquemas cliente)` allí donde se replicó el PIN anterior. El bloque invalida y elimina el valor histórico del PIN manteniendo las demás columnas. La restauración de un respaldo requiere reaplicar la invalidación antes de habilitar el acceso.
-- La seguridad general de APIs queda para su siguiente fase. Mantenga pendientes la validación explícita de sesión DB_MAIN en el panel central, el alcance por empresa dentro de un esquema compartido y el retiro y rotación de la credencial de divisas identificada en la auditoría.
+- La sesión delegada queda fuera de la administración de APIs y del widget privado de NIVO.
+
+### Seguridad de APIs · Etapas A, B y C de 7.4.0
+
+1. En una copia aislada de `DB_MAIN`, compruebe `central-api` y ejecute después `api-aislamiento-central`. Un administrador autorizado de la instalación debe registrar el par exacto `usuario_id` y `empresa_id` en `api_central_operadores`, con `activo=1`, tras confirmar la cuenta activa y su permiso. El alta no concede accesos automáticamente. Para retirar la autorización, cambie `activo` a `0`.
+2. Ejecute `api-aislamiento-catalogos` en `DB_MAIN` si opera catálogos de negocio y en cada esquema cliente que los expone. La plantilla de instalación cliente ya incluye este bloque. Los datos existentes se conservan con `api_empresa_id` nulo. Antes de atribuir un cliente o proveedor histórico, compruebe su pertenencia contra registros comerciales de origen. Mantenga sin atribuir los casos compartidos o ambiguos. Solo se exponen en la API los registros con empresa acreditada.
+3. Abra **Sistema → API → Integraciones** y revise el vínculo de cada credencial comercial anterior. La conciliación puede resolver automáticamente una base de empresa única con pertenencia verificada. En una base compartida, el operador debe indicar la empresa acreditada. La primera conciliación revoca los tokens anteriores y conserva el secreto vigente. Repetirla con el mismo vínculo es idempotente. Si el vínculo debe cambiar, emita una credencial nueva y revoque la anterior.
+4. Para rotar una credencial vigente, use **Rotar** y entregue el nuevo secreto al backend por un canal privado. El identificador se conserva y los tokens anteriores quedan revocados. Use el vencimiento y la revocación existentes para gobernar el ciclo de vida. Los secretos se muestran únicamente al emitir o rotar.
+
+Las credenciales de CAMI y ZYNKO conservan su contrato exclusivo de facturación de servicios y su vínculo fiscal por producto. La validación integral y la credencial de divisas quedan para las etapas D y E. Consulte Continuidad.md para conocer la evidencia de QA y los pendientes externos.
 
 ### Facturación interna de servicios · CAMI y ZYNKO
 

@@ -3144,3 +3144,19 @@ PREPARE izzy_superior_stmt FROM @izzy_superior_ddl;
 EXECUTE izzy_superior_stmt;
 DEALLOCATE PREPARE izzy_superior_stmt;
 -- IZZY BLOQUE FIN producto-superior-conciliacion
+
+-- IZZY BLOQUE INICIO api-aislamiento-catalogos (DB_MAIN y esquemas cliente con API de negocio)
+-- NULL conserva el dato histórico fuera del catálogo API hasta su conciliación explícita.
+SET @izzy_api_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='clientes' AND COLUMN_NAME='api_empresa_id'),
+    'SELECT 1','ALTER TABLE clientes ADD COLUMN api_empresa_id INT NULL, ADD INDEX ix_clientes_api_empresa (api_empresa_id,clientes_id)');
+PREPARE izzy_api_stmt FROM @izzy_api_ddl;
+EXECUTE izzy_api_stmt;
+DEALLOCATE PREPARE izzy_api_stmt;
+SET @izzy_api_ddl=IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='proveedores' AND COLUMN_NAME='api_empresa_id'),
+    'SELECT 1','ALTER TABLE proveedores ADD COLUMN api_empresa_id INT NULL, ADD INDEX ix_proveedores_api_empresa (api_empresa_id,proveedores_id)');
+PREPARE izzy_api_stmt FROM @izzy_api_ddl;
+EXECUTE izzy_api_stmt;
+DEALLOCATE PREPARE izzy_api_stmt;
+-- IZZY BLOQUE FIN api-aislamiento-catalogos

@@ -10,9 +10,9 @@ window.IzzyFullscreen?.bind(document.getElementById('global-fullscreen-btn'),
 // The initial load and existing partial views share the same visual route state.
 window.izzyActualizarRutaActiva = (url = new URL(location.href)) => {
     const lateral = [...document.querySelectorAll('#sidenavAccordion a.nav-link, .izzy-sidebar-flyout a.nav-link')];
-    const superior = [...document.querySelectorAll('.izzy-topbar .izzy-quick-items a.nav-link')];
+    const superior = [...document.querySelectorAll('.izzy-topbar .izzy-quick-items a.izzy-quick-link')];
     const eligible = link => {
-        if (link.matches('.perm-hidden,[data-sidebar-branch],[data-sidebar-env-switch],[data-pos-accion], [target]:not([target="_self"])')) return false;
+        if (link.closest('.perm-hidden,li[hidden]') || link.matches('[hidden],[data-sidebar-branch],[data-sidebar-env-switch],[data-pos-accion],[target]:not([target="_self"])')) return false;
         const href = link.getAttribute('href');
         return href && !href.startsWith('#');
     };
@@ -24,13 +24,21 @@ window.izzyActualizarRutaActiva = (url = new URL(location.href)) => {
     };
     const actualLateral = elegir(lateral);
     const actualSuperior = elegir(superior);
+    const controles = new Map(lateral.filter(enlace => enlace.hasAttribute('data-sidebar-branch'))
+        .map(enlace => [enlace.getAttribute('aria-controls'), enlace]));
+    const ramasActivas = new Set();
+    let rama = actualLateral?.closest('.collapse');
+    while (rama && controles.has(rama.id)) {
+        const control = controles.get(rama.id);
+        if (ramasActivas.has(control)) break;
+        ramasActivas.add(control);
+        rama = control.closest('.collapse');
+    }
     for (const enlace of [...lateral,...superior]) {
         enlace.classList.remove('active', 'top-active', 'side-active');
         if (enlace === actualLateral || enlace === actualSuperior) enlace.setAttribute('aria-current','page');
         else enlace.removeAttribute('aria-current');
-        if (!enlace.hasAttribute('data-sidebar-branch')) continue;
-        const grupo = document.getElementById(enlace.getAttribute('aria-controls'));
-        enlace.classList.toggle('is-current-section',Boolean(actualLateral && grupo?.contains(actualLateral)));
+        enlace.classList.toggle('is-current-section', ramasActivas.has(enlace));
     }
 };
 document.addEventListener('izzy:nav-permissions-ready', () => window.izzyActualizarRutaActiva());
@@ -56,12 +64,6 @@ document.addEventListener('DOMContentLoaded', function () {
     let lastPointer;
     let candidate = null;
     let closing = false;
-    const colors = [
-        [/dashboard|inicio/, 'cyan'], [/venta|factura/, 'green'], [/compra|proveedor|restaurante/, 'orange'],
-        [/almacen|inventario|producto|categoria/, 'violet'], [/contabil|banc|caja/, 'indigo'],
-        [/recursos|usuario|cliente|personal|empleado/, 'cyan'], [/reporte|consulta/, 'yellow'],
-        [/cocina|produccion/, 'red'], [/conf|sistema|permiso/, 'blue']
-    ];
     let mobileOpen = false;
     let iconsReady = !document.fonts;
 
@@ -69,17 +71,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const available = () => !sidebar.classList.contains('nav-loading');
     const groupFor = control => document.getElementById(control.getAttribute('aria-controls'));
 
-    sidebar.querySelectorAll('a.nav-link').forEach(link => {
+    sidebar.querySelectorAll('.nav-link').forEach(link => {
         const label = link.querySelector('.menu-text')?.textContent.trim() || '';
-        const key = (link.id + ' ' + label).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        let section = link;
-        for (let group = link.closest('.collapse'); group; group = group.parentElement.closest('.collapse')) {
-            section = controls.get(group.id) || section;
-        }
-        const accounting = /contabil/.test(section.id.toLowerCase()) && section !== link;
-        const tone = colors.find(([pattern]) => pattern.test(key))?.[1] || 'blue';
-        const semanticTone = /ingreso/.test(key) ? 'green' : /gasto|egreso|cheque/.test(key) ? 'orange' : 'accounting';
-        link.dataset.sidebarTone = accounting ? semanticTone : tone;
         if (label) {
             link.setAttribute('aria-label', label);
             link.title = label;

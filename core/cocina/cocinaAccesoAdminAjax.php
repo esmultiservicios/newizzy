@@ -6,6 +6,7 @@ declare(strict_types=1);
 $peticionAjax=true;
 require_once __DIR__ . '/../configGenerales.php';
 require_once __DIR__ . '/cocinaTokenService.php';
+require_once dirname(__DIR__) . '/planes/IzzyProductoEmpresa.php';
 
 if(session_status()===PHP_SESSION_NONE){
     session_start(['name'=>'SD']);
@@ -33,8 +34,9 @@ function cocinaAdminSesion(): array {
     $empresaSesion=(int)($_SESSION['empresa_id_sd']??0);
     $rol = (int)($_SESSION['privilegio_sd'] ?? 0);
     $modelo = new mainModel();
+    $producto = IzzyProductoEmpresa::accesoPos($modelo);
     if($empresaSesion<=0 || !in_array($rol,[1,2],true)
-        || !$modelo->getMenuAccesoLoginConsulta($rol,'facturasRestaurante')->num_rows){
+        || !array_intersect(['cocina','barra'], $producto['capacidades'] ?? [])){
         cocinaAdminOut(['status'=>false,'message'=>'La sesión no administra las pantallas de esta empresa.'],403);
     }
 

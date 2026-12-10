@@ -29,6 +29,17 @@ final class IzzySupportAccess
         return (new mainModel())->connectionDBLocal(DB_MAIN);
     }
 
+    public static function factorOperador(int $operador): ?array
+    {
+        try {
+            $central = self::central();
+            $cuenta = self::operador($central, $operador);
+            return $cuenta ? self::factor($central, DB_MAIN, 1, $cuenta) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     private static function operador(mysqli $central,int $id): ?array
     {
         return $central->execute_query(
@@ -54,7 +65,7 @@ final class IzzySupportAccess
         $cliente = self::cliente($central,(int)$contexto['cliente_id']);
         $base = (string)($cliente['db'] ?? '');
         if ($base === DB_MAIN || $base !== $contexto['base_cliente'] || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D',$base)) {
-            throw new DomainException('Cliente sin vÃ­nculo Ãºnico y activo.');
+            throw new DomainException('Cliente sin vínculo único y activo.');
         }
         $tenant = (new mainModel())->connectionDBLocal($base);
         $cuenta = $tenant->execute_query(
@@ -64,27 +75,32 @@ final class IzzySupportAccess
              WHERE u.users_id=? AND u.empresa_id=? AND u.server_customers_id=? AND u.estado=1',
             [$contexto['usuario_id'],$contexto['empresa_id'],$contexto['cliente_id']]
         )->fetch_assoc();
-        if (!$cuenta) throw new DomainException('La cuenta autorizante dejÃ³ de estar disponible.');
+        if (!$cuenta) throw new DomainException('La cuenta autorizante dejó de estar disponible.');
         return [$cliente,$cuenta,$tenant];
     }
 
     public static function contextoPerfil(): array
     {
         if (IZZY_PUBLIC_DEMO || empty($_SESSION['token_sd']) || ($_SESSION['modo_soporte'] ?? '') === 'SI') {
-            throw new DomainException('FunciÃ³n disponible desde una sesiÃ³n de cliente.');
+            throw new DomainException('Función disponible desde una sesión de cliente.');
         }
         return ['cliente_id'=>(int)($_SESSION['server_customers_id'] ?? 0),'base_cliente'=>(string)($_SESSION['db_cliente'] ?? ''),
             'empresa_id'=>(int)($_SESSION['empresa_id_sd'] ?? 0),'usuario_id'=>(int)($_SESSION['user_sd'] ?? 0)];
     }
 
+    private static function factor(mysqli $central,string $base,int $empresa,array $cuenta): array
+    {
+        $activo = IzzyTwoFactor::state($central,$base,(int)$cuenta['users_id']) !== null;
+        $obligatorio = IzzyTwoFactorPolicy::applies(IzzyTwoFactorPolicy::mode($central,$base,$empresa),(int)$cuenta['privilegio_id']);
+        return ['activo'=>$activo,'requerido'=>$activo || $obligatorio];
+    }
+
     private static function autenticar(mysqli $central,string $base,int $empresa,array $cuenta,string $clave,string $otp): bool
     {
-        if (!IzzyPassword::verify($clave,$cuenta['password'])) throw new DomainException('Verifica la contraseÃ±a actual.');
-        $id = (int)$cuenta['users_id'];
-        $activo = IzzyTwoFactor::state($central,$base,$id) !== null;
-        $obligatorio = IzzyTwoFactorPolicy::applies(IzzyTwoFactorPolicy::mode($central,$base,$empresa),(int)$cuenta['privilegio_id']);
-        if (!$activo && !$obligatorio) return false;
-        if (!$activo || !IzzyTwoFactor::verify($central,$base,$id,$otp)) throw new DomainException('Confirma un cÃ³digo vigente del autenticador.');
+        if (!IzzyPassword::verify($clave,$cuenta['password'])) throw new DomainException('Verifica la contraseña actual.');
+        $factor = self::factor($central,$base,$empresa,$cuenta);
+        if (!$factor['requerido']) return false;
+        if (!$factor['activo'] || !IzzyTwoFactor::verify($central,$base,(int)$cuenta['users_id'],$otp)) throw new DomainException('Confirma un código vigente del autenticador.');
         return true;
     }
 
@@ -97,7 +113,7 @@ final class IzzySupportAccess
     private static function verificador(string $ref,string $pin): string
     {
         $key = IzzyCrypto::signingKey('conexion-cliente-pin');
-        if ($key === null) throw new RuntimeException('La llave de soporte no estÃ¡ configurada.');
+        if ($key === null) throw new RuntimeException('La llave de soporte no está configurada.');
         return hash_hmac('sha256',$ref.':'.$pin,$key);
     }
 
@@ -113,8 +129,7 @@ final class IzzySupportAccess
         )->fetch_all(MYSQLI_ASSOC);
         return ['codigo'=>(string)$cliente['codigo_cliente'],'escritura'=>$permiso['escritura']
                 && ($_SESSION['modo_solo_lectura_pago'] ?? '') !== 'SI',
-            'dos_factores'=>IzzyTwoFactor::state($central,$ctx['base_cliente'],$ctx['usuario_id']) !== null
-                || IzzyTwoFactorPolicy::applies(IzzyTwoFactorPolicy::mode($central,$ctx['base_cliente'],$ctx['empresa_id']),(int)$cuenta['privilegio_id']),
+            'dos_factores'=>self::factor($central,$ctx['base_cliente'],$ctx['empresa_id'],$cuenta)['requerido'],
             'canales'=>array_column($canales,'canal')];
     }
 
@@ -236,12 +251,12 @@ final class IzzySupportAccess
     public static function autorizar(mysqli $central,int $operador,array $entrada): array
     {
         $cuenta = self::operador($central,$operador);
-        if (!$cuenta) throw new DomainException('El operador no estÃ¡ autorizado.');
+        if (!$cuenta) throw new DomainException('El operador no está autorizado.');
         self::autenticar($central,DB_MAIN,1,$cuenta,(string)($entrada['inputPassword'] ?? ''),(string)($entrada['izzy_otp'] ?? ''));
         $codigo = (string)($entrada['inputCliente'] ?? '');
         $credencial = strtolower(trim((string)($entrada['inputPin'] ?? '')));
         if (!preg_match('/^[1-9][0-9]{0,9}$/D',$codigo) || !preg_match('/^([a-f0-9]{16})-([0-9]{6})$/D',$credencial,$partes)) {
-            throw new DomainException('Verifica el cÃ³digo del cliente y el PIN.');
+            throw new DomainException('Verifica el código del cliente y el PIN.');
         }
         $ref = $partes[1];
         $ahora = time();
@@ -249,11 +264,11 @@ final class IzzySupportAccess
         try {
             $row = self::fila($central,$ref,true);
             if (!$row || $row['consumido_en'] !== null || $row['revocado_en'] !== null
-                || (int)$row['intentos'] >= self::MAX_INTENTOS) throw new DomainException('El cÃ³digo o el PIN no estÃ¡ disponible.');
+                || (int)$row['intentos'] >= self::MAX_INTENTOS) throw new DomainException('El código o el PIN no está disponible.');
             if ((int)$row['vence_pin'] <= $ahora) {
                 self::vencer($central,$row,$ahora);
                 $central->commit();
-                throw new DomainException('El cÃ³digo o el PIN no estÃ¡ disponible.');
+                throw new DomainException('El código o el PIN no está disponible.');
             }
             $cliente = self::cliente($central,(int)$row['cliente_id']);
             if (!$cliente || (string)$cliente['codigo_cliente'] !== $codigo
@@ -261,7 +276,7 @@ final class IzzySupportAccess
                 $central->execute_query('UPDATE izzy_soporte_concesion SET intentos=intentos+1 WHERE referencia=?',[$ref]);
                 self::evento($central,$ref,$operador,'pin_rechazado');
                 $central->commit();
-                throw new DomainException('El cÃ³digo o el PIN no estÃ¡ disponible.');
+                throw new DomainException('El código o el PIN no está disponible.');
             }
             [,,$permiso] = self::validarDelegacion($central,$row);
             if (!$permiso['lectura']) throw new DomainException('La cuenta autorizante ya no posee permiso de consulta.');
@@ -300,12 +315,12 @@ final class IzzySupportAccess
             $ahora = time();
             if (!$row || $row['revocado_en'] !== null || $row['cerrada_en'] !== null
                 || $row['entrega_hash'] === null || !hash_equals($row['entrega_hash'],hash('sha256',$entrega))) {
-                throw new DomainException('El acceso de soporte ya no estÃ¡ disponible.');
+                throw new DomainException('El acceso de soporte ya no está disponible.');
             }
             if ((int)$row['vence_entrega'] <= $ahora) {
                 self::vencer($central,$row,$ahora);
                 $central->commit();
-                throw new DomainException('El acceso de soporte ya no estÃ¡ disponible.');
+                throw new DomainException('El acceso de soporte ya no está disponible.');
             }
             self::validarDelegacion($central,$row);
             $sesion = bin2hex(random_bytes(32));
@@ -327,11 +342,11 @@ final class IzzySupportAccess
         $row = self::fila($central,$ref,$lock);
         if (!$row || $row['revocado_en'] !== null || $row['cerrada_en'] !== null || $row['sesion_hash'] === null
             || !preg_match('/^[a-f0-9]{64}$/D',$cookie) || !hash_equals($row['sesion_hash'],hash('sha256',$cookie))) {
-            throw new DomainException('La sesiÃ³n de soporte no estÃ¡ disponible.');
+            throw new DomainException('La sesión de soporte no está disponible.');
         }
         if ((int)$row['vence_sesion'] <= time()) {
             self::vencer($central,$row,time());
-            throw new DomainException('La sesiÃ³n de soporte venciÃ³.');
+            throw new DomainException('La sesión de soporte venció.');
         }
         [$cuenta,$tenant,$permiso] = self::validarDelegacion($central,$row);
         return [$row,$cuenta,$tenant,$permiso];
@@ -340,20 +355,20 @@ final class IzzySupportAccess
     private static function validarDelegacion(mysqli $central,array $row): array
     {
         if ($row['operador_id'] !== null && !self::operador($central,(int)$row['operador_id'])) {
-            throw new DomainException('El operador ya no tiene autorizaciÃ³n.');
+            throw new DomainException('El operador ya no tiene autorización.');
         }
         [$cliente,$cuenta,$tenant] = self::objetivo($central,$row);
         $modo = IzzyTwoFactorPolicy::mode($central,$row['base_cliente'],(int)$row['empresa_id']);
         $activo = IzzyTwoFactor::state($central,$row['base_cliente'],(int)$row['usuario_id']) !== null;
         if (($activo || (int)$row['factor_verificado'] || IzzyTwoFactorPolicy::applies($modo,(int)$cuenta['privilegio_id'])) && (!$activo || !(int)$row['factor_verificado'])) {
-            throw new DomainException('La cuenta autorizante debe confirmar su verificaciÃ³n en dos pasos.');
+            throw new DomainException('La cuenta autorizante debe confirmar su verificación en dos pasos.');
         }
         $permiso = self::permisos($tenant,(int)$cliente['planes_id'],$cuenta);
-        if (!$permiso['lectura']) throw new DomainException('La cuenta autorizante perdiÃ³ el permiso de consulta.');
+        if (!$permiso['lectura']) throw new DomainException('La cuenta autorizante perdió el permiso de consulta.');
         $permiso['escritura'] = $permiso['escritura'] && $row['alcance'] === 'comentario_factura';
         if ($permiso['escritura'] && (int)$cliente['validar'] !== 2) {
             require_once __DIR__.'/services/AuthService.php';
-            $permiso['escritura'] = !(new IzzyApiLoginModel())->pagosVencidos($row['base_cliente']);
+            $permiso['escritura'] = !(new IzzyApiLoginModel())->pagosVencidos($row['base_cliente'], (int)$row['cliente_id']);
         }
         return [$cuenta,$tenant,$permiso];
     }
